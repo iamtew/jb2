@@ -1,8 +1,8 @@
 # JB2
 
-Local control plane for [YouTube Music Desktop (pear-desktop)](https://github.com/pear-devs/pear-desktop): Twitch song requests, an OBS overlay, Overlay Stage, a canvas spectrum layer, and a Control Panel. For [pear-desktop](https://github.com/pear-devs/pear-desktop), not the original [YouTube Music Desktop](https://github.com/th-ch/youtube-music).
+Viewers type `!sr` in Twitch chat, the song plays from YouTube Music, and a now-playing panel sits on stream. JB2 does not play the audio. It uses [pear-desktop](https://github.com/pear-devs/pear-desktop), a free desktop player for YouTube Music. YouTube Music in the browser cannot do that. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect.
 
-Documentation: [docs/md/overview.md](docs/md/overview.md). The same pages are the product site in [`docs/`](docs/index.html) (GitHub Pages from the `/docs` folder on `master`).
+Stream setup: [Quick Start](docs/md/quick-start.md). The same pages are the product site in [`docs/`](docs/index.html) (GitHub Pages from the `/docs` folder on `master`). Building from source is below.
 
 ## Run
 
