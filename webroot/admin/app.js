@@ -1016,6 +1016,7 @@ let queueActionFeedback = null;
 let queueActionFeedbackTimer = null;
 let queueDragActive = false;
 let queueDragFromIndex = null;
+let queueDragFromVideoId = '';
 let queueMoveInFlight = false;
 let queueRefreshDebounceTimer = null;
 let progressStallTimer = null;
@@ -1380,6 +1381,7 @@ async function handleQueueItemAction(event) {
 
   const action = button.dataset.queueAction;
   const queueIndex = Number(button.dataset.queueIndex);
+  const videoId = button.dataset.videoId || '';
   if (!Number.isFinite(queueIndex)) return;
 
   event.preventDefault();
@@ -1396,9 +1398,9 @@ async function handleQueueItemAction(event) {
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
   };
 
-  if (action !== 'delete') {
-    init.body = JSON.stringify({ index: queueIndex });
-  }
+  init.body = JSON.stringify(action === 'delete'
+    ? { videoId }
+    : { index: queueIndex, videoId });
 
   try {
     await readCommandEnvelope(await fetch(path, init));
@@ -1453,7 +1455,7 @@ async function handleClearQueue() {
   }
 }
 
-async function moveQueueItem(fromIndex, toIndex) {
+async function moveQueueItem(fromIndex, toIndex, fromVideoId, toVideoId) {
   if (!Number.isFinite(fromIndex) || !Number.isFinite(toIndex) || fromIndex === toIndex) {
     return;
   }
@@ -1470,7 +1472,7 @@ async function moveQueueItem(fromIndex, toIndex) {
     await readCommandEnvelope(await fetch(`/cmd/ytmd/queue/${fromIndex}/patch`, {
       method: 'PATCH',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ toIndex }),
+      body: JSON.stringify({ toIndex, videoId: fromVideoId || '', toVideoId: toVideoId || '' }),
     }));
     setQueueActionFeedback('Moved queue item', 'success');
     window.setTimeout(() => {
@@ -1499,6 +1501,7 @@ function clearQueueDropTargets() {
 function clearQueueDragState() {
   queueDragActive = false;
   queueDragFromIndex = null;
+  queueDragFromVideoId = '';
   document.body.classList.remove('is-queue-dragging');
   if (!queueList) return;
   queueList.querySelectorAll('.queue-item.is-dragging').forEach((el) => {
@@ -1534,6 +1537,7 @@ function bindQueueDragDrop() {
     }
     queueDragActive = true;
     queueDragFromIndex = fromIndex;
+    queueDragFromVideoId = item.dataset.videoId || '';
     item.classList.add('is-dragging');
     document.body.classList.add('is-queue-dragging');
     event.dataTransfer.effectAllowed = 'move';
@@ -1553,10 +1557,12 @@ function bindQueueDragDrop() {
     if (!target || !queueList.contains(target)) return;
     event.preventDefault();
     const fromIndex = queueDragFromIndex;
+    const fromVideoId = queueDragFromVideoId;
     const toIndex = Number(target.dataset.queueIndex);
+    const toVideoId = target.dataset.videoId || '';
     clearQueueDragState();
     if (Number.isFinite(fromIndex) && Number.isFinite(toIndex) && fromIndex !== toIndex) {
-      await moveQueueItem(fromIndex, toIndex);
+      await moveQueueItem(fromIndex, toIndex, fromVideoId, toVideoId);
     } else {
       scheduleQueueRefreshFromWS(0);
     }
@@ -1728,10 +1734,11 @@ function renderQueue() {
     const displayText = escapeHtml([item.artist, item.title].filter(Boolean).join(' - '));
     const classes = [`queue-item`, kind === 'current' ? 'is-current' : '', kind === 'previous' ? 'is-previous' : ''].filter(Boolean).join(' ');
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
+    const videoId = escapeHtml(item?.videoId || '');
     const actionsDisabled = !Number.isFinite(item?.queueIndex);
     const canDrag = kind === 'next' && Number.isFinite(item?.queueIndex);
     const dragAttrs = canDrag
-      ? ` data-queue-draggable="true" data-queue-index="${queueIndex}"`
+      ? ` data-queue-draggable="true" data-queue-index="${queueIndex}" data-video-id="${videoId}"`
       : '';
     const dragHandle = canDrag
       ? `<span class="queue-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip-vertical')}</span>`
@@ -1750,8 +1757,8 @@ function renderQueue() {
           <div class="queue-meta">${displayText || 'Untitled'}</div>
           ${durationMarkup}
           <div class="queue-actions">
-            <button class="queue-action-btn queue-action-btn--play" type="button" data-queue-action="play" data-queue-index="${queueIndex}" aria-label="Play from queue"${actionsDisabled ? ' disabled' : ''}>${icon('player-play')}</button>
-            <button class="queue-action-btn queue-action-btn--delete" type="button" data-queue-action="delete" data-queue-index="${queueIndex}" aria-label="Delete from queue"${actionsDisabled ? ' disabled' : ''}>${icon('x')}</button>
+            <button class="queue-action-btn queue-action-btn--play" type="button" data-queue-action="play" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Play from queue"${actionsDisabled ? ' disabled' : ''}>${icon('player-play')}</button>
+            <button class="queue-action-btn queue-action-btn--delete" type="button" data-queue-action="delete" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Delete from queue"${actionsDisabled ? ' disabled' : ''}>${icon('x')}</button>
           </div>
         </div>
       </div>

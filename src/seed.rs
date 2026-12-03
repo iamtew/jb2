@@ -244,6 +244,29 @@ impl State {
         let mut s = self.inner.lock().expect("seed");
         sync_from_queue_locked(&mut s, queue_payload, current_video_id);
     }
+
+    /// Next, previous, or play-from-row moved the playhead. Requests now at or
+    /// before current were skipped; they stay in history instead of being lifted.
+    pub fn note_passed(&self, queue_payload: &Value, current_video_id: &str) {
+        let mut s = self.inner.lock().expect("seed");
+        let ids = ordered_queue_ids(queue_payload);
+        let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+        if current < 0 {
+            return;
+        }
+        for (index, id) in ids.iter().enumerate() {
+            if index as i32 > current || id.is_empty() {
+                continue;
+            }
+            let is_request = s.played.contains(id)
+                || s.order
+                    .iter()
+                    .any(|row| &row.id == id && row.kind == RowKind::Request);
+            if is_request {
+                s.played.insert(id.clone());
+            }
+        }
+    }
 }
 
 /// Upcoming order JB2 wants. Unplayed requests keep book order even if pear
@@ -530,6 +553,32 @@ mod tests {
         let order = s.book_ids();
         assert_eq!(order, ids(&["r1", "r2", "s1"]));
         assert_eq!(s.first_move(&q, "cur"), Some((2, 1)));
+    }
+
+    #[test]
+    fn passed_request_is_not_lifted() {
+        let s = State::new();
+        s.append_request("r1");
+        s.append_request("r2");
+        let before = queue(&[("cur", true), ("r1", false), ("r2", false)]);
+        s.sync_from_queue(&before, "cur");
+        let after = queue(&[("cur", false), ("r1", false), ("r2", true)]);
+        s.note_passed(&after, "r2");
+        s.sync_from_queue(&after, "r2");
+        assert_eq!(s.request_count(), 0);
+        assert_eq!(s.first_move(&after, "r2"), None);
+        assert_eq!(s.classify_video_id("r1"), "request");
+    }
+
+    #[test]
+    fn reorder_rejects_a_history_row_without_changing_the_book() {
+        let s = State::new();
+        s.append_request("r1");
+        let q = queue(&[("r1", false), ("cur", true), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        let before = s.book_ids();
+        assert!(!s.reorder(&q, "cur", 0, 2));
+        assert_eq!(s.book_ids(), before);
     }
 
     #[test]

@@ -300,8 +300,8 @@ Transfer-Encoding: chunked\r\n\
             ),
             ("GET" | "POST", "/cmd/jb/play") => self.alias_ytmd("POST", "/api/v1/play"),
             ("GET" | "POST", "/cmd/jb/pause") => self.alias_ytmd("POST", "/api/v1/pause"),
-            ("GET" | "POST", "/cmd/jb/next") => self.alias_ytmd("POST", "/api/v1/next"),
-            ("GET" | "POST", "/cmd/jb/previous") => self.alias_ytmd("POST", "/api/v1/previous"),
+            ("GET" | "POST", "/cmd/jb/next") => self.skip_player("/api/v1/next"),
+            ("GET" | "POST", "/cmd/jb/previous") => self.skip_player("/api/v1/previous"),
             ("POST", "/cmd/jb/seed/enqueue") => self.seed_enqueue(query),
             ("DELETE", "/cmd/jb/seed/queue") => self.seed_remove_from_queue(query),
             (_, p) if p.starts_with("/cmd/jb/") => Dispatch::Json(
@@ -636,7 +636,7 @@ Transfer-Encoding: chunked\r\n\
         let empty = current_video_id.trim().is_empty()
             || ytmd::queue_item_video_ids(&queue_payload).is_empty();
         if !empty && current_video_id.eq_ignore_ascii_case(video_id) {
-            let _ = self.ytmd.post_json("/api/v1/play", json!({}));
+            self.ytmd.post_json("/api/v1/play", json!({}))?;
             self.seed.sync_from_queue(&queue_payload, video_id);
             return Ok(playing_now(ytmd::build_song_request_response(
                 video_id,
@@ -654,7 +654,7 @@ Transfer-Encoding: chunked\r\n\
             {
                 queue_payload = fresh;
             }
-            let _ = self.ytmd.post_json("/api/v1/play", json!({}));
+            self.ytmd.post_json("/api/v1/play", json!({}))?;
             self.seed.sync_from_queue(&queue_payload, video_id);
             return Ok(playing_now(ytmd::build_song_request_response(
                 video_id,
@@ -683,7 +683,7 @@ Transfer-Encoding: chunked\r\n\
                 fresh = q;
             }
         }
-        let _ = self.ytmd.post_json("/api/v1/play", json!({}));
+        self.ytmd.post_json("/api/v1/play", json!({}))?;
         self.seed.sync_from_queue(&fresh, video_id);
         Ok(playing_now(ytmd::build_song_request_response(
             video_id, &fresh, lookup, None,
@@ -1383,6 +1383,58 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    /// Next and previous change which row is current. Hold the queue lock, then
+    /// mark requests the playhead has passed so a later reconcile does not lift them.
+    fn skip_player(&self, endpoint: &str) -> Dispatch {
+        let _queue_edit = self.queue_lock.lock().expect("queue");
+        let before = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 1, Duration::from_millis(0))
+            .map(|song| ytmd::current_song_video_id(&song))
+            .unwrap_or_default();
+        match self.ytmd.request_json("POST", endpoint, None) {
+            Ok(data) => {
+                self.note_passed_player(&before);
+                Dispatch::Json(200, Envelope::ok_data(data))
+            }
+            Err(e) => Dispatch::Json(
+                502,
+                Envelope::fail(format!("failed to reach pear-desktop: {e}")),
+            ),
+        }
+    }
+
+    fn note_passed_player(&self, before_video_id: &str) {
+        let mut seen: Option<(Value, String)> = None;
+        for attempt in 0..4 {
+            let Ok(queue) = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+            else {
+                break;
+            };
+            let song = self
+                .ytmd
+                .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+                .unwrap_or(Value::Null);
+            let current = ytmd::current_song_video_id(&song);
+            let moved =
+                before_video_id.is_empty() || !current.eq_ignore_ascii_case(before_video_id);
+            seen = Some((queue, current));
+            if moved || attempt + 1 == 4 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        let Some((queue, current)) = seen else {
+            return;
+        };
+        self.seed.note_passed(&queue, &current);
+        self.seed.sync_from_queue(&queue, &current);
+        self.emit_queue();
+        self.emit_seed();
+    }
+
     fn proxy_ytmd(
         &self,
         request: Request,
@@ -1421,6 +1473,14 @@ Transfer-Encoding: chunked\r\n\
         }
         let upstream_path = ytmd::route_for_path(path);
         let body_bytes = ytmd::build_upstream_body(&method, query, body);
+        if method.eq_ignore_ascii_case("POST")
+            && matches!(upstream_path.as_str(), "/api/v1/next" | "/api/v1/previous")
+        {
+            if let Dispatch::Json(status, envelope) = self.skip_player(&upstream_path) {
+                respond_json(request, status, &envelope, req_method, path, "");
+            }
+            return;
+        }
         let _queue_edit = if queue_mutating(&method, &upstream_path) {
             Some(self.queue_lock.lock().expect("queue"))
         } else {
@@ -1556,8 +1616,8 @@ Transfer-Encoding: chunked\r\n\
         Ok(())
     }
 
-    /// Clear, delete, and drag update the book, then pear is corrected to it.
-    /// Playback (`PATCH /api/v1/queue` with `index`) stays a plain proxy.
+    /// Clear, delete, drag, and play-from-row. The painted index is used only
+    /// when that row is still the video id the panel showed.
     fn edit_owned_queue(
         &self,
         method: &str,
@@ -1567,13 +1627,22 @@ Transfer-Encoding: chunked\r\n\
         if method.eq_ignore_ascii_case("DELETE") && path == "/api/v1/queue" {
             return Some(self.clear_owned_queue());
         }
+        if method.eq_ignore_ascii_case("PATCH") && path == "/api/v1/queue" {
+            let index = json_i32(body, "index")?;
+            return Some(self.play_owned_queue_index(index, &json_str(body, "videoId")));
+        }
         let index = queue_item_index(path)?;
         if method.eq_ignore_ascii_case("DELETE") {
-            return Some(self.delete_owned_queue_index(index));
+            return Some(self.delete_owned_queue_index(index, &json_str(body, "videoId")));
         }
         if method.eq_ignore_ascii_case("PATCH") {
             let to = json_i32(body, "toIndex")?;
-            return Some(self.move_owned_queue_index(index, to));
+            return Some(self.move_owned_queue_index(
+                index,
+                to,
+                &json_str(body, "videoId"),
+                &json_str(body, "toVideoId"),
+            ));
         }
         None
     }
@@ -1612,12 +1681,7 @@ Transfer-Encoding: chunked\r\n\
         Ok(())
     }
 
-    fn delete_owned_queue_index(&self, index: i32) -> Result<(), String> {
-        self.delete_queue_index(index)?;
-        self.correct_owned_queue()
-    }
-
-    fn move_owned_queue_index(&self, from: i32, to: i32) -> Result<(), String> {
+    fn shown_queue_index(&self, shown: i32, video_id: &str) -> Result<i32, String> {
         let queue = self
             .ytmd
             .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
@@ -1625,13 +1689,49 @@ Transfer-Encoding: chunked\r\n\
             .ytmd
             .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
             .unwrap_or(Value::Null);
-        let current = ytmd::current_song_video_id(&song);
-        if !self.seed.reorder(&queue, &current, from, to) {
-            self.move_queue_item(from, to)?;
-            self.sync_player_queue();
-            self.emit_queue();
-            self.emit_seed();
+        let current = ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+        resolve_shown_index(&crate::seed::ordered_queue_ids(&queue), current, shown, video_id)
+    }
+
+    fn delete_owned_queue_index(&self, index: i32, video_id: &str) -> Result<(), String> {
+        let index = self.shown_queue_index(index, video_id)?;
+        self.delete_queue_index(index)?;
+        self.correct_owned_queue()
+    }
+
+    fn play_owned_queue_index(&self, index: i32, video_id: &str) -> Result<(), String> {
+        let index = self.shown_queue_index(index, video_id)?;
+        self.patch_queue_index(index)?;
+        self.sync_player_queue();
+        self.emit_queue();
+        self.emit_seed();
+        Ok(())
+    }
+
+    fn move_owned_queue_index(
+        &self,
+        from: i32,
+        to: i32,
+        from_id: &str,
+        to_id: &str,
+    ) -> Result<(), String> {
+        let queue = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        let current_id = ytmd::current_song_video_id(&song);
+        let current = ytmd::resolve_current_queue_index(&queue, &current_id);
+        let ids = crate::seed::ordered_queue_ids(&queue);
+        let from = resolve_shown_index(&ids, current, from, from_id)?;
+        let to = resolve_shown_index(&ids, current, to, to_id)?;
+        if from == to {
             return Ok(());
+        }
+        if !self.seed.reorder(&queue, &current_id, from, to) {
+            return Err("queue move is not between upcoming rows".into());
         }
         self.correct_owned_queue()
     }
@@ -2027,6 +2127,58 @@ fn json_i32(body: Option<&[u8]>, key: &str) -> Option<i32> {
     value.get(key)?.as_i64().and_then(|n| i32::try_from(n).ok())
 }
 
+fn json_str(body: Option<&[u8]>, key: &str) -> String {
+    let Ok(value) = serde_json::from_slice::<Value>(body.unwrap_or(b"")) else {
+        return String::new();
+    };
+    value
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// Painted index when that row is still `video_id`. Otherwise the copy after
+/// current, then any copy. An empty id keeps the painted index.
+fn resolve_shown_index(
+    ids: &[String],
+    current: i32,
+    shown: i32,
+    video_id: &str,
+) -> Result<i32, String> {
+    let video_id = video_id.trim().to_lowercase();
+    if video_id.is_empty() {
+        if shown >= 0 && (shown as usize) < ids.len() {
+            return Ok(shown);
+        }
+        return Err(format!("queue index {shown} is not in the queue"));
+    }
+    if shown >= 0 && ids.get(shown as usize).is_some_and(|id| id == &video_id) {
+        return Ok(shown);
+    }
+    let start = if current >= 0 {
+        (current as usize).saturating_add(1)
+    } else {
+        0
+    };
+    if let Some(index) = ids
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find(|(_, id)| *id == &video_id)
+        .map(|(index, _)| index as i32)
+    {
+        return Ok(index);
+    }
+    if let Some(index) = ids.iter().rposition(|id| id == &video_id) {
+        return Ok(index as i32);
+    }
+    Err(format!(
+        "queue item \"{video_id}\" is no longer in the queue"
+    ))
+}
+
 fn version_tag(version: &str) -> &str {
     let tag = version.split('-').next().unwrap_or(version);
     tag.strip_prefix('v').unwrap_or(tag)
@@ -2230,9 +2382,23 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        dir_slash_location, is_quiet_poll_get, origin_allowed, search_limit, tag_from_location,
-        version_newer, version_tag,
+        dir_slash_location, is_quiet_poll_get, origin_allowed, resolve_shown_index, search_limit,
+        tag_from_location, version_newer, version_tag,
     };
+
+    #[test]
+    fn shown_index_follows_the_video_id() {
+        let ids = ["a", "b", "c", "b"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(resolve_shown_index(&ids, 0, 1, "b").unwrap(), 1);
+        // Painted slot now holds something else. Prefer the copy after current.
+        assert_eq!(resolve_shown_index(&ids, 0, 1, "c").unwrap(), 2);
+        assert_eq!(resolve_shown_index(&ids, 0, 9, "b").unwrap(), 1);
+        assert!(resolve_shown_index(&ids, 0, 1, "missing").is_err());
+        assert!(resolve_shown_index(&ids, 0, 9, "").is_err());
+    }
 
     #[test]
     fn admin_poll_gets_are_quiet() {
