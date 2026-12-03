@@ -2,11 +2,14 @@
 
 use crate::httpctl;
 use std::mem::size_of;
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::{w, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{
+    GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
-    CreateDIBSection, DeleteObject, GetSysColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    COLOR_MENUTEXT, DIB_RGB_COLORS, HBITMAP, HDC,
+    CreateDIBSection, DeleteObject, GetSysColor, MonitorFromPoint, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, COLOR_MENUTEXT, DIB_RGB_COLORS, HBITMAP, HDC, MONITOR_DEFAULTTONULL,
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, IWICPalette,
@@ -25,7 +28,7 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{
     ExtractIconExW, SetCurrentProcessExplicitAppUserModelID, ShellExecuteW, Shell_NotifyIconW,
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD, NIM_DELETE,
-    NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICONDATAW_0,
+    NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICONDATAW, NOTIFYICONDATAW_0,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
@@ -38,6 +41,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
+// windows 0.58 exports NIN_SELECT (WM_USER) but not NIN_KEYSELECT (WM_USER + 1).
+const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
+// TrackPopupMenu runs a nested loop, so a second tray click in the same gesture
+// would open another menu and dismiss the first. One menu at a time.
+static MENU_OPEN: AtomicBool = AtomicBool::new(false);
 const ID_OPEN_HOME: usize = 1001;
 const ID_OPEN_ADMIN: usize = 1002;
 const ID_OPEN_OVERLAY: usize = 1003;
@@ -126,9 +134,10 @@ unsafe extern "system" fn tray_proc(
 ) -> LRESULT {
     match msg {
         WM_TRAY => {
-            let ev = lparam.0 as u32;
-            if ev == WM_LBUTTONUP || ev == WM_RBUTTONUP || ev == WM_CONTEXTMENU {
-                show_menu(hwnd);
+            // NOTIFYICON_VERSION_4 packs the event in the low word of lParam.
+            // The high word is the icon id, so a full-value compare never matches.
+            if tray_click(lparam.0) {
+                show_menu(hwnd, tray_anchor(wparam.0, lparam.0));
             }
             LRESULT(0)
         }
@@ -140,7 +149,11 @@ unsafe extern "system" fn tray_proc(
     }
 }
 
-fn show_menu(hwnd: HWND) {
+fn show_menu(hwnd: HWND, anchor: Option<(i32, i32)>) {
+    if MENU_OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _guard = MenuGuard;
     unsafe {
         let menu = CreatePopupMenu().expect("menu");
         let icons = menu_icons();
@@ -163,8 +176,7 @@ fn show_menu(hwnd: HWND) {
         pos += 1;
         append_item(menu, &mut pos, ID_RESTART, "Restart", icons.restart);
         append_item(menu, &mut pos, ID_QUIT, "Quit", icons.quit);
-        let mut pt = windows::Win32::Foundation::POINT::default();
-        let _ = GetCursorPos(&mut pt);
+        let pt = menu_point(anchor);
         let _ = SetForegroundWindow(hwnd);
         let cmd = TrackPopupMenu(
             menu,
@@ -189,7 +201,47 @@ fn show_menu(hwnd: HWND) {
             ID_QUIT => PostQuitMessage(0),
             _ => {}
         }
-        let _ = HMENU(menu.0);
+    }
+}
+
+struct MenuGuard;
+
+impl Drop for MenuGuard {
+    fn drop(&mut self) {
+        MENU_OPEN.store(false, Ordering::SeqCst);
+    }
+}
+
+// NOTIFYICON_VERSION_4: the event is the low word. The high word is the icon id,
+// so comparing the whole lParam to WM_LBUTTONUP never matches.
+fn tray_click(lparam: isize) -> bool {
+    matches!(
+        (lparam as u32) & 0xFFFF,
+        WM_LBUTTONUP | WM_RBUTTONUP | WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT
+    )
+}
+
+// Version 4 puts the signed anchor in wParam. Version 3 puts the icon id there
+// and leaves the high word of lParam clear, so those clicks use the cursor.
+fn tray_anchor(wparam: usize, lparam: isize) -> Option<(i32, i32)> {
+    if (lparam as u32) >> 16 == 0 {
+        return None;
+    }
+    let lp = wparam as u32;
+    Some(((lp & 0xFFFF) as i16 as i32, (lp >> 16) as i16 as i32))
+}
+
+fn menu_point(anchor: Option<(i32, i32)>) -> POINT {
+    unsafe {
+        if let Some((x, y)) = anchor {
+            let pt = POINT { x, y };
+            if !MonitorFromPoint(pt, MONITOR_DEFAULTTONULL).is_invalid() {
+                return pt;
+            }
+        }
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        pt
     }
 }
 
@@ -477,4 +529,37 @@ fn copy_tip(dst: &mut [u16], s: &str) {
     let n = v.len().min(dst.len().saturating_sub(1));
     dst[..n].copy_from_slice(&v[..n]);
     dst[n] = 0;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version4_click_is_the_low_word() {
+        // Icon id 1 in the high word is what Shell_NotifyIcon actually delivers.
+        let left = ((1u32 << 16) | WM_LBUTTONUP) as isize;
+        let select = ((1u32 << 16) | NIN_SELECT) as isize;
+        let key = ((1u32 << 16) | NIN_KEYSELECT) as isize;
+        let menu = ((1u32 << 16) | WM_CONTEXTMENU) as isize;
+        let right = ((1u32 << 16) | WM_RBUTTONUP) as isize;
+        // NIN_BALLOONSHOW is WM_USER + 2. A toast must not open the menu.
+        let balloon = ((1u32 << 16) | (NIN_SELECT + 2)) as isize;
+        assert!(tray_click(left));
+        assert!(tray_click(select));
+        assert!(tray_click(key));
+        assert!(tray_click(menu));
+        assert!(tray_click(right));
+        assert!(!tray_click(balloon));
+    }
+
+    #[test]
+    fn version4_anchor_is_signed() {
+        let y = (-20i16) as u16 as u32;
+        let wparam = 100u32 | (y << 16);
+        let v4 = ((1u32 << 16) | NIN_SELECT) as isize;
+        assert_eq!(tray_anchor(wparam as usize, v4), Some((100, -20)));
+        // Version 3: raw mouse message, no icon id in the high word.
+        assert_eq!(tray_anchor(1, WM_LBUTTONUP as isize), None);
+    }
 }
