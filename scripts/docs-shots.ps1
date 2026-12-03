@@ -86,18 +86,20 @@ try {
         Wait-Health
     }
     $browser = Find-Browser
-    $ui = '1440,900'
+    # Half of 1440: a side dock, not a full window. Stage stays wide.
+    $dock = '720,900'
+    $stage = '1440,900'
     $shots = @(
-        @{ Name = 'admin-queue.png'; Url = "$base/admin/#queue"; Size = $ui },
-        @{ Name = 'admin-search.png'; Url = "$base/admin/#search"; Size = $ui },
-        @{ Name = 'admin-seed.png'; Url = "$base/admin/#seed"; Size = $ui },
-        @{ Name = 'admin-chat.png'; Url = "$base/admin/#chat"; Size = $ui },
-        @{ Name = 'admin-commands.png'; Url = "$base/admin/#commands"; Size = $ui },
-        @{ Name = 'admin-twitch.png'; Url = "$base/admin/#twitch"; Size = $ui },
-        @{ Name = 'admin-settings.png'; Url = "$base/admin/#settings"; Size = $ui },
-        @{ Name = 'admin-api.png'; Url = "$base/admin/#api"; Size = $ui },
-        @{ Name = 'admin-about.png'; Url = "$base/admin/#about"; Size = $ui },
-        @{ Name = 'stage.png'; Url = "$base/stage/"; Size = $ui },
+        @{ Name = 'admin-queue.png'; Url = "$base/admin/#queue"; Size = $dock },
+        @{ Name = 'admin-search.png'; Url = "$base/admin/#search"; Size = $dock },
+        @{ Name = 'admin-seed.png'; Url = "$base/admin/#seed"; Size = $dock },
+        @{ Name = 'admin-chat.png'; Url = "$base/admin/#chat"; Size = $dock },
+        @{ Name = 'admin-commands.png'; Url = "$base/admin/#commands"; Size = $dock },
+        @{ Name = 'admin-twitch.png'; Url = "$base/admin/#twitch"; Size = $dock },
+        @{ Name = 'admin-settings.png'; Url = "$base/admin/#settings"; Size = $dock },
+        @{ Name = 'admin-api.png'; Url = "$base/admin/#api"; Size = $dock },
+        @{ Name = 'admin-about.png'; Url = "$base/admin/#about"; Size = $dock },
+        @{ Name = 'stage.png'; Url = "$base/stage/"; Size = $stage },
         @{ Name = 'overlay.png'; Url = "$base/overlay/"; Size = '1920,1080' }
     )
     foreach ($shot in $shots) {
