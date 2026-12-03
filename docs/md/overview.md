@@ -1,6 +1,6 @@
 # Overview
 
-JB2 gives you Twitch song requests, an on-stream now-playing panel, and a Control Panel. It does not play the music. A separate app, [pear-desktop](https://github.com/pear-devs/pear-desktop), plays YouTube Music and lets JB2 see the song. YouTube Music in the browser cannot do that. Setup is in [Quick Start](quick-start.md). The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect.
+JB2 gives you Twitch song requests, an on-stream now-playing panel, and a Control Panel. It does not play the music. A separate app, [pear-desktop](https://github.com/pear-devs/pear-desktop), plays YouTube Music and lets JB2 see the song. YouTube Music in the browser cannot do that. Setup is in [Quick Start](quick-start.md). 
 
 Click the jukebox icon by the clock. That menu is how you open JB2. If you do not see the icon, click the `^` arrow in that corner.
 
