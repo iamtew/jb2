@@ -1815,29 +1815,6 @@ pub fn queue_item_video_ids(payload: &Value) -> Vec<String> {
         .collect()
 }
 
-pub fn queue_indices_for_video_ids(
-    payload: &Value,
-    video_ids: &std::collections::HashSet<String>,
-) -> Vec<i32> {
-    let Some(items) = ordered_queue_items_array(payload) else {
-        return Vec::new();
-    };
-    let mut indices = Vec::new();
-    for (index, item) in items.iter().enumerate() {
-        let mut video_id = summarize_queue_entry(item).video_id.trim().to_lowercase();
-        if video_id.is_empty() {
-            video_id = extract_video_id_from_value(item).trim().to_lowercase();
-        }
-        if video_id.is_empty() {
-            continue;
-        }
-        if video_ids.contains(&video_id) {
-            indices.push(index as i32);
-        }
-    }
-    indices
-}
-
 pub fn current_queue_index(payload: &Value) -> i32 {
     let Some(items) = ordered_queue_items_array(payload) else {
         return -1;

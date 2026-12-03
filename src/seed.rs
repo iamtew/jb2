@@ -103,22 +103,6 @@ impl State {
         s.active = true;
     }
 
-    /// Drop one id from the upcoming book. Seed membership goes with it.
-    pub fn forget(&self, video_id: &str) {
-        let mut s = self.inner.lock().expect("seed");
-        let normalized = normalize_id(video_id);
-        if normalized.is_empty() {
-            return;
-        }
-        s.order.retain(|row| row.id != normalized);
-        s.seed_ids.remove(&normalized);
-        for list in s.playlists.values_mut() {
-            list.retain(|id| id != &normalized);
-        }
-        s.playlists.retain(|_, list| !list.is_empty());
-        s.active = !s.seed_ids.is_empty() || s.order.iter().any(|row| row.kind == RowKind::Request);
-    }
-
     pub fn clear_upcoming(&self) {
         let mut s = self.inner.lock().expect("seed");
         s.order.clear();
@@ -277,7 +261,7 @@ impl State {
 
 /// Upcoming order JB2 wants. Unplayed requests keep book order even if pear
 /// parked them in history. Filler stays after them unless a drag mixed the book.
-pub fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> Vec<String> {
+fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> Vec<String> {
     if current_index < 0 {
         return Vec::new();
     }
@@ -314,7 +298,7 @@ pub fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row])
     desired
 }
 
-pub fn first_misplaced(
+fn first_misplaced(
     queue_ids: &[String],
     current_index: i32,
     order: &[Row],

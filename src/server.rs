@@ -655,19 +655,16 @@ Transfer-Encoding: chunked\r\n\
                     Envelope::fail(format!("failed to clear seed queue: {e}")),
                 );
             }
-            queue_payload =
-                match self
-                    .ytmd
-                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
-                {
-                    Ok(v) => v,
-                    Err(e) => {
-                        return Dispatch::Json(
-                            200,
-                            Envelope::fail(format!("failed to reach queue endpoint: {e}")),
-                        )
-                    }
-                };
+            // Reachability check only. insert_request fetches the queue itself.
+            if let Err(e) = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
+            {
+                return Dispatch::Json(
+                    200,
+                    Envelope::fail(format!("failed to reach queue endpoint: {e}")),
+                );
+            }
         }
         // pear's insert index is not the queue. Book the request, then move until it matches.
         match self.insert_request(&song_payload, &video_id) {
