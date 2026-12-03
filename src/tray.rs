@@ -449,11 +449,8 @@ fn show_running_toast(nid: &mut NOTIFYICONDATAW, icon: HICON) {
         nid.uFlags = NIF_INFO;
         nid.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
         nid.hBalloonIcon = icon;
-        copy_tip(&mut nid.szInfoTitle, "JB2");
-        copy_tip(
-            &mut nid.szInfo,
-            "JB2 is running in the system tray. This popup can be turned off in Settings.",
-        );
+        copy_tip(&mut nid.szInfoTitle, "In the tray");
+        copy_tip(&mut nid.szInfo, "Turn this off in Settings.");
         let _ = Shell_NotifyIconW(NIM_MODIFY, nid);
     }
 }
