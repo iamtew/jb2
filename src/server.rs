@@ -42,12 +42,17 @@ fn stamped_queue(rev: u64, body: &Value) -> Value {
     })
 }
 
+fn queue_snapshot_bad(body: &Value) -> bool {
+    matches!(
+        body.get("status").and_then(|v| v.as_str()),
+        Some("unavailable" | "error")
+    )
+}
+
 /// `Some` is the event to emit. `None` means unchanged or not a good read.
+/// A bad read must not bump `rev`: the client treats a higher rev as the truth.
 fn note_queue_snapshot(feed: &mut QueueFeed, body: &Value) -> Option<Value> {
-    if body.get("status").and_then(|v| v.as_str()) == Some("unavailable") {
-        return None;
-    }
-    if feed.body.as_ref() == Some(body) {
+    if queue_snapshot_bad(body) || feed.body.as_ref() == Some(body) {
         return None;
     }
     feed.rev = feed.rev.saturating_add(1);
@@ -273,7 +278,12 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn emit_queue(&self) {
-        let _ = self.read_queue_view();
+        // The write already landed. If the read-back fails, still wake listeners
+        // or the panel keeps the previous rows until a full reload.
+        if self.read_queue_view().is_err() {
+            let rev = self.queue_feed.lock().expect("queue feed").rev;
+            self.emit("queue", json!({"rev": rev, "refresh": true}));
+        }
     }
 
     /// Read pear-desktop and publish `{rev, items, status}` when the list changed.
@@ -287,7 +297,11 @@ Transfer-Encoding: chunked\r\n\
             .ytmd
             .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(100))?;
         let (items, status) = ytmd::normalize_admin_queue(&song, &queue);
-        Ok(self.publish_queue_body(&json!({"items": items, "status": status})))
+        let body = json!({"items": items, "status": status});
+        if queue_snapshot_bad(&body) {
+            return Err("queue payload was not readable".into());
+        }
+        Ok(self.publish_queue_body(&body))
     }
 
     fn publish_queue_body(&self, body: &Value) -> Value {
@@ -296,6 +310,10 @@ Transfer-Encoding: chunked\r\n\
             drop(feed);
             self.emit("queue", event.clone());
             return event;
+        }
+        // Same list, or a bad body a caller should not have passed. Keep last good.
+        if let Some(prev) = feed.body.clone() {
+            return stamped_queue(feed.rev, &prev);
         }
         stamped_queue(feed.rev, body)
     }
@@ -2629,8 +2647,10 @@ mod tests {
         assert!(
             note_queue_snapshot(&mut feed, &json!({"items": [], "status": "unavailable"})).is_none()
         );
+        assert!(note_queue_snapshot(&mut feed, &json!({"items": [], "status": "error"})).is_none());
         assert_eq!(feed.rev, 2);
         assert_eq!(feed.body.as_ref().unwrap()["status"], "ok");
+        assert_eq!(feed.body.as_ref().unwrap()["items"][0]["videoId"], "b");
     }
 
     #[test]

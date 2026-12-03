@@ -16,7 +16,7 @@ No auth, so the LAN (OBS, Streamer.bot on another PC) can reach everything. Brow
 | `GET /cmd/jb/commands/on` `off` | enable or disable Twitch chat commands |
 | `GET /cmd/jb/play` `pause` `next` `previous` | transport aliases (`GET` or `POST`) |
 | `/cmd/ytmd/*` | pear-desktop proxy (method suffix or `?_method=`) |
-| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer`). `queue` data is `{ rev, items, status }` and is sent only when that list changes |
+| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer`). `queue` data is `{ rev, items, status }` when that list changes. A write that could not be read back sends `{ rev, refresh: true }` instead, and a bad read does not bump `rev` |
 | `GET /api/queue` | Control Panel queue rows (`data.rev`, `data.items`, `data.status`). Same snapshot as `event: queue` |
 | `/api/config` | blacklist, maxDuration, Twitch, command cooldowns, overlayLayout (`GET`, and `POST` or `PUT` to save) |
 | `GET /api/ytmd` | pear-desktop JWT for overlay/admin WebSocket (`data.accessToken`) |

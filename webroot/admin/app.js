@@ -1020,6 +1020,7 @@ let queueDragActive = false;
 let queueDragFromIndex = null;
 let queueDragFromVideoId = '';
 let queueMoveInFlight = false;
+let queuePaintPending = false;
 let queueRefreshDebounceTimer = null;
 let progressStallTimer = null;
 let holdPaused = null;
@@ -1073,12 +1074,20 @@ function isNowPlayingSocketOpen() {
   return window.__jukeboksSocket?.readyState === WebSocket.OPEN;
 }
 
-// One follow-up read: track change, a drag still in progress, or a blip.
+// One follow-up read: track change, or a drag still in progress.
 function scheduleQueueRefreshFromWS(delayMs = 800) {
   window.clearTimeout(queueRefreshDebounceTimer);
   queueRefreshDebounceTimer = window.setTimeout(() => {
-    refreshQueueFromProxy();
+    refreshQueueFromProxy(false);
   }, delayMs);
+}
+
+// A blip retries once. Another failure stops, so a down player cannot poll.
+function retryQueueOnce() {
+  window.clearTimeout(queueRefreshDebounceTimer);
+  queueRefreshDebounceTimer = window.setTimeout(() => {
+    refreshQueueFromProxy(true);
+  }, 1200);
 }
 
 const iconBodies = new Map();
@@ -1213,6 +1222,10 @@ function startAdminEvents() {
     renderCmdHistory(data.entries || []);
   });
   onAdminEvent('queue', (data) => {
+    if (data?.refresh) {
+      scheduleQueueRefreshFromWS(0);
+      return;
+    }
     applyAdminQueue(data);
   });
 }
@@ -1485,6 +1498,7 @@ async function moveQueueItem(fromIndex, toIndex, fromVideoId, toVideoId) {
     if (queueList) {
       queueList.classList.remove('is-reordering');
     }
+    flushQueuePaint();
   }
 }
 
@@ -1568,6 +1582,7 @@ function bindQueueDragDrop() {
   queueList.addEventListener('dragend', () => {
     const wasDragging = queueDragActive;
     clearQueueDragState();
+    flushQueuePaint();
     if (wasDragging && !queueMoveInFlight) {
       scheduleQueueRefreshFromWS(0);
     }
@@ -1784,21 +1799,38 @@ function renderQueue() {
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
 }
 
+function flushQueuePaint() {
+  if (!queuePaintPending || queueDragActive || queueMoveInFlight) return;
+  queuePaintPending = false;
+  renderQueue();
+}
+
 function applyAdminQueue(data) {
   const rev = Number(data?.rev) || 0;
   // No rev, or an older one, must not paint over a snapshot we already have.
   if (!rev || rev < queueRev) return false;
   if (!data || !Array.isArray(data.items) || typeof data.status !== 'string') return false;
-  if (data.status === 'unavailable') return false;
+  if (data.status === 'unavailable' || data.status === 'error') return false;
   queueRev = rev;
   const items = data.items;
   playbackState.queue = items;
   playbackState.queueStatus = data.status === 'ok' && items.length === 0 ? 'empty' : data.status;
-  if (!queueDragActive && !queueMoveInFlight) renderQueue();
+  if (queueDragActive || queueMoveInFlight) {
+    queuePaintPending = true;
+    return true;
+  }
+  renderQueue();
   return true;
 }
 
-async function refreshQueueFromProxy() {
+function showQueueReadFailure(status) {
+  if (queueRev > 0) return;
+  playbackState.queue = [];
+  playbackState.queueStatus = status === 'error' ? 'error' : 'unavailable';
+  renderQueue();
+}
+
+async function refreshQueueFromProxy(fromRetry = false) {
   if (queueDragActive || queueMoveInFlight) {
     scheduleQueueRefreshFromWS(400);
     return;
@@ -1818,33 +1850,22 @@ async function refreshQueueFromProxy() {
     const data = payload?.data || {};
     const status = data.status || 'unavailable';
 
-    if (status === 'unavailable') {
-      // Keep last good queue on transient YTMD blips; retry once.
-      if (playbackState.queue?.length && playbackState.queueStatus === 'ok') {
-        scheduleQueueRefreshFromWS(1200);
-        return;
-      }
-      playbackState.queue = [];
-      playbackState.queueStatus = 'unavailable';
-      renderQueue();
+    if (status === 'unavailable' || status === 'error') {
+      showQueueReadFailure(status);
+      if (!fromRetry) retryQueueOnce();
       return;
     }
 
     applyAdminQueue(data);
-  } catch (err) {
+  } catch {
     if (requestId !== queueRefreshToken || queueDragActive || queueMoveInFlight) {
       if (queueDragActive || queueMoveInFlight) {
         scheduleQueueRefreshFromWS(400);
       }
       return;
     }
-    if (playbackState.queue?.length && playbackState.queueStatus === 'ok') {
-      scheduleQueueRefreshFromWS(1200);
-      return;
-    }
-    playbackState.queue = [];
-    playbackState.queueStatus = 'unavailable';
-    renderQueue();
+    showQueueReadFailure('unavailable');
+    if (!fromRetry) retryQueueOnce();
   }
 }
 
