@@ -703,28 +703,41 @@ pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, Son
     ))
 }
 
-pub fn lookup_song_by_video_id(client: &Client, video_id: &str) -> Option<SongLookup> {
+/// `Ok(None)` is a search payload that did not contain the id. `Err` means every search post failed.
+pub fn lookup_song_by_video_id(
+    client: &Client,
+    video_id: &str,
+) -> Result<Option<SongLookup>, String> {
     let queries = [
         format!("https://www.youtube.com/watch?v={video_id}"),
         video_id.to_string(),
     ];
+    let mut last_err: Option<String> = None;
+    let mut saw_payload = false;
     for query in queries {
-        let Ok(payload) = client.post_json("/api/v1/search", json!({"query": query})) else {
-            continue;
-        };
-        let Some(entry) = find_queue_entry_for_video_id(&payload, video_id) else {
-            continue;
-        };
-        if entry.title.is_empty() && entry.artist.is_empty() {
-            continue;
+        match client.post_json("/api/v1/search", json!({"query": query})) {
+            Ok(payload) => {
+                saw_payload = true;
+                let Some(entry) = find_queue_entry_for_video_id(&payload, video_id) else {
+                    continue;
+                };
+                if entry.title.is_empty() && entry.artist.is_empty() {
+                    continue;
+                }
+                return Ok(Some(SongLookup {
+                    title: entry.title,
+                    artist: entry.artist,
+                    duration: entry.duration_seconds,
+                }));
+            }
+            Err(e) => last_err = Some(e),
         }
-        return Some(SongLookup {
-            title: entry.title,
-            artist: entry.artist,
-            duration: entry.duration_seconds,
-        });
     }
-    None
+    if saw_payload {
+        Ok(None)
+    } else {
+        Err(last_err.unwrap_or_else(|| "failed to reach pear-desktop search".into()))
+    }
 }
 
 fn find_queue_entry_for_video_id(payload: &Value, video_id: &str) -> Option<QueueEntrySummary> {

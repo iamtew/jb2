@@ -463,14 +463,17 @@ Transfer-Encoding: chunked\r\n\
                     }
                 }
                 match ytmd::lookup_song_by_video_id(&self.ytmd, &video_id) {
-                    Some(lookup) => (video_id, lookup),
-                    // Eleven letters is only an id when YouTube Music has it. Otherwise search.
-                    None if !url_like => match ytmd::lookup_song_by_query(&self.ytmd, input) {
+                    Ok(Some(lookup)) => (video_id, lookup),
+                    // Eleven letters is only an id when a search payload came back without it.
+                    Ok(None) if !url_like => match ytmd::lookup_song_by_query(&self.ytmd, input) {
                         Ok(v) => v,
                         Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
                     },
-                    None => {
+                    Ok(None) => {
                         return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
+                    }
+                    Err(e) => {
+                        return fail_link(&e, &link_thumb, &link_title, &link_artist);
                     }
                 }
             } else if url_like {
@@ -1425,7 +1428,9 @@ Transfer-Encoding: chunked\r\n\
 
     fn note_passed_player(&self, before_video_id: &str) {
         let mut seen: Option<(Value, String)> = None;
-        for attempt in 0..4 {
+        // No before-id means we cannot tell a skip from a stale read. Sync once.
+        let rounds = if before_video_id.trim().is_empty() { 1 } else { 4 };
+        for attempt in 0..rounds {
             let Ok(queue) = self
                 .ytmd
                 .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
@@ -1437,10 +1442,9 @@ Transfer-Encoding: chunked\r\n\
                 .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
                 .unwrap_or(Value::Null);
             let current = ytmd::current_song_video_id(&song);
-            let moved =
-                before_video_id.is_empty() || !current.eq_ignore_ascii_case(before_video_id);
+            let moved = crate::seed::State::playhead_moved(before_video_id, &current);
             seen = Some((queue, current));
-            if moved || attempt + 1 == 4 {
+            if moved || attempt + 1 == rounds {
                 break;
             }
             std::thread::sleep(Duration::from_millis(150));
@@ -1448,7 +1452,9 @@ Transfer-Encoding: chunked\r\n\
         let Some((queue, current)) = seen else {
             return;
         };
-        self.seed.note_passed(&queue, &current);
+        if crate::seed::State::playhead_moved(before_video_id, &current) {
+            self.seed.note_passed(&queue, &current);
+        }
         self.seed.sync_from_queue(&queue, &current);
         self.emit_queue();
         self.emit_seed();
@@ -1657,18 +1663,29 @@ Transfer-Encoding: chunked\r\n\
         None
     }
 
+    fn clear_failed(&self, message: String) -> Result<(), String> {
+        self.sync_player_queue();
+        self.emit_queue();
+        self.emit_seed();
+        Err(message)
+    }
+
     fn clear_owned_queue(&self) -> Result<(), String> {
         self.ytmd
             .request_json("DELETE", "/api/v1/queue", None)
             .map_err(|e| format!("failed to clear queue: {e}"))?;
-        self.seed.clear_upcoming();
-        // History and the current row stay. Upcoming rows go until a delete stops shrinking the queue.
+        // History and the current row stay. The book is cleared only after upcoming is gone.
         let mut last_len: Option<i32> = None;
         for _ in 0..256 {
-            let queue = self
+            let queue = match self
                 .ytmd
                 .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
-                .map_err(|e| format!("failed to read queue after clear: {e}"))?;
+            {
+                Ok(queue) => queue,
+                Err(e) => {
+                    return self.clear_failed(format!("failed to read queue after clear: {e}"));
+                }
+            };
             let song = self
                 .ytmd
                 .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
@@ -1678,21 +1695,24 @@ Transfer-Encoding: chunked\r\n\
             let len = crate::seed::ordered_queue_ids(&queue).len() as i32;
             let start = if current >= 0 { current + 1 } else { 0 };
             if len <= start {
+                self.seed.clear_upcoming();
                 self.emit_queue();
                 self.emit_seed();
                 return Ok(());
             }
             if last_len == Some(len) {
-                return Err(format!(
+                return self.clear_failed(format!(
                     "{} upcoming tracks are still in the queue",
                     len - start
                 ));
             }
             last_len = Some(len);
-            self.delete_queue_index(len - 1)?;
+            if let Err(e) = self.delete_queue_index(len - 1) {
+                return self.clear_failed(e);
+            }
             std::thread::sleep(Duration::from_millis(150));
         }
-        Err("upcoming tracks are still in the queue".into())
+        self.clear_failed("upcoming tracks are still in the queue".into())
     }
 
     fn shown_queue_index(&self, shown: i32, video_id: &str) -> Result<i32, String> {
@@ -1714,11 +1734,14 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn play_owned_queue_index(&self, index: i32, video_id: &str) -> Result<(), String> {
+        let before = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .map(|song| ytmd::current_song_video_id(&song))
+            .unwrap_or_default();
         let index = self.shown_queue_index(index, video_id)?;
         self.patch_queue_index(index)?;
-        self.sync_player_queue();
-        self.emit_queue();
-        self.emit_seed();
+        self.note_passed_player(&before);
         Ok(())
     }
 
@@ -1983,7 +2006,8 @@ Transfer-Encoding: chunked\r\n\
         let mut queue = queue_payload;
         let mut landed = Vec::new();
         if !wanted.is_empty() {
-            for attempt in 0..12 {
+            let rounds = wanted.len().saturating_mul(2).clamp(8, 40);
+            for attempt in 0..rounds {
                 match self
                     .ytmd
                     .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
@@ -1999,12 +2023,12 @@ Transfer-Encoding: chunked\r\n\
                             break;
                         }
                     }
-                    Err(e) if attempt + 1 == 12 => {
+                    Err(e) if attempt + 1 == rounds => {
                         err.get_or_insert(format!("failed to read queue: {e}"));
                     }
                     Err(_) => {}
                 }
-                if attempt + 1 < 12 {
+                if attempt + 1 < rounds {
                     std::thread::sleep(Duration::from_millis(150));
                 }
             }

@@ -245,6 +245,12 @@ impl State {
         sync_from_queue_locked(&mut s, queue_payload, current_video_id);
     }
 
+    /// True only when both ids are known and different. An empty before-id is not a skip.
+    pub fn playhead_moved(before: &str, current: &str) -> bool {
+        let before = before.trim();
+        !before.is_empty() && !current.trim().eq_ignore_ascii_case(before)
+    }
+
     /// Next, previous, or play-from-row moved the playhead. Requests now at or
     /// before current were skipped; they stay in history instead of being lifted.
     pub fn note_passed(&self, queue_payload: &Value, current_video_id: &str) {
@@ -576,6 +582,20 @@ mod tests {
         let live = ids(&["a", "b"]);
         assert_eq!(ids_landed(&before, &wanted, &live), ids(&["b"]));
         assert!(ids_landed(&before, &wanted, &ids(&["a"])).is_empty());
+    }
+
+    #[test]
+    fn unchanged_playhead_keeps_a_parked_request() {
+        assert!(!State::playhead_moved("cur", "cur"));
+        assert!(!State::playhead_moved("cur", "CUR"));
+        assert!(!State::playhead_moved("", "next"));
+        assert!(State::playhead_moved("cur", "next"));
+        let s = State::new();
+        s.append_request("r1");
+        let q = queue(&[("r1", false), ("cur", true), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert_eq!(s.request_count(), 1);
+        assert!(s.first_move(&q, "cur").is_some());
     }
 
     #[test]
