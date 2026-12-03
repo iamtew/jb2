@@ -45,6 +45,8 @@ The first call to pear-desktop with API auth on pops **Allow** in the player (`i
 
 The process exits if the port is busy, or if `webroot` is not a directory.
 
+On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off.
+
 Stderr is `YYYY-MM-DD HH:MM:SS` (local on Windows, UTC elsewhere). Request lines are `METHOD path status` (200, 404, …). Poll GETs stay omitted.
 
 ## Config file
