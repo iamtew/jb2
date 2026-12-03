@@ -7,10 +7,25 @@ pub struct State {
     inner: Mutex<Inner>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowKind {
+    Request,
+    Filler,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Row {
+    id: String,
+    kind: RowKind,
+}
+
 struct Inner {
     active: bool,
     seed_ids: HashSet<String>,
-    requests: Vec<String>,
+    /// Upcoming order JB2 owns. Not rebuilt from pear's indexes.
+    order: Vec<Row>,
+    /// Request ids that have been the current track. They stay in Previous.
+    played: HashSet<String>,
     /// Video ids that actually landed in the queue for each playlist.
     playlists: HashMap<String, Vec<String>>,
 }
@@ -21,7 +36,8 @@ impl State {
             inner: Mutex::new(Inner {
                 active: false,
                 seed_ids: HashSet::new(),
-                requests: Vec::new(),
+                order: Vec::new(),
+                played: HashSet::new(),
                 playlists: HashMap::new(),
             }),
         }
@@ -42,7 +58,12 @@ impl State {
                 }
             }
             s.seed_ids.insert(normalized.clone());
-            s.requests.retain(|id| id != &normalized);
+            s.played.remove(&normalized);
+            s.order.retain(|row| row.id != normalized);
+            s.order.push(Row {
+                id: normalized,
+                kind: RowKind::Filler,
+            });
         }
         if !s.seed_ids.is_empty() {
             s.active = true;
@@ -60,9 +81,105 @@ impl State {
             list.retain(|id| id != &normalized);
         }
         s.playlists.retain(|_, list| !list.is_empty());
-        s.requests.retain(|id| id != &normalized);
-        s.requests.push(normalized);
+        s.played.remove(&normalized);
+        // Requests sit in front of filler. A drag may have mixed them; a new request clumps again.
+        let mut requests = Vec::new();
+        let mut filler = Vec::new();
+        for row in s.order.drain(..) {
+            if row.id == normalized {
+                continue;
+            }
+            match row.kind {
+                RowKind::Request => requests.push(row),
+                RowKind::Filler => filler.push(row),
+            }
+        }
+        requests.push(Row {
+            id: normalized,
+            kind: RowKind::Request,
+        });
+        s.order = requests;
+        s.order.append(&mut filler);
         s.active = true;
+    }
+
+    /// Drop one id from the upcoming book. Seed membership goes with it.
+    pub fn forget(&self, video_id: &str) {
+        let mut s = self.inner.lock().expect("seed");
+        let normalized = normalize_id(video_id);
+        if normalized.is_empty() {
+            return;
+        }
+        s.order.retain(|row| row.id != normalized);
+        s.seed_ids.remove(&normalized);
+        for list in s.playlists.values_mut() {
+            list.retain(|id| id != &normalized);
+        }
+        s.playlists.retain(|_, list| !list.is_empty());
+        s.active = !s.seed_ids.is_empty() || s.order.iter().any(|row| row.kind == RowKind::Request);
+    }
+
+    pub fn clear_upcoming(&self) {
+        let mut s = self.inner.lock().expect("seed");
+        s.order.clear();
+        s.seed_ids.clear();
+        s.playlists.clear();
+        s.active = false;
+    }
+
+    /// Apply a Control Panel drag to the book. Both indexes must be upcoming.
+    /// `to` is the pre-removal index; pear splices the row out first.
+    pub fn reorder(
+        &self,
+        queue_payload: &Value,
+        current_video_id: &str,
+        from: i32,
+        to: i32,
+    ) -> bool {
+        let mut s = self.inner.lock().expect("seed");
+        let ids = ordered_queue_ids(queue_payload);
+        let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+        if current < 0 || from == to || from <= current || to <= current {
+            return false;
+        }
+        let from_u = from as usize;
+        let to_u = to as usize;
+        if from_u >= ids.len() || to_u >= ids.len() {
+            return false;
+        }
+        let mut next = ids;
+        let item = next.remove(from_u);
+        let insert_at = if from < to { to_u - 1 } else { to_u };
+        let insert_at = insert_at.min(next.len());
+        next.insert(insert_at, item);
+        let start = (current as usize) + 1;
+        let upcoming = &next[start..];
+        let mut stuck = Vec::new();
+        for row in &s.order {
+            if row.kind == RowKind::Request
+                && !upcoming.iter().any(|id| id == &row.id)
+                && next.iter().any(|id| id == &row.id)
+            {
+                stuck.push(row.clone());
+            }
+        }
+        let mut kinds: HashMap<String, RowKind> = HashMap::new();
+        for row in &s.order {
+            kinds.insert(row.id.clone(), row.kind);
+        }
+        let mut order = stuck;
+        for id in upcoming {
+            if id.is_empty() || order.iter().any(|row| &row.id == id) {
+                continue;
+            }
+            order.push(Row {
+                id: id.clone(),
+                kind: kinds.get(id).copied().unwrap_or(RowKind::Filler),
+            });
+        }
+        s.order = order;
+        s.active = !s.seed_ids.is_empty() || s.order.iter().any(|row| row.kind == RowKind::Request);
+        true
     }
 
     pub fn snapshot(&self) -> (bool, usize, usize) {
@@ -71,7 +188,13 @@ impl State {
     }
 
     pub fn request_count(&self) -> usize {
-        self.inner.lock().expect("seed").requests.len()
+        self.inner
+            .lock()
+            .expect("seed")
+            .order
+            .iter()
+            .filter(|row| row.kind == RowKind::Request)
+            .count()
     }
 
     pub fn is_active(&self) -> bool {
@@ -96,7 +219,11 @@ impl State {
         if normalized.is_empty() {
             return "unknown";
         }
-        if s.requests.iter().any(|id| id == &normalized) {
+        if s.played.contains(&normalized)
+            || s.order
+                .iter()
+                .any(|row| row.id == normalized && row.kind == RowKind::Request)
+        {
             return "request";
         }
         if s.seed_ids.contains(&normalized) {
@@ -105,12 +232,12 @@ impl State {
         "other"
     }
 
-    /// First upcoming row that is not where the book says it belongs: `(from, to)`.
+    /// First row that is not where the book says it belongs: `(from, to)`.
     pub fn first_move(&self, queue_payload: &Value, current_video_id: &str) -> Option<(i32, i32)> {
         let s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
         let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
-        first_misplaced(&ids, current, &s.requests)
+        first_misplaced(&ids, current, &s.order)
     }
 
     pub fn sync_from_queue(&self, queue_payload: &Value, current_video_id: &str) {
@@ -119,39 +246,41 @@ impl State {
     }
 }
 
-/// Upcoming order JB2 wants: request FIFO, then every other upcoming id unchanged.
-pub fn desired_upcoming(
-    queue_ids: &[String],
-    current_index: i32,
-    requests: &[String],
-) -> Vec<String> {
+/// Upcoming order JB2 wants. Unplayed requests keep book order even if pear
+/// parked them in history. Filler stays after them unless a drag mixed the book.
+pub fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> Vec<String> {
     if current_index < 0 {
         return Vec::new();
     }
     let start = (current_index as usize).saturating_add(1);
-    if start >= queue_ids.len() {
-        return Vec::new();
-    }
-    let upcoming = &queue_ids[start..];
+    let upcoming = queue_ids.get(start..).unwrap_or(&[]);
     let mut desired = Vec::new();
-    let mut used = vec![false; upcoming.len()];
-    for request_id in requests {
-        if request_id.is_empty() {
+    let mut used = HashSet::new();
+    for row in order {
+        if row.id.is_empty() || !used.insert(row.id.clone()) {
             continue;
         }
-        if let Some(index) = upcoming
-            .iter()
-            .enumerate()
-            .position(|(index, id)| !used[index] && id == request_id)
+        let in_queue = queue_ids.iter().any(|id| id == &row.id);
+        if !in_queue {
+            continue;
+        }
+        if queue_ids.get(current_index as usize) == Some(&row.id)
+            && !upcoming.iter().any(|id| id == &row.id)
         {
-            used[index] = true;
-            desired.push(request_id.clone());
+            continue;
         }
+        let in_upcoming = upcoming.iter().any(|id| id == &row.id);
+        if row.kind == RowKind::Filler && !in_upcoming {
+            used.remove(&row.id);
+            continue;
+        }
+        desired.push(row.id.clone());
     }
-    for (index, id) in upcoming.iter().enumerate() {
-        if !used[index] {
-            desired.push(id.clone());
+    for id in upcoming {
+        if id.is_empty() || !used.insert(id.clone()) {
+            continue;
         }
+        desired.push(id.clone());
     }
     desired
 }
@@ -159,12 +288,12 @@ pub fn desired_upcoming(
 pub fn first_misplaced(
     queue_ids: &[String],
     current_index: i32,
-    requests: &[String],
+    order: &[Row],
 ) -> Option<(i32, i32)> {
     if current_index < 0 {
         return None;
     }
-    let desired = desired_upcoming(queue_ids, current_index, requests);
+    let desired = desired_upcoming(queue_ids, current_index, order);
     let start = current_index + 1;
     for (offset, want) in desired.iter().enumerate() {
         if want.is_empty() {
@@ -174,7 +303,11 @@ pub fn first_misplaced(
         if queue_ids.get(to as usize) == Some(want) {
             continue;
         }
-        let Some(from) = (start as usize..queue_ids.len()).find(|&index| queue_ids[index] == *want)
+        // Whole list: a request pear inserted at index 0 is still ours to move.
+        let Some(from) = queue_ids
+            .iter()
+            .enumerate()
+            .rposition(|(index, id)| id == want && index as i32 != to)
         else {
             continue;
         };
@@ -185,6 +318,9 @@ pub fn first_misplaced(
         // YTMD splices the row out first. Moving it forward lands one slot early
         // unless the destination is the post-removal index.
         let to = if from < to { to - 1 } else { to };
+        if from == to {
+            continue;
+        }
         return Some((from, to));
     }
     None
@@ -218,29 +354,36 @@ pub fn ordered_queue_ids(payload: &Value) -> Vec<String> {
 }
 
 fn sync_from_queue_locked(s: &mut Inner, queue_payload: &Value, current_video_id: &str) {
-    if s.seed_ids.is_empty() && s.requests.is_empty() {
-        s.active = false;
-        return;
-    }
     let items = ytmd::queue_video_ids_by_index(queue_payload);
     // No usable video ids: keep the book. A bad read must not forget the queue JB2 owns.
     if items.is_empty() {
+        if s.seed_ids.is_empty() && !s.order.iter().any(|row| row.kind == RowKind::Request) {
+            s.active = false;
+        }
         return;
     }
+    let ids = ordered_queue_ids(queue_payload);
     let mut present = HashSet::new();
-    let mut max_index = -1;
-    for (index, video_id) in &items {
-        present.insert(video_id.clone());
-        if *index > max_index {
-            max_index = *index;
+    for id in &ids {
+        if !id.is_empty() {
+            present.insert(id.clone());
         }
     }
-    let current_id = normalize_id(current_video_id);
     let current_index = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
-    if s.active && !current_id.is_empty() {
-        let is_tracked_request = s.requests.iter().any(|id| id == &current_id);
-        if !is_tracked_request {
-            s.seed_ids.insert(current_id);
+    let current_id = if current_index >= 0 {
+        ids.get(current_index as usize).cloned().unwrap_or_default()
+    } else {
+        normalize_id(current_video_id)
+    };
+    if !current_id.is_empty() {
+        let is_request = s.played.contains(&current_id)
+            || s.order
+                .iter()
+                .any(|row| row.id == current_id && row.kind == RowKind::Request);
+        if is_request {
+            s.played.insert(current_id.clone());
+        } else if s.active {
+            s.seed_ids.insert(current_id.clone());
         }
     }
     s.seed_ids.retain(|id| present.contains(id));
@@ -248,46 +391,41 @@ fn sync_from_queue_locked(s: &mut Inner, queue_payload: &Value, current_video_id
         list.retain(|id| s.seed_ids.contains(id));
     }
     s.playlists.retain(|_, list| !list.is_empty());
-    let request_set: HashSet<String> = s.requests.iter().cloned().collect();
-    let mut rebuilt = Vec::new();
-    let mut seen = HashSet::new();
-    for index in 0..=max_index {
-        let Some(video_id) = items.get(&index) else {
-            continue;
+    let upcoming_from = if current_index >= 0 {
+        (current_index as usize).saturating_add(1)
+    } else {
+        0
+    };
+    s.order.retain(|row| {
+        let Some(index) = ids.iter().position(|id| id == &row.id) else {
+            return false;
         };
-        if video_id.is_empty() || !request_set.contains(video_id) {
-            continue;
-        }
-        if seen.insert(video_id.clone()) {
-            rebuilt.push(video_id.clone());
-        }
-    }
-    for id in &s.requests {
-        if seen.contains(id) {
-            continue;
-        }
-        if present.contains(id) {
-            continue;
-        }
-        rebuilt.push(id.clone());
-        seen.insert(id.clone());
-    }
-    s.requests = rebuilt;
-    let mut seed_present = s.seed_ids.iter().any(|id| present.contains(id));
-    if !seed_present && current_index >= 0 {
-        if let Some(video_id) = items.get(&current_index) {
-            if s.seed_ids.contains(video_id) {
-                seed_present = true;
+        if row.kind == RowKind::Request {
+            if s.played.contains(&row.id) {
+                return false;
             }
+            index as i32 != current_index
+        } else {
+            current_index >= 0 && index as i32 > current_index
+        }
+    });
+    // New filler (radio, or a row we have not booked) is appended once, then owned.
+    if current_index >= 0 {
+        for id in ids.iter().skip(upcoming_from) {
+            if id.is_empty() || s.played.contains(id) {
+                continue;
+            }
+            if s.order.iter().any(|row| &row.id == id) {
+                continue;
+            }
+            s.order.push(Row {
+                id: id.clone(),
+                kind: RowKind::Filler,
+            });
         }
     }
-    let request_present = !s.requests.is_empty();
-    s.active = seed_present || request_present;
-    if !s.active {
-        s.seed_ids.clear();
-        s.requests.clear();
-        s.playlists.clear();
-    }
+    let request_present = s.order.iter().any(|row| row.kind == RowKind::Request);
+    s.active = !s.seed_ids.is_empty() || request_present;
 }
 
 fn normalize_id(video_id: &str) -> String {
@@ -303,10 +441,33 @@ mod tests {
         values.iter().map(|id| (*id).to_string()).collect()
     }
 
+    fn req(id: &str) -> Row {
+        Row {
+            id: id.to_string(),
+            kind: RowKind::Request,
+        }
+    }
+
+    fn fill(id: &str) -> Row {
+        Row {
+            id: id.to_string(),
+            kind: RowKind::Filler,
+        }
+    }
+
+    fn queue(rows: &[(&str, bool)]) -> Value {
+        json!({
+            "items": rows.iter().map(|(id, selected)| json!({
+                "videoId": id,
+                "selected": selected,
+            })).collect::<Vec<_>>()
+        })
+    }
+
     #[test]
     fn request_slot_is_next_not_after_seed_tail() {
         let tail = ids(&["s1", "s2", "s3", "r1"]);
-        let requests = ids(&["r1"]);
+        let requests = vec![req("r1")];
         assert_eq!(
             desired_upcoming(&tail, 0, &requests),
             ids(&["r1", "s2", "s3"])
@@ -321,12 +482,66 @@ mod tests {
         assert_eq!(first_misplaced(&packed, 0, &requests), None);
 
         let both = ids(&["s1", "s2", "r1", "r2"]);
-        let requests = ids(&["r1", "r2"]);
+        let requests = vec![req("r1"), req("r2")];
         assert_eq!(
             desired_upcoming(&both, 0, &requests),
             ids(&["r1", "r2", "s2"])
         );
         assert_eq!(first_misplaced(&both, 0, &requests), Some((2, 1)));
+    }
+
+    #[test]
+    fn request_in_history_lifts_after_current_and_earlier_request() {
+        let history = ids(&["r1", "prev", "cur", "seed"]);
+        let order = vec![req("r1"), fill("seed")];
+        assert_eq!(desired_upcoming(&history, 2, &order), ids(&["r1", "seed"]));
+        // from 0 → pear index 2, which is the slot after current once 0 is removed.
+        assert_eq!(first_misplaced(&history, 2, &order), Some((0, 2)));
+
+        let second = ids(&["r2", "old", "cur", "r1", "seed"]);
+        let order = vec![req("r1"), req("r2"), fill("seed")];
+        assert_eq!(
+            desired_upcoming(&second, 2, &order),
+            ids(&["r1", "r2", "seed"])
+        );
+        assert_eq!(first_misplaced(&second, 2, &order), Some((0, 3)));
+    }
+
+    #[test]
+    fn played_request_stays_in_history() {
+        let s = State::new();
+        s.append_request("r");
+        s.sync_from_queue(&queue(&[("r", true), ("seed", false)]), "r");
+        assert_eq!(s.request_count(), 0);
+        assert_eq!(s.classify_video_id("r"), "request");
+        let later = queue(&[("r", false), ("cur", true), ("seed", false)]);
+        s.sync_from_queue(&later, "cur");
+        assert_eq!(s.request_count(), 0);
+        assert_eq!(s.first_move(&later, "cur"), None);
+    }
+
+    #[test]
+    fn sync_keeps_request_book_order() {
+        let s = State::new();
+        s.append_request("r1");
+        s.append_request("r2");
+        let q = queue(&[("cur", true), ("r2", false), ("r1", false), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        let order = s.book_ids();
+        assert_eq!(order, ids(&["r1", "r2", "s1"]));
+        assert_eq!(s.first_move(&q, "cur"), Some((2, 1)));
+    }
+
+    #[test]
+    fn reorder_is_what_the_next_move_enforces() {
+        let s = State::new();
+        s.append_request("r1");
+        s.append_request("r2");
+        let q = queue(&[("cur", true), ("r1", false), ("r2", false), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.reorder(&q, "cur", 3, 1));
+        assert_eq!(s.book_ids(), ids(&["s1", "r1", "r2"]));
+        assert_eq!(s.first_move(&q, "cur"), Some((3, 1)));
     }
 
     #[test]
@@ -363,5 +578,17 @@ mod tests {
             highest_matching_index(&queue, &targets, &HashSet::new()),
             Some((1, "a2".into()))
         );
+    }
+
+    impl State {
+        fn book_ids(&self) -> Vec<String> {
+            self.inner
+                .lock()
+                .expect("seed")
+                .order
+                .iter()
+                .map(|row| row.id.clone())
+                .collect()
+        }
     }
 }
