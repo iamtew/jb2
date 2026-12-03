@@ -1210,6 +1210,16 @@ pre {
   background: color-mix(in srgb, var(--cyan) 16%, transparent);
 }
 
+/* History sits above the playing row. Keep it dimmer than upcoming so the fold reads as past. */
+.queue-list .queue-item.is-previous {
+  background: color-mix(in srgb, var(--page-bg) 38%, var(--row));
+}
+
+.queue-list .queue-item.is-previous .queue-meta,
+.queue-list .queue-item.is-previous .queue-duration {
+  color: color-mix(in srgb, var(--muted) 72%, var(--page-bg));
+}
+
 .queue-row {
   display: flex;
   justify-content: space-between;
