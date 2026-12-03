@@ -48,7 +48,7 @@ const previousToggle = document.getElementById('previousToggle');
 const blacklistInput = document.getElementById('blacklistInput');
 const addBlacklistButton = document.getElementById('addBlacklistButton');
 const blacklistList = document.getElementById('blacklistList');
-const settingsOutput = document.getElementById('settingsOutput');
+const settingsFeedback = document.getElementById('settingsFeedback');
 const maxDurationInput = document.getElementById('maxDurationInput');
 const settingsSaveBar = document.getElementById('settingsSaveBar');
 const settingsSaveButton = document.getElementById('settingsSave');
@@ -934,10 +934,14 @@ async function loadSettings() {
     pendingSettingsPage = null;
     savedSettings = snapshotFromConfig(payload.data || {});
     applySettingsSnapshot(savedSettings);
-    settingsOutput.textContent = JSON.stringify(payload.data || {}, null, 2);
+    setSettingsFeedback('');
   } catch (err) {
-    settingsOutput.textContent = `Failed to load settings: ${err.message}`;
+    setSettingsFeedback(`Failed to load settings: ${err.message}`);
   }
+}
+
+function setSettingsFeedback(text) {
+  if (settingsFeedback) settingsFeedback.textContent = text;
 }
 
 function getCurrentBlacklist() {
@@ -1067,7 +1071,7 @@ async function saveSettingsDraft() {
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save settings');
   }
-  settingsOutput.textContent = `Saved settings\n${JSON.stringify(payload.data || {}, null, 2)}`;
+  setSettingsFeedback('');
   savedSettings = snapshotFromConfig(payload.data || {});
   applySettingsSnapshot(savedSettings);
   followPendingPage();
@@ -1145,7 +1149,7 @@ settingsSaveButton?.addEventListener('click', async () => {
   try {
     await saveSettingsDraft();
   } catch (err) {
-    settingsOutput.textContent = `Failed to save settings: ${err.message}`;
+    setSettingsFeedback(`Failed to save settings: ${err.message}`);
   }
 });
 
