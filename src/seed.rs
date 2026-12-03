@@ -349,6 +349,20 @@ pub fn first_misplaced(
     None
 }
 
+/// `wanted` ids that were absent from `before` and showed up in `live`.
+pub fn ids_landed(before: &HashSet<String>, wanted: &[String], live: &[String]) -> Vec<String> {
+    let have: HashSet<&str> = live.iter().map(String::as_str).collect();
+    let mut out = Vec::new();
+    for id in wanted {
+        if before.contains(id) || !have.contains(id.as_str()) || out.iter().any(|seen| seen == id)
+        {
+            continue;
+        }
+        out.push(id.clone());
+    }
+    out
+}
+
 /// Highest queue index whose video id is in `targets` and not in `skip`.
 pub fn highest_matching_index(
     queue_ids: &[String],
@@ -553,6 +567,15 @@ mod tests {
         let order = s.book_ids();
         assert_eq!(order, ids(&["r1", "r2", "s1"]));
         assert_eq!(s.first_move(&q, "cur"), Some((2, 1)));
+    }
+
+    #[test]
+    fn landed_ids_are_only_the_new_rows() {
+        let before = HashSet::from(["a".into()]);
+        let wanted = ids(&["b", "c", "b"]);
+        let live = ids(&["a", "b"]);
+        assert_eq!(ids_landed(&before, &wanted, &live), ids(&["b"]));
+        assert!(ids_landed(&before, &wanted, &ids(&["a"])).is_empty());
     }
 
     #[test]

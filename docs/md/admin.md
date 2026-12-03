@@ -20,7 +20,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what JB2 thinks is coming up. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then clears the queue.
+The Queue page lists what JB2 thinks is coming up. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
 Drag, row delete, and clear update JB2's book first. pear-desktop is then moved or deleted until a read-back matches. Song requests go after the current track, after earlier requests, and before seed and radio. See [Seed](seed.md) and [Requests](requests.md).
 

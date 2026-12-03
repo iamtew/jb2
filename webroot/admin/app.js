@@ -1429,7 +1429,7 @@ async function handleQueueItemAction(event) {
 
 async function handleClearQueue() {
   if (!clearQueueButton) return;
-  if (!window.confirm('Clear the entire pear-desktop queue?')) {
+  if (!window.confirm('Clear upcoming tracks from the pear-desktop queue? The current song and history stay.')) {
     return;
   }
 

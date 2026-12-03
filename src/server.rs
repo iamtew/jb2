@@ -24,6 +24,14 @@ const BAD_VIDEO_MSG: &str = "bad video: not playable on YouTube Music";
 const LATEST_RELEASE_URL: &str = "https://github.com/iamtew/jb2/releases/latest";
 const UPDATE_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 
+struct SeedAdd {
+    skipped: i32,
+    landed: Vec<String>,
+    queue: Value,
+    current_video_id: String,
+    err: Option<String>,
+}
+
 pub struct App {
     pub store: Store,
     pub ytmd: Client,
@@ -558,11 +566,7 @@ Transfer-Encoding: chunked\r\n\
         }
 
         if self.seed.is_active() && cfg.clear_queue_on_request {
-            if let Err(e) = self.remove_upcoming_seed_tracks(
-                &queue_payload,
-                &self.seed.video_id_set(),
-                &current_video_id,
-            ) {
+            if let Err(e) = self.remove_upcoming_seed_tracks(&self.seed.video_id_set()) {
                 return Dispatch::Json(
                     200,
                     Envelope::fail(format!("failed to clear seed queue: {e}")),
@@ -1202,16 +1206,7 @@ Transfer-Encoding: chunked\r\n\
             }
         };
         let _queue_edit = self.queue_lock.lock().expect("queue");
-        let mut before_ids = HashSet::new();
-        if let Ok(queue) =
-            self.ytmd
-                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(250))
-        {
-            for id in ytmd::queue_item_video_ids(&queue) {
-                before_ids.insert(id.trim().to_lowercase());
-            }
-        }
-        let (added, skipped, video_ids) = match self.enqueue_seed_tracks(&cfg, &lookup) {
+        let add = match self.enqueue_seed_tracks(&cfg, &lookup) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(
@@ -1220,23 +1215,19 @@ Transfer-Encoding: chunked\r\n\
                 )
             }
         };
-        if added == 0 {
+        if let Some(e) = self.finish_seed_add(&lookup.id, &add) {
+            self.emit_queue();
+            self.emit_seed();
+            return Dispatch::Json(
+                200,
+                Envelope::fail(format!("failed to enqueue seed playlist: {e}")),
+            );
+        }
+        if add.landed.is_empty() {
             return Dispatch::Json(200, Envelope::fail("no tracks were added to the queue"));
         }
-        self.seed.register_enqueue(&lookup.id, &video_ids);
-        if let Ok(queue) =
-            self.ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
-        {
-            let live: Vec<String> = ytmd::queue_item_video_ids(&queue)
-                .into_iter()
-                .map(|id| id.trim().to_lowercase())
-                .filter(|id| !id.is_empty() && !before_ids.contains(id))
-                .collect();
-            if !live.is_empty() {
-                self.seed.register_enqueue(&lookup.id, &live);
-            }
-        }
+        let added = add.landed.len() as i32;
+        let skipped = add.skipped;
         let _ = self.update_seed_playlist(&SeedPlaylist {
             id: lookup.id.clone(),
             name: lookup.name.clone(),
@@ -1356,11 +1347,17 @@ Transfer-Encoding: chunked\r\n\
             .sync_from_queue(&queue, &ytmd::current_song_video_id(&song));
         self.emit_queue();
         self.emit_seed();
-        if removed == 0 {
-            let message = if saw {
-                "failed to remove seed tracks from queue"
+        let still = crate::seed::ordered_queue_ids(&queue)
+            .iter()
+            .filter(|id| target.contains(*id))
+            .count();
+        if removed == 0 || still > 0 {
+            let message = if still > 0 && removed > 0 {
+                format!("removed {removed}; {still} seed tracks are still in the queue")
+            } else if saw {
+                "failed to remove seed tracks from queue".into()
             } else {
-                "no matching seed tracks in the queue"
+                "no matching seed tracks in the queue".into()
             };
             return Dispatch::Json(200, Envelope::fail(message));
         }
@@ -1607,15 +1604,6 @@ Transfer-Encoding: chunked\r\n\
             .map_err(|e| format!("failed to delete queue item {index}: {e}"))
     }
 
-    fn delete_queue_indices(&self, indices: &[i32]) -> Result<(), String> {
-        let mut sorted = indices.to_vec();
-        sorted.sort_unstable_by(|a, b| b.cmp(a));
-        for index in sorted {
-            self.delete_queue_index(index)?;
-        }
-        Ok(())
-    }
-
     /// Clear, delete, drag, and play-from-row. The painted index is used only
     /// when that row is still the video id the panel showed.
     fn edit_owned_queue(
@@ -1652,14 +1640,13 @@ Transfer-Encoding: chunked\r\n\
             .request_json("DELETE", "/api/v1/queue", None)
             .map_err(|e| format!("failed to clear queue: {e}"))?;
         self.seed.clear_upcoming();
-        // A leftover read must not refill the book. Delete upcoming rows until pear is caught up.
-        for _ in 0..32 {
-            let Ok(queue) =
-                self.ytmd
-                    .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
-            else {
-                break;
-            };
+        // History and the current row stay. Upcoming rows go until a delete stops shrinking the queue.
+        let mut last_len: Option<i32> = None;
+        for _ in 0..256 {
+            let queue = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+                .map_err(|e| format!("failed to read queue after clear: {e}"))?;
             let song = self
                 .ytmd
                 .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
@@ -1669,16 +1656,21 @@ Transfer-Encoding: chunked\r\n\
             let len = crate::seed::ordered_queue_ids(&queue).len() as i32;
             let start = if current >= 0 { current + 1 } else { 0 };
             if len <= start {
-                break;
+                self.emit_queue();
+                self.emit_seed();
+                return Ok(());
             }
-            if self.delete_queue_index(len - 1).is_err() {
-                break;
+            if last_len == Some(len) {
+                return Err(format!(
+                    "{} upcoming tracks are still in the queue",
+                    len - start
+                ));
             }
+            last_len = Some(len);
+            self.delete_queue_index(len - 1)?;
             std::thread::sleep(Duration::from_millis(150));
         }
-        self.emit_queue();
-        self.emit_seed();
-        Ok(())
+        Err("upcoming tracks are still in the queue".into())
     }
 
     fn shown_queue_index(&self, shown: i32, video_id: &str) -> Result<i32, String> {
@@ -1807,19 +1799,69 @@ Transfer-Encoding: chunked\r\n\
         ))
     }
 
-    fn remove_upcoming_seed_tracks(
-        &self,
-        queue_payload: &Value,
-        seed_video_ids: &HashSet<String>,
-        current_video_id: &str,
-    ) -> Result<(), String> {
-        let current_index = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
-        let indices = ytmd::queue_indices_for_video_ids(queue_payload, seed_video_ids);
-        let to_delete: Vec<i32> = indices
-            .into_iter()
-            .filter(|index| !(current_index >= 0 && *index <= current_index))
-            .collect();
-        self.delete_queue_indices(&to_delete)
+    /// Delete upcoming seed rows one at a time, re-reading so a stuck delete cannot shift later indexes.
+    fn remove_upcoming_seed_tracks(&self, seed_video_ids: &HashSet<String>) -> Result<(), String> {
+        let mut refused: HashSet<String> = HashSet::new();
+        let attempts = seed_video_ids.len().saturating_mul(2).max(1);
+        for _ in 0..attempts {
+            let queue = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let song = self
+                .ytmd
+                .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+                .unwrap_or(Value::Null);
+            let current =
+                ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+            let ids = crate::seed::ordered_queue_ids(&queue);
+            let Some((index, video_id)) =
+                crate::seed::highest_matching_index(&ids, seed_video_ids, &refused)
+            else {
+                break;
+            };
+            if current >= 0 && index <= current {
+                refused.insert(video_id);
+                continue;
+            }
+            let before = ids.iter().filter(|id| seed_video_ids.contains(*id)).count();
+            if self.delete_queue_index(index).is_err() {
+                refused.insert(video_id);
+                continue;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+            let after_queue = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let after = crate::seed::ordered_queue_ids(&after_queue)
+                .iter()
+                .filter(|id| seed_video_ids.contains(*id))
+                .count();
+            if after >= before {
+                refused.insert(video_id);
+            }
+        }
+        let queue = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))?;
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        let current = ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+        let left = crate::seed::ordered_queue_ids(&queue)
+            .iter()
+            .enumerate()
+            .filter(|(index, id)| {
+                seed_video_ids.contains(*id) && (current < 0 || *index as i32 > current)
+            })
+            .count();
+        if left > 0 {
+            self.sync_player_queue();
+            self.emit_queue();
+            self.emit_seed();
+            return Err(format!("{left} seed tracks are still in the queue"));
+        }
+        Ok(())
     }
 
     /// Read YTMD and move until the upcoming prefix matches the request book.
@@ -1873,18 +1915,19 @@ Transfer-Encoding: chunked\r\n\
         &self,
         cfg: &Config,
         lookup: &ytmd::PlaylistLookup,
-    ) -> Result<(i32, i32, Vec<String>), String> {
+    ) -> Result<SeedAdd, String> {
         let queue_payload = self
             .ytmd
             .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(250))
-            .ok();
-        let queue_was_empty = queue_payload
-            .as_ref()
-            .map(|q| ytmd::queue_item_video_ids(q).is_empty())
-            .unwrap_or(true);
-        let mut added = 0;
+            .map_err(|e| format!("failed to read queue: {e}"))?;
+        let before: HashSet<String> = crate::seed::ordered_queue_ids(&queue_payload)
+            .into_iter()
+            .filter(|id| !id.is_empty())
+            .collect();
+        let queue_was_empty = before.is_empty();
         let mut skipped = 0;
-        let mut video_ids = Vec::new();
+        let mut wanted: Vec<String> = Vec::new();
+        let mut err: Option<String> = None;
         for track in &lookup.tracks {
             let mut candidates = vec![
                 track.video_id.as_str(),
@@ -1901,23 +1944,104 @@ Transfer-Encoding: chunked\r\n\
                 skipped += 1;
                 continue;
             }
-            if let Some(q) = &queue_payload {
-                if ytmd::queue_contains_video_id(q, &track.video_id) {
-                    skipped += 1;
-                    continue;
-                }
+            let id = track.video_id.trim().to_lowercase();
+            if id.is_empty() || before.contains(&id) || wanted.iter().any(|seen| seen == &id) {
+                skipped += 1;
+                continue;
             }
-            self.ytmd.post_json(
+            if let Err(e) = self.ytmd.post_json(
                 "/api/v1/queue",
                 json!({"videoId": track.video_id, "insertPosition": "INSERT_AT_END"}),
-            )?;
-            added += 1;
-            video_ids.push(track.video_id.clone());
+            ) {
+                err = Some(e);
+                break;
+            }
+            wanted.push(id);
         }
-        if queue_was_empty && added > 0 {
-            let _ = self.ytmd.post_json("/api/v1/play", json!({}));
+        let mut queue = queue_payload;
+        let mut landed = Vec::new();
+        if !wanted.is_empty() {
+            for attempt in 0..12 {
+                match self
+                    .ytmd
+                    .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+                {
+                    Ok(fresh) => {
+                        landed = crate::seed::ids_landed(
+                            &before,
+                            &wanted,
+                            &crate::seed::ordered_queue_ids(&fresh),
+                        );
+                        queue = fresh;
+                        if landed.len() == wanted.len() {
+                            break;
+                        }
+                    }
+                    Err(e) if attempt + 1 == 12 => {
+                        err.get_or_insert(format!("failed to read queue: {e}"));
+                    }
+                    Err(_) => {}
+                }
+                if attempt + 1 < 12 {
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
         }
-        Ok((added, skipped, video_ids))
+        if queue_was_empty && !landed.is_empty() {
+            if let Err(e) = self.ytmd.post_json("/api/v1/play", json!({})) {
+                err.get_or_insert(format!("failed to start playback: {e}"));
+            }
+        }
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        if let Ok(fresh) = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+        {
+            let again = crate::seed::ids_landed(
+                &before,
+                &wanted,
+                &crate::seed::ordered_queue_ids(&fresh),
+            );
+            if again.len() >= landed.len() {
+                landed = again;
+                queue = fresh;
+            }
+        }
+        if err.is_none() && !wanted.is_empty() && landed.len() < wanted.len() {
+            err = Some(format!(
+                "{} of {} seed tracks did not appear in the queue",
+                wanted.len() - landed.len(),
+                wanted.len()
+            ));
+        }
+        Ok(SeedAdd {
+            skipped,
+            landed,
+            queue,
+            current_video_id: ytmd::current_song_video_id(&song),
+            err,
+        })
+    }
+
+    /// Book the rows that actually appeared, then put requests back in front of them.
+    fn finish_seed_add(&self, playlist_id: &str, add: &SeedAdd) -> Option<String> {
+        if add.landed.is_empty() {
+            return add.err.clone();
+        }
+        self.seed.register_enqueue(playlist_id, &add.landed);
+        let order_err = if ytmd::resolve_current_queue_index(&add.queue, &add.current_video_id) >= 0
+        {
+            self.reconcile_upcoming(add.queue.clone(), &add.current_video_id)
+                .err()
+        } else {
+            self.seed
+                .sync_from_queue(&add.queue, &add.current_video_id);
+            None
+        };
+        add.err.clone().or(order_err)
     }
 
     fn update_seed_playlist(&self, playlist: &SeedPlaylist) -> Result<(), String> {
