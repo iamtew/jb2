@@ -138,6 +138,13 @@ let twitchLastChatKey = null;
 let twitchLive = {};
 let chatCmdsWanted = true;
 
+// `{...}` is a JSON body. Anything else is a query string (`seconds=10`).
+function commandQuery(raw) {
+  const text = String(raw || '').trim();
+  if (!text || text.startsWith('{')) return '';
+  return text.startsWith('?') ? text : `?${text}`;
+}
+
 function updateSelection(selected) {
   if (!selected) return;
 
@@ -146,9 +153,9 @@ function updateSelection(selected) {
   const methodPath = selected.path.startsWith('/cmd/ytmd')
     ? `${selected.path}/${defaultMethod}`
     : selected.path;
-  const fullUrl = `${window.location.origin}${methodPath}`;
-  urlInput.value = fullUrl;
-  output.textContent = `${selected.methods.join(', ')} ${methodPath}\n\n${selected.description}`;
+  const query = commandQuery(argInput?.value);
+  urlInput.value = `${window.location.origin}${methodPath}${query}`;
+  output.textContent = `${selected.methods.join(', ')} ${methodPath}${query}\n\n${selected.description}`;
 }
 
 function renderCommands() {
@@ -162,6 +169,11 @@ function renderCommands() {
   });
 
   select.addEventListener('change', () => {
+    const selected = commands.find((cmd) => cmd.name === select.value);
+    updateSelection(selected);
+  });
+
+  argInput?.addEventListener('input', () => {
     const selected = commands.find((cmd) => cmd.name === select.value);
     updateSelection(selected);
   });
@@ -181,18 +193,15 @@ async function runCommand() {
   output.textContent = 'Running…';
 
   try {
-    const body = argInput.value.trim();
-    const init = {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-    };
-
-    if (method !== 'GET' && body) {
-      const parsed = body.startsWith('{') ? JSON.parse(body) : { value: body };
-      init.body = JSON.stringify(parsed);
+    const raw = argInput.value.trim();
+    const query = commandQuery(raw);
+    const init = { method };
+    if (raw.startsWith('{')) {
+      init.headers = { 'Content-Type': 'application/json' };
+      init.body = JSON.stringify(JSON.parse(raw));
     }
 
-    const response = await fetch(selected.path, init);
+    const response = await fetch(`${selected.path}${query}`, init);
     const text = await response.text();
 
     let formattedText = text;
