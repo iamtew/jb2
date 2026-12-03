@@ -1,22 +1,22 @@
 # Control Panel
 
-Open it from the jukebox in the system tray: **Control Panel**.
+This is where you see the queue, connect Twitch chat, and change settings. Open it from the jukebox in the system tray: **Control Panel**.
 
 <div class="tray-menu" data-mark="admin">
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, Settings, API, and About. Twitch is the Twitch logo. The speech bubble is Chat, the live messages.
+The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, Settings, API, and About. Twitch is the Twitch logo. The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
 This is the Queue page. The bar across the top stays up while you switch pages. It shows the time, the current track, a seek bar, play and skip, and a box to request a song. The list under it is the songs still to come. The pill in the corner reads **Needs Twitch** until chat is connected.
 
-The address, if the tray will not open it, is in [Overview](overview.md). Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
+The address, if the tray will not open it, is in [Overview](overview.md). `localhost` in that address means this PC. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
 
-Playback state still comes from the [pear-desktop](https://github.com/pear-devs/pear-desktop) WebSocket. JB2 pushes its own changes over `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
+The current song still comes from the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)) over a live connection (a WebSocket). JB2 pushes its own changes over a live update stream, `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
-The dock pill **Chat cmds ON/OFF** toggles the global chat-command switch (`twitchCommandsEnabled`). Off still logs chat. HTTP `/cmd/jb/songrequest` and Control Panel Add/Now stay live.
+The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Those addresses are on this PC. See [HTTP](http.md).
 
 ## Player
 
@@ -32,49 +32,49 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what JB2 thinks is coming up. It paints `event: queue` as the rows change. A bad read keeps the rows already on screen and tries once more. A track change in pear-desktop does one short follow-up read, because that socket has no queue event. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
-Drag, row delete, and clear update JB2's book first. pear-desktop is then moved or deleted until a read-back matches. Song requests go after the current track, after earlier requests, and before seed and radio. See [Seed](seed.md) and [Requests](requests.md).
+Drag, row delete, and clear update JB2's list first. pear-desktop is then moved or deleted until a read-back matches. A successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
 ## Seed
 
 ![Seed](../img/admin-seed.png)
 
-Playlists that fill idle time. Details: [Seed](seed.md).
+Playlists that fill idle time, so the player does not run dry between requests. Details: [Seed](seed.md).
 
 ## Chat
 
 ![Chat](../img/admin-chat.png)
 
-Control Panel → Chat is the live IRC window. Messages send as the bot nick. Nicks follow Twitch `display-name` casing. Login and connect live on the Twitch page, not here.
+Control Panel → Chat is the live Twitch chat window. The page calls that connection IRC. Messages send as the bot nick. Nicks follow Twitch `display-name` casing, the spelling Twitch shows in chat. Login and connect live on the Twitch page, not here.
 
 ## Commands
 
 ![Commands](../img/admin-commands.png)
 
-Control Panel → Commands lists the chat commands this process accepts, with YouTube and Spotify link cards, until restart. Accepted commands tint cyan. Denied ones tint orange.
+Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. Accepted commands tint cyan. Denied ones tint orange.
 
-Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400. Save writes them to `jb2.sqlite`. The global on/off switch is the same one as the dock pill.
+Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Save writes them to the settings file, `jb2.sqlite`, next to the program. The global on/off switch is the same one as the dock pill.
 
 ## Twitch
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This picture is the page before anyone has logged in. It says **IRC: disconnected** and **Account: Not logged in**. Join channel is the chat to sit in. Bot nick is empty until login. The highlighted icon on the bottom row is the Twitch logo.
+This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected) and **Account: Not logged in**. Join channel is the chat to sit in, your Twitch name with no `#`. Bot nick is empty until login. The highlighted icon on the bottom row is the Twitch logo.
 
-Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** runs the built-in PKCE flow. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. Details, including token refresh, are in [Twitch](twitch.md).
+Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
 
 ## Settings
 
 ![Settings](../img/admin-settings.png)
 
-The theme picker is stored in the browser (`localStorage` key `jb2-admin-theme`), not in `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
+The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
 
 Max song duration, the blacklist, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
-`maxDuration` defaults to 600 seconds. Requests longer than that are refused. See [Requests](requests.md).
+`maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 
 The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request.
 
@@ -84,10 +84,10 @@ Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite curre
 
 ![API](../img/admin-api.png)
 
-Control Panel → API runs a built-in command with optional query params (for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot or curl. The route list is in [HTTP](http.md).
+Control Panel → API runs a built-in command with optional query params (extra bits on the address, for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot, or for curl if you are trying an address by hand. These addresses are on this PC. The route list is in [HTTP](http.md).
 
 ## About
 
 ![About](../img/admin-about.png)
 
-Product page: name, logo, the build version from `GET /health`, a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and pear-desktop are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.
+Product page: name, logo, the build version from `GET /health` (a small "is JB2 running" check on this PC), a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and pear-desktop are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.

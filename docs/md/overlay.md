@@ -1,33 +1,41 @@
 # Overlay
 
-This is the page OBS shows. In the tray, **Copy Overlay URL** copies its address. **Overlay** opens the page itself.
+This is the page OBS shows: artist, title, album, play or pause, and a progress bar. In the tray, **Copy Overlay URL** copies its address. **Overlay** opens the page itself, so you can check it before it goes on stream.
 
 <div class="tray-menu" data-mark="copy">
   <p>Tray menu. The marked row is Copy Overlay URL.</p>
 </div>
 
-Use it as an OBS browser source. It shows play/pause state, artist, title, album, and a progress bar. Long lines scroll. After pause, the last track holds for about 2s, then Paused shows centered `Jukeboks Paused` and, when Twitch chat commands are on, `Add song with !sr <song / URL>`. A down pear-desktop WebSocket shows **NO SIGNAL**.
+Add it as an OBS browser source. Long lines scroll. After pause, the last track holds for about 2s, then Paused shows centered `Jukeboks Paused` and, when Twitch chat commands are on, `Add song with !sr <song / URL>`.
 
-Look (theme including glass themes, seek style, seek direction, opacities, size, pulse, glass) comes from JB2 `overlayLayout`, same as position. Overlay Stage writes it; this page applies `GET /api/overlay` then `event: overlay` on `GET /api/events`. Look changes follow live; do not refresh OBS to pick up a theme. Set the OBS browser source to the same canvas size (1920×1080 or 1280×720). See [Overlay Stage](stage.md).
+**NO SIGNAL** means the live connection to the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)) is down. The player is closed, or you have not clicked **Allow** so JB2 can control playback. Start pear-desktop, sign in, and leave it open. See [Quick Start](quick-start.md).
 
-Each theme paints a small PixiJS FX layer behind the widget (scan, motes, neon, and so on). Type and the seek bar stay HTML. Text-only (`glass` off or `?bg=0`) hides the FX. If WebGL fails, the canvas is removed and CSS look still works.
+Theme, seek style, seek direction, brightness, size, pulse, and glass come from the layout JB2 saved (`overlayLayout`), same as position. You change those in Overlay Stage. This page picks them up live. Do not refresh the OBS source to see a new theme. Set the browser source to the same canvas size you picked in Stage: 1920×1080 or 1280×720. If the sizes differ, the panel will not sit where Stage showed it. See [Overlay Stage](stage.md).
 
-Each visualizer is a Pixi `.viz-layer` box from `overlayLayout.vizLayers` (position, look, hide). They share `GET /sse/audio`. Style is `bands`, `wave`, `dots`, `trail`, or `warp`, colored by that layer’s `color` (or the live seek when empty). `colorDir` is `lr`, `rl`, `tb`, or `bt`. Peak caps follow `peakFall` (0 off, positive drops, negative flies up); on Trail the absolute value is wake length. Overlay Stage owns the stack. This page follows `event: overlay` for look and boxes, and `event: audioVisualizer` for capture on/off. Capture errors and a hidden layer skip drawing. `overlayHidden` hides the now-playing panel. The panel does not move the drawing.
+## Saved look and addresses
 
-Playback does not come from JB2. The page opens a WebSocket to [pear-desktop](https://github.com/pear-devs/pear-desktop):
+The rest of this page is how that look is stored and which addresses the page uses. You do not need it to put the panel on stream. If a fancy background cannot draw, the text still shows.
+
+Each theme paints a small PixiJS effect behind the widget (scan, motes, neon, and so on). Type and the seek bar stay HTML. Text-only (`glass` off, or `?bg=0` on the address) hides the effect. If WebGL fails, the effect canvas is removed and the CSS look still works.
+
+Each visualizer is a Pixi `.viz-layer` box from `overlayLayout.vizLayers` (position, look, hide). They share `GET /sse/audio`, a live stream of the audio levels on this PC. Style is `bands`, `wave`, `dots`, `trail`, or `warp`, colored by that layer’s `color` (or the live seek when empty). `colorDir` is `lr`, `rl`, `tb`, or `bt`. Overlay Stage shows those as left to right, right to left, bottom to top, and top to bottom. Peak caps follow `peakFall` (0 off, positive drops, negative flies up); on Trail the absolute value is wake length. Overlay Stage owns the stack. This page follows `event: overlay` on `GET /api/events` for look and boxes, and `event: audioVisualizer` for capture on/off. Capture errors and a hidden layer skip drawing. `overlayHidden` hides the now-playing panel. The panel does not move the drawing.
+
+Playback does not come from JB2. The page opens a live connection (a WebSocket) to pear-desktop:
 
 `ws://<host>:26538/api/v1/ws?token=` (token from JB2 `GET /api/ytmd`)
 
-`<host>` is the page hostname, unless you override it. JB2 only serves the HTML.
+`<host>` is the page hostname, unless you override it. `localhost` means this PC. JB2 only serves the page. The player serves the song state.
 
-LCD Glass, Smoke Glass, Rose Glass, Jade Glass, Violet Glass, Ember Glass, and Amber Terminal use Better VCR. Lower Third uses Geist. Crypt, Fraktur, Konstrukt, Street, Drop, Capsule, and Poster each pick a catalog face. Faces are local; see [Typography](typography.md) and [Credits](credits.md).
+LCD Glass, Smoke Glass, Rose Glass, Jade Glass, Violet Glass, Ember Glass, and Amber Terminal use Better VCR. Lower Third uses Geist. Crypt, Fraktur, Konstrukt, Street, Drop, Capsule, and Poster each pick a catalog face. Faces are local; see [Typography](typography.md) and [Credits](credits.md). There is no font dropdown. The theme brings the font.
 
 ## Query
 
+Optional bits you can add to the overlay address. A normal OBS source does not need them. Stage already saves pulse and glass.
+
 | Param | Default | Effect |
 |---|---|---|
-| `host` | page hostname, or `localhost` | pear-desktop host |
-| `port` | `26538` | pear-desktop port |
+| `host` | page hostname, or `localhost` | pear-desktop host. `localhost` is this PC |
+| `port` | `26538` | pear-desktop port, the number in the player's address |
 | `pulse` | from layout (`3`) | progress pulse, clamped to 0–10; set this to override Stage |
 | `bg` | from layout | `0` or `false` is text only; set this to override Stage |
 | `dev` | off | `true` shows a checkerboard and the raw event log under the panel |
