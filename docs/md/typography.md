@@ -1,6 +1,8 @@
 # Typography
 
-Overlay catalog faces, vendored under `webroot/vendor/fonts/`. Overlay and Overlay Stage load the full list via `webroot/vendor/fonts/overlay.css`. Landing and this docs site load Better VCR + Geist via `ui.css`. Control Panel stays Geist-only.
+Overlay Stage themes pick the font. There is no font dropdown. This page is the catalog, for checking which face a theme uses or for adding one.
+
+Faces ship with JB2, under `webroot/vendor/fonts/`. Overlay and Overlay Stage load the full list via `webroot/vendor/fonts/overlay.css`. Landing and this docs site load Better VCR + Geist via `ui.css`. Control Panel stays Geist-only.
 
 Quote family names and give a generic fallback, for example `font-family: 'Better VCR', sans-serif`. Do not block paint waiting for a font; sheets use `font-display: swap`.
 

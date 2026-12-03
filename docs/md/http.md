@@ -1,8 +1,10 @@
 # HTTP
 
-Responses: `{ "exitCode": 0|1, "message"?, "data"? }`. App failures are HTTP 200 with `exitCode: 1`. A pear-desktop hard fail is 502. Unknown `/api/*` and `/cmd/jb/*` routes are 404.
+Skip this page unless you are wiring Streamer.bot or another program. These are web addresses on this PC (`localhost` means this computer), not pages on the internet. There is no password. Do not forward the port (default `42420`) out to the internet. Anyone who can open it can change the queue, the settings, and chat as the bot.
 
-No auth, so the LAN (OBS, Streamer.bot on another PC) can reach everything. Browser writes (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` does not match the `Host` they were sent to get 403, so a random web page cannot change config or chat as the bot. `Origin: null` never matches. Clients that send no `Origin` (Streamer.bot, curl) are unaffected. Request bodies over 1 MiB get 413.
+Answers are JSON: `{ "exitCode": 0|1, "message"?, "data"? }`. `exitCode` 0 worked. App failures are still HTTP 200, with `exitCode` 1. A pear-desktop hard fail is 502 (the music player did not answer). Unknown `/api/*` and `/cmd/jb/*` routes are 404.
+
+No login is required, so another computer on your network (OBS, Streamer.bot on a second PC) can reach everything. Browser writes (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` does not match the `Host` they were sent to get 403, so a random web page cannot change settings or chat as the bot. `Origin: null` never matches. Clients that send no `Origin` (Streamer.bot, curl) are unaffected. Request bodies over 1 MiB get 413.
 
 | Path | Role |
 |---|---|
