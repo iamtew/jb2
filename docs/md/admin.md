@@ -16,6 +16,8 @@ Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. T
 
 ## Search
 
+![Search](../img/admin-search.png)
+
 Control Panel → Search is the full YouTube Music lookup: more hits than the dock, thumbs, duration, kind chips, and per-row Add / Now. Albums, artists, and playlists still drill into a track list. The dock field stays as the quick path.
 
 ## Queue
@@ -67,6 +69,8 @@ The blacklist is a list of artist or title substrings, case-insensitive. The def
 Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch.
 
 ## API
+
+![API](../img/admin-api.png)
 
 Control Panel → API runs a built-in command with optional query params (for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot or curl. The route list is in [HTTP](http.md).
 
