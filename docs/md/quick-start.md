@@ -47,17 +47,11 @@ Open the tray menu and click **Control Panel**.
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The window that opens is the Control Panel. The picture below is that window on the queue page.
-
-![Control Panel, on the queue page](../img/admin-queue.png)
-
-The bar across the top is the player. It shows the time, the current track, a seek bar, play and skip buttons, and a box where you can request a song yourself. Under that is the queue: the songs still to come. Each row has the length, a play button, and a remove button. The icons along the bottom switch pages. The speech-bubble icon is Twitch. The pill in the top corner says **Needs Twitch** until chat is connected.
-
-Click the speech bubble.
+The Control Panel opens. A row of icons along the bottom switches pages. Click the **Twitch** icon, the Twitch logo. The speech bubble beside it is Chat, the live messages. That is a different page.
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This is the Twitch page before anyone has logged in. The line at the top says **IRC: disconnected** and **Account: Not logged in**. **Join channel** is the chat JB2 should sit in: your streamer's Twitch name, with no `#` in front. **Bot nick** fills in after login. **Login** starts that login.
+This is the Twitch page before anyone has logged in. The line at the top says **IRC: disconnected** and **Account: Not logged in**. The pill in the corner says **Needs Twitch** until chat is connected. **Join channel** is the chat JB2 should sit in: your streamer's Twitch name, with no `#` in front. **Bot nick** fills in after login. **Login** starts that login.
 
 **The bot is you.** Leave Join channel empty. Click **Login** and approve on Twitch with the account you stream on. JB2 fills the bot name from that account and joins your own chat.
 
@@ -65,7 +59,7 @@ This is the Twitch page before anyone has logged in. The line at the top says **
 
 When it works, that status line shows the chat is connected, and the **Needs Twitch** pill goes away. **Connect** and **Disconnect** drop or rejoin later without logging in again. **Remove login** forgets the bot so you can log in as someone else. Join channel stays until you clear it and save.
 
-In your Twitch chat, type `!sr` and a song name. The track should show up in the queue, the list in the first picture. What that command accepts, and the cooldowns, are in [Twitch](twitch.md) and [Requests](requests.md).
+In your Twitch chat, type `!sr` and a song name. Click **Queue**, the list icon at the left of that bottom row. The track should be in the list. What that command accepts, and the cooldowns, are in [Twitch](twitch.md) and [Requests](requests.md).
 
 ## 4. Show the song in OBS
 
