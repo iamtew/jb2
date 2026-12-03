@@ -1,6 +1,6 @@
 # Control Panel
 
-Open `http://localhost:42420/admin/`.
+Open `http://localhost:42420/admin/`. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#about`.
 
 ![Control Panel](../img/admin-queue.png)
 

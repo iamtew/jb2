@@ -237,23 +237,41 @@ function showAdminPage(page) {
   }
 }
 
+function adminPageId(hash) {
+  const id = String(hash || '').replace(/^#/, '').trim().toLowerCase();
+  if (!id) return '';
+  const tab = [...tabs].find((item) => item.dataset.page === id);
+  return tab ? tab.dataset.page : '';
+}
+
 tabs.forEach((tab) => {
   tab.addEventListener('click', () => {
-    showAdminPage(tab.dataset.page);
+    const page = tab.dataset.page;
+    if (window.location.hash !== `#${page}`) {
+      window.location.hash = page;
+      return;
+    }
+    showAdminPage(page);
   });
 });
 
-function openTwitchReturn() {
+window.addEventListener('hashchange', () => {
+  const page = adminPageId(window.location.hash);
+  if (page && page !== activeAdminPage()) showAdminPage(page);
+});
+
+function openFromLocation() {
   const params = new URLSearchParams(window.location.search);
   const msg = params.get('twitchLogin');
-  if (window.location.hash !== '#twitch' && !msg) return;
-  showAdminPage('twitch');
-  if (msg) setTwitchFeedback(msg);
-  const hash = window.location.hash || '#twitch';
-  history.replaceState(null, '', `${window.location.pathname}${hash}`);
+  const page = msg ? 'twitch' : adminPageId(window.location.hash);
+  if (!page) return;
+  showAdminPage(page);
+  if (!msg) return;
+  setTwitchFeedback(msg);
+  history.replaceState(null, '', `${window.location.pathname}#twitch`);
 }
 
-openTwitchReturn();
+openFromLocation();
 
 async function loadSeedPanel() {
   try {
