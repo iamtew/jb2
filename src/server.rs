@@ -512,9 +512,9 @@ Transfer-Encoding: chunked\r\n\
             && ytmd::song_clock_at_zero(&song_payload)
         {
             std::thread::sleep(Duration::from_millis(2200));
-            if let Ok(fresh) = self
-                .ytmd
-                .fetch_json_retry("/api/v1/song", 3, Duration::from_millis(250))
+            if let Ok(fresh) =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/song", 3, Duration::from_millis(250))
             {
                 song_payload = fresh;
             }
@@ -557,55 +557,43 @@ Transfer-Encoding: chunked\r\n\
             );
         }
 
-        if self.seed.is_active() {
-            if cfg.clear_queue_on_request {
-                if let Err(e) = self.remove_upcoming_seed_tracks(
-                    &queue_payload,
-                    &self.seed.video_id_set(),
-                    &current_video_id,
-                ) {
-                    return Dispatch::Json(
-                        200,
-                        Envelope::fail(format!("failed to clear seed queue: {e}")),
-                    );
-                }
-                queue_payload =
-                    match self
-                        .ytmd
-                        .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
-                    {
-                        Ok(v) => v,
-                        Err(e) => {
-                            return Dispatch::Json(
-                                200,
-                                Envelope::fail(format!("failed to reach queue endpoint: {e}")),
-                            )
-                        }
-                    };
+        if self.seed.is_active() && cfg.clear_queue_on_request {
+            if let Err(e) = self.remove_upcoming_seed_tracks(
+                &queue_payload,
+                &self.seed.video_id_set(),
+                &current_video_id,
+            ) {
+                return Dispatch::Json(
+                    200,
+                    Envelope::fail(format!("failed to clear seed queue: {e}")),
+                );
             }
-            match self.insert_request_during_seed(&queue_payload, &song_payload, &video_id) {
-                Ok(q) => queue_payload = q,
-                Err(e) => {
-                    if youtube_url {
-                        return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
+            queue_payload =
+                match self
+                    .ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
+                {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return Dispatch::Json(
+                            200,
+                            Envelope::fail(format!("failed to reach queue endpoint: {e}")),
+                        )
                     }
-                    return Dispatch::Json(
-                        200,
-                        Envelope::fail(format!("failed to reach queue endpoint: {e}")),
-                    );
+                };
+        }
+        // pear's insert index is not the queue. Book the request, then move until it matches.
+        match self.insert_request(&song_payload, &video_id) {
+            Ok(q) => queue_payload = q,
+            Err(e) => {
+                if youtube_url {
+                    return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
                 }
+                return Dispatch::Json(
+                    200,
+                    Envelope::fail(format!("failed to reach queue endpoint: {e}")),
+                );
             }
-        } else if let Err(e) = self.ytmd.post_json(
-            "/api/v1/queue",
-            json!({"videoId": video_id, "insertPosition": "INSERT_AT_END"}),
-        ) {
-            if youtube_url {
-                return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
-            }
-            return Dispatch::Json(
-                200,
-                Envelope::fail(format!("failed to reach queue endpoint: {e}")),
-            );
         }
 
         match self.wait_for_queue_video(&video_id, 12, Duration::from_millis(150)) {
@@ -644,9 +632,7 @@ Transfer-Encoding: chunked\r\n\
         mut queue_payload: Value,
         lookup: &SongLookup,
     ) -> Result<Envelope, String> {
-        if self.seed.is_active() {
-            self.seed.append_request(video_id);
-        }
+        self.seed.append_request(video_id);
         let empty = current_video_id.trim().is_empty()
             || ytmd::queue_item_video_ids(&queue_payload).is_empty();
         if !empty && current_video_id.eq_ignore_ascii_case(video_id) {
@@ -690,9 +676,9 @@ Transfer-Encoding: chunked\r\n\
             self.wait_for_queue_video(video_id, 12, Duration::from_millis(150))?;
         if !empty {
             self.patch_queue_index(index)?;
-            if let Ok(q) = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
+            if let Ok(q) =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
             {
                 fresh = q;
             }
@@ -1440,6 +1426,18 @@ Transfer-Encoding: chunked\r\n\
         } else {
             None
         };
+        if queue_mutating(&method, &upstream_path) {
+            if let Some(result) =
+                self.edit_owned_queue(&method, &upstream_path, body_bytes.as_deref())
+            {
+                let envelope = match result {
+                    Ok(()) => Envelope::ok_only("ok"),
+                    Err(e) => Envelope::fail(e),
+                };
+                respond_json(request, 200, &envelope, req_method, path, "");
+                return;
+            }
+        }
         match self
             .ytmd
             .proxy(&method, &upstream_path, query_raw, body_bytes)
@@ -1457,7 +1455,9 @@ Transfer-Encoding: chunked\r\n\
                     Envelope::ok_data(Value::String(String::from_utf8_lossy(&bytes).into_owned()))
                 };
                 if queue_mutating(&method, &upstream_path) {
+                    self.sync_player_queue();
                     self.emit_queue();
+                    self.emit_seed();
                 }
                 respond_json(request, 200, &decoded, req_method, path, "");
             }
@@ -1556,6 +1556,122 @@ Transfer-Encoding: chunked\r\n\
         Ok(())
     }
 
+    /// Clear, delete, and drag update the book, then pear is corrected to it.
+    /// Playback (`PATCH /api/v1/queue` with `index`) stays a plain proxy.
+    fn edit_owned_queue(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+    ) -> Option<Result<(), String>> {
+        if method.eq_ignore_ascii_case("DELETE") && path == "/api/v1/queue" {
+            return Some(self.clear_owned_queue());
+        }
+        let index = queue_item_index(path)?;
+        if method.eq_ignore_ascii_case("DELETE") {
+            return Some(self.delete_owned_queue_index(index));
+        }
+        if method.eq_ignore_ascii_case("PATCH") {
+            let to = json_i32(body, "toIndex")?;
+            return Some(self.move_owned_queue_index(index, to));
+        }
+        None
+    }
+
+    fn clear_owned_queue(&self) -> Result<(), String> {
+        self.ytmd
+            .request_json("DELETE", "/api/v1/queue", None)
+            .map_err(|e| format!("failed to clear queue: {e}"))?;
+        self.seed.clear_upcoming();
+        // A leftover read must not refill the book. Delete upcoming rows until pear is caught up.
+        for _ in 0..32 {
+            let Ok(queue) =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+            else {
+                break;
+            };
+            let song = self
+                .ytmd
+                .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+                .unwrap_or(Value::Null);
+            let current =
+                ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+            let len = crate::seed::ordered_queue_ids(&queue).len() as i32;
+            let start = if current >= 0 { current + 1 } else { 0 };
+            if len <= start {
+                break;
+            }
+            if self.delete_queue_index(len - 1).is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        self.emit_queue();
+        self.emit_seed();
+        Ok(())
+    }
+
+    fn delete_owned_queue_index(&self, index: i32) -> Result<(), String> {
+        self.delete_queue_index(index)?;
+        self.correct_owned_queue()
+    }
+
+    fn move_owned_queue_index(&self, from: i32, to: i32) -> Result<(), String> {
+        let queue = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        let current = ytmd::current_song_video_id(&song);
+        if !self.seed.reorder(&queue, &current, from, to) {
+            self.move_queue_item(from, to)?;
+            self.sync_player_queue();
+            self.emit_queue();
+            self.emit_seed();
+            return Ok(());
+        }
+        self.correct_owned_queue()
+    }
+
+    fn correct_owned_queue(&self) -> Result<(), String> {
+        let queue = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        let current = ytmd::current_song_video_id(&song);
+        self.seed.sync_from_queue(&queue, &current);
+        if ytmd::resolve_current_queue_index(&queue, &current) < 0 {
+            self.emit_queue();
+            self.emit_seed();
+            return Ok(());
+        }
+        self.reconcile_upcoming(queue, &current)?;
+        self.emit_queue();
+        self.emit_seed();
+        Ok(())
+    }
+
+    fn sync_player_queue(&self) {
+        let Ok(queue) = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+        else {
+            return;
+        };
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
+            .unwrap_or(Value::Null);
+        self.seed
+            .sync_from_queue(&queue, &ytmd::current_song_video_id(&song));
+    }
+
     fn move_queue_item(&self, from_index: i32, to_index: i32) -> Result<(), String> {
         if from_index == to_index {
             return Ok(());
@@ -1634,14 +1750,13 @@ Transfer-Encoding: chunked\r\n\
         Err("queue order not applied".into())
     }
 
-    fn insert_request_during_seed(
+    fn insert_request(
         &self,
-        _queue_payload: &Value,
         song_payload: &Value,
         request_video_id: &str,
     ) -> Result<Value, String> {
         let current_video_id = ytmd::current_song_video_id(song_payload);
-        // End is fine. YTMD's insert-after-current often lands on the seed tail.
+        // End is fine. pear's insert-after-current often lands on the filler tail, or in history.
         self.ytmd.post_json(
             "/api/v1/queue",
             json!({"videoId": request_video_id, "insertPosition": "INSERT_AT_END"}),
@@ -1787,7 +1902,10 @@ impl Dispatch {
 
 /// Dock typeahead omits `limit` (8). Control Panel Search sends up to 32. Cap 40.
 fn search_limit(query: &[(String, String)]) -> usize {
-    match query_get(query, "limit").map(str::trim).filter(|s| !s.is_empty()) {
+    match query_get(query, "limit")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         None => 8,
         Some(raw) => raw.parse::<usize>().unwrap_or(8).clamp(1, 40),
     }
@@ -1894,6 +2012,19 @@ fn sse_chunk(writer: &mut dyn Write, data: &[u8]) -> io::Result<()> {
 
 fn queue_mutating(method: &str, path: &str) -> bool {
     !method.eq_ignore_ascii_case("GET") && path.contains("queue")
+}
+
+fn queue_item_index(path: &str) -> Option<i32> {
+    let rest = path.strip_prefix("/api/v1/queue/")?;
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse().ok()
+}
+
+fn json_i32(body: Option<&[u8]>, key: &str) -> Option<i32> {
+    let value: Value = serde_json::from_slice(body?).ok()?;
+    value.get(key)?.as_i64().and_then(|n| i32::try_from(n).ok())
 }
 
 fn version_tag(version: &str) -> &str {
