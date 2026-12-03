@@ -742,8 +742,16 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn publish_overlay(&self, layout: OverlayLayout, save: bool) -> Result<OverlayLayout, String> {
-        let layout = config::normalize_overlay_layout(layout);
-        *self.overlay_live.lock().expect("overlay") = layout.clone();
+        let layout = {
+            let mut live = self.overlay_live.lock().expect("overlay");
+            let layout = config::normalize_overlay_layout(layout);
+            *live = layout.clone();
+            layout
+        };
+        self.finish_overlay(layout, save)
+    }
+
+    fn finish_overlay(&self, layout: OverlayLayout, save: bool) -> Result<OverlayLayout, String> {
         if save {
             let saved = self.store.update(|cfg| {
                 cfg.overlay_layout = layout.clone();
@@ -781,8 +789,17 @@ Transfer-Encoding: chunked\r\n\
             .get("save")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        let layout = config::overlay_layout_from_value(self.overlay_live(), &parsed);
-        match self.publish_overlay(layout, save) {
+        // Merge and store under one lock so a slower put cannot publish a stale layout.
+        let layout = {
+            let mut live = self.overlay_live.lock().expect("overlay");
+            let layout = config::normalize_overlay_layout(config::overlay_layout_from_value(
+                live.clone(),
+                &parsed,
+            ));
+            *live = layout.clone();
+            layout
+        };
+        match self.finish_overlay(layout, save) {
             Ok(layout) => Dispatch::Json(200, Envelope::ok_data(layout.to_json())),
             Err(e) => Dispatch::Json(200, Envelope::fail(format!("failed to save overlay: {e}"))),
         }

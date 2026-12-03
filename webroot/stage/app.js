@@ -105,6 +105,8 @@
   };
   let drag = null;
   let putTimer = null;
+  let putFlight = null;
+  let putAgain = null;
   let canvasScale = 1;
   let editTarget = "overlay";
   let vizSeq = 1;
@@ -528,11 +530,22 @@
   }
 
   function putLayout(save) {
-    return fetch("/api/overlay", {
+    if (putFlight) {
+      putAgain = putAgain === true || Boolean(save);
+      return putFlight;
+    }
+    putFlight = fetch("/api/overlay", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(layoutBody(save)),
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      putFlight = null;
+      if (putAgain === null) return;
+      const again = putAgain;
+      putAgain = null;
+      putLayout(again);
+    });
+    return putFlight;
   }
 
   function scheduleLivePut() {

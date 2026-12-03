@@ -57,7 +57,8 @@ pub fn enforce(cfg: &Config, query: &[(String, String)], body: &[u8]) -> Result<
     }
 
     let mut duration = 0;
-    for key in ["duration", "seconds", "length"] {
+    // `seconds` is a seek position on /cmd/ytmd/seek-to, not a song length.
+    for key in ["duration", "length"] {
         if let Some(v) = query_get(query, key) {
             if let Ok(n) = v.parse::<i32>() {
                 duration = n;
@@ -106,7 +107,7 @@ fn duration_from_json(payload: &Value) -> i32 {
     let Some(obj) = payload.as_object() else {
         return 0;
     };
-    for key in ["duration", "seconds", "length"] {
+    for key in ["duration", "length"] {
         if let Some(v) = obj.get(key) {
             match v {
                 Value::Number(n) => {
@@ -177,6 +178,18 @@ mod tests {
     }
 
     #[test]
+    fn seek_seconds_are_not_a_duration() {
+        let cfg = Config {
+            max_duration: 600,
+            ..Config::default()
+        };
+        let query = vec![("seconds".into(), "1200".into())];
+        assert!(enforce(&cfg, &query, b"").is_ok());
+        assert!(enforce(&cfg, &[], br#"{"seconds":1200}"#).is_ok());
+        let duration = vec![("duration".into(), "1200".into())];
+        assert!(enforce(&cfg, &duration, b"").is_err());
+    }
+
     fn enforce_query() {
         let cfg = Config {
             blacklist: vec!["rick astley".into(), "never gonna give you up".into()],
