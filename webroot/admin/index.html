@@ -365,7 +365,6 @@
       <section id="page-settings" class="page">
         <div class="panel">
           <div class="settings-form">
-            <div class="settings-pair">
             <div class="settings-field">
               <label for="themeSelect">Theme</label>
               <select id="themeSelect">
@@ -380,14 +379,6 @@
                 <option value="lime">Lime</option>
               </select>
             </div>
-            <div class="settings-field">
-              <label for="maxDurationInput">Max duration (s)</label>
-              <div class="url-row">
-                <input id="maxDurationInput" type="number" min="1" step="1" value="600" />
-                <button id="saveMaxDurationButton" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save</button>
-              </div>
-            </div>
-            </div>
             <div class="settings-block open-on-start">
               <h4>Open on start</h4>
               <label class="seed-checkbox"><input id="openHome" type="checkbox" checked />Home</label>
@@ -396,7 +387,11 @@
               <label class="seed-checkbox"><input id="openOverlay" type="checkbox" />Overlay</label>
               <label class="seed-checkbox"><input id="trayToast" type="checkbox" checked />Tray notification</label>
             </div>
-            <div class="settings-block">
+            <div class="settings-block song-limits">
+            <div class="settings-field">
+              <label for="maxDurationInput">Max song duration (seconds)</label>
+              <input id="maxDurationInput" type="number" min="1" step="1" value="600" />
+            </div>
             <label for="blacklistInput">Add blacklist entry</label>
             <div class="url-row">
               <input id="blacklistInput" type="text" placeholder="Artist or title" />
@@ -493,6 +488,14 @@
         <button class="tab" data-page="about" type="button"><svg class="icon" data-icon="info-circle" aria-hidden="true"></svg><span>About</span></button>
       </nav>
     </main>
+
+    <div id="settingsSaveBar" class="settings-save-bar" hidden>
+      <p>You have unsaved changes.</p>
+      <div class="settings-save-bar__actions">
+        <button id="settingsReset" type="button">Reset</button>
+        <button id="settingsSave" type="button">Save</button>
+      </div>
+    </div>
 
     <script src="/admin/app.js"></script>
     <script src="/update.js"></script>

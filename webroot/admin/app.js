@@ -50,7 +50,9 @@ const addBlacklistButton = document.getElementById('addBlacklistButton');
 const blacklistList = document.getElementById('blacklistList');
 const settingsOutput = document.getElementById('settingsOutput');
 const maxDurationInput = document.getElementById('maxDurationInput');
-const saveMaxDurationButton = document.getElementById('saveMaxDurationButton');
+const settingsSaveBar = document.getElementById('settingsSaveBar');
+const settingsSaveButton = document.getElementById('settingsSave');
+const settingsResetButton = document.getElementById('settingsReset');
 const currentMeta = document.getElementById('currentMeta');
 const playState = document.getElementById('playState');
 const currentTime = document.getElementById('currentTime');
@@ -247,6 +249,7 @@ function adminPageId(hash) {
 tabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     const page = tab.dataset.page;
+    if (holdSettingsNavigation(page)) return;
     if (window.location.hash !== `#${page}`) {
       window.location.hash = page;
       return;
@@ -257,7 +260,8 @@ tabs.forEach((tab) => {
 
 window.addEventListener('hashchange', () => {
   const page = adminPageId(window.location.hash);
-  if (page && page !== activeAdminPage()) showAdminPage(page);
+  if (!page || holdSettingsNavigation(page)) return;
+  if (page !== activeAdminPage()) showAdminPage(page);
 });
 
 function openFromLocation() {
@@ -927,11 +931,9 @@ async function loadSettings() {
     if (!response.ok || payload.exitCode !== 0) {
       throw new Error(payload.message || 'Unable to load settings');
     }
-    renderBlacklist(payload.data?.blacklist || []);
-    if (Number.isFinite(payload.data?.maxDuration)) {
-      maxDurationInput.value = String(payload.data.maxDuration);
-    }
-    fillOpenOnStart(payload.data || {});
+    pendingSettingsPage = null;
+    savedSettings = snapshotFromConfig(payload.data || {});
+    applySettingsSnapshot(savedSettings);
     settingsOutput.textContent = JSON.stringify(payload.data || {}, null, 2);
   } catch (err) {
     settingsOutput.textContent = `Failed to load settings: ${err.message}`;
@@ -980,65 +982,109 @@ function fillOpenOnStart(data) {
   }
 }
 
-async function saveOpenFlag(key, checked) {
-  const response = await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ [key]: checked }),
-  });
-  const payload = await response.json();
-  if (!response.ok || payload.exitCode !== 0) {
-    throw new Error(payload.message || 'Unable to save settings');
+let savedSettings = null;
+let pendingSettingsPage = null;
+
+function snapshotFromConfig(data) {
+  const snap = {
+    maxDuration: Number.isFinite(data.maxDuration) ? data.maxDuration : 600,
+    blacklist: Array.isArray(data.blacklist) ? data.blacklist.filter(Boolean) : [],
+  };
+  for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
+    snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
   }
-  settingsOutput.textContent = `Saved settings\n${JSON.stringify(payload.data || {}, null, 2)}`;
-  fillOpenOnStart(payload.data || {});
+  return snap;
+}
+
+function settingsDraft() {
+  const draft = {
+    maxDuration: Number(maxDurationInput.value) || 600,
+    blacklist: getCurrentBlacklist().filter(Boolean),
+  };
+  for (const key of Object.keys(OPEN_ON_START)) {
+    draft[key] = Boolean(document.getElementById(key)?.checked);
+  }
+  return draft;
+}
+
+function sameSettings(a, b) {
+  if (!a || !b || a.maxDuration !== b.maxDuration) return false;
+  if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
+  return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
+}
+
+function settingsDirty() {
+  return Boolean(savedSettings) && !sameSettings(settingsDraft(), savedSettings);
+}
+
+function syncSaveBar() {
+  if (settingsSaveBar) settingsSaveBar.hidden = !settingsDirty();
+}
+
+function applySettingsSnapshot(snap) {
+  maxDurationInput.value = String(snap.maxDuration);
+  renderBlacklist(snap.blacklist);
+  fillOpenOnStart(snap);
+  syncSaveBar();
+}
+
+function followPendingPage() {
+  const page = pendingSettingsPage;
+  pendingSettingsPage = null;
+  if (!page || page === activeAdminPage()) return;
+  if (window.location.hash !== `#${page}`) {
+    window.location.hash = page;
+    return;
+  }
+  showAdminPage(page);
+}
+
+function holdSettingsNavigation(page) {
+  if (!page || page === 'settings') return false;
+  if (activeAdminPage() !== 'settings' || !settingsDirty()) return false;
+  pendingSettingsPage = page;
+  if (window.location.hash !== '#settings') {
+    history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
+  }
+  syncSaveBar();
+  return true;
 }
 
 for (const key of Object.keys(OPEN_ON_START)) {
-  document.getElementById(key)?.addEventListener('change', async (event) => {
-    try {
-      await saveOpenFlag(key, event.target.checked);
-    } catch (err) {
-      settingsOutput.textContent = `Failed to save settings: ${err.message}`;
-    }
-  });
+  document.getElementById(key)?.addEventListener('change', syncSaveBar);
 }
 
-async function saveSettings(blacklist, maxDuration = Number(maxDurationInput.value) || 600) {
+maxDurationInput?.addEventListener('input', syncSaveBar);
+
+async function saveSettingsDraft() {
+  const draft = settingsDraft();
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ blacklist: blacklist.filter(Boolean), maxDuration }),
+    body: JSON.stringify(draft),
   });
   const payload = await response.json();
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save settings');
   }
   settingsOutput.textContent = `Saved settings\n${JSON.stringify(payload.data || {}, null, 2)}`;
-  renderBlacklist(payload.data?.blacklist || []);
+  savedSettings = snapshotFromConfig(payload.data || {});
+  applySettingsSnapshot(savedSettings);
+  followPendingPage();
 }
 
-async function addBlacklistEntry() {
+function addBlacklistEntry() {
   const value = blacklistInput.value.trim();
   if (!value) return;
-  const current = getCurrentBlacklist();
-  const next = [...new Set([...current, value])];
+  const next = [...new Set([...getCurrentBlacklist(), value])];
   blacklistInput.value = '';
-  try {
-    await saveSettings(next);
-  } catch (err) {
-    settingsOutput.textContent = `Failed to save settings: ${err.message}`;
-  }
+  renderBlacklist(next);
+  syncSaveBar();
 }
 
-async function removeBlacklistEntry(value) {
-  const current = getCurrentBlacklist();
-  const next = current.filter((entry) => entry !== value);
-  try {
-    await saveSettings(next);
-  } catch (err) {
-    settingsOutput.textContent = `Failed to save settings: ${err.message}`;
-  }
+function removeBlacklistEntry(value) {
+  renderBlacklist(getCurrentBlacklist().filter((entry) => entry !== value));
+  syncSaveBar();
 }
 
 function setImportFeedback(text) {
@@ -1095,13 +1141,18 @@ blacklistInput.addEventListener('keydown', (event) => {
   }
 });
 
-saveMaxDurationButton.addEventListener('click', async () => {
+settingsSaveButton?.addEventListener('click', async () => {
   try {
-    const blacklist = getCurrentBlacklist();
-    await saveSettings(blacklist, Number(maxDurationInput.value) || 600);
+    await saveSettingsDraft();
   } catch (err) {
     settingsOutput.textContent = `Failed to save settings: ${err.message}`;
   }
+});
+
+settingsResetButton?.addEventListener('click', () => {
+  if (!savedSettings) return;
+  applySettingsSnapshot(savedSettings);
+  followPendingPage();
 });
 
 runButton.addEventListener('click', runCommand);
