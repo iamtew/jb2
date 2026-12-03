@@ -2,13 +2,13 @@
 
 Log in with Twitch OAuth as the **bot** account. Join channel and bot nick are separate so the bot can sit in someone else's chat. Access tokens expire in a few hours. JB2 stores a refresh token and renews them before connecting.
 
-Leave channel and token empty to skip IRC. If channel and token are in `jb2.sqlite` at process start, IRC auto-connects. Disconnect lasts until Connect or the next process start.
+Leave channel and token empty to skip IRC. If channel and token are in `jb2.sqlite` at process start, IRC auto-connects. Disconnect lasts until Connect or the next process start. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save to let the next login fill it.
 
 ## Bot login
 
 1. Have a Twitch account for the bot. Log the browser out of the streamer account first.
 2. Control Panel → Twitch: **Login with Twitch**. Approve as the **bot**. Bot nick is filled from that account. Join channel defaults to the same login if you left it empty. IRC connects after a successful login.
-3. **Connect** / **Disconnect** from Control Panel if you need to drop or rejoin without logging in again.
+3. **Connect** / **Disconnect** from Control Panel if you need to drop or rejoin without logging in again. **Remove login** forgets the account so you can log in as someone else. Twitch still uses whichever account is signed in in this browser; switch accounts on that page.
 
 The Twitch app is built in (PKCE, S256). Redirect is always `http://localhost:<port>/api/twitch/callback` (default `42420`). Register that URL on the app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) if you own the Client ID. A leftover `twitchClientSecret` in `jb2.sqlite` is sent on token exchange if present (Confidential apps).
 
@@ -42,6 +42,6 @@ Streamer.bot:
 
 ## HTTP
 
-`GET /api/twitch`, `POST /api/twitch/connect`, `POST /api/twitch/disconnect`, `GET|POST /api/twitch/chat`, `GET /api/twitch/history`, `POST /api/twitch/oauth/start`, `GET /api/twitch/callback`.
+`GET /api/twitch`, `POST /api/twitch/connect`, `POST /api/twitch/disconnect`, `POST /api/twitch/logout`, `GET|POST /api/twitch/chat`, `GET /api/twitch/history`, `POST /api/twitch/oauth/start`, `GET /api/twitch/callback`.
 
 The rest of the surface is in [HTTP](http.md).

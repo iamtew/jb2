@@ -41,6 +41,8 @@ pub struct Hub {
 struct Inner {
     wanted: bool,
     connected: bool,
+    /// Bumped by Remove login so a refresh already in flight cannot write the token back.
+    login_epoch: u64,
     generation: u64,
     channel: String,
     nick: String,
@@ -90,12 +92,21 @@ struct ChatLine {
     color: String,
 }
 
+fn stop_irc(s: &mut Inner) {
+    s.wanted = false;
+    s.connected = false;
+    s.outbound.clear();
+    s.jobs.clear();
+    s.generation = s.generation.wrapping_add(1);
+}
+
 impl Hub {
     pub fn with_events(events: EventBus) -> Self {
         Self {
             inner: Mutex::new(Inner {
                 wanted: false,
                 connected: false,
+                login_epoch: 0,
                 generation: 0,
                 channel: String::new(),
                 nick: String::new(),
@@ -131,13 +142,25 @@ impl Hub {
     pub fn disconnect(&self) {
         {
             let mut s = self.inner.lock().expect("twitch");
-            s.wanted = false;
-            s.connected = false;
-            s.outbound.clear();
-            s.jobs.clear();
-            s.generation = s.generation.wrapping_add(1);
+            stop_irc(&mut s);
         }
         self.emit_twitch();
+    }
+
+    /// Drop IRC and invalidate in-flight token writes. Does not emit; the caller
+    /// emits after the stored login is cleared.
+    pub fn begin_forget(&self) {
+        let mut s = self.inner.lock().expect("twitch");
+        s.login_epoch = s.login_epoch.wrapping_add(1);
+        stop_irc(&mut s);
+        s.channel.clear();
+        s.nick.clear();
+        s.display_nick.clear();
+        s.last_error.clear();
+    }
+
+    pub fn login_epoch(&self) -> u64 {
+        self.inner.lock().expect("twitch").login_epoch
     }
 
     /// Drop the live IRC socket so the worker re-reads config.
@@ -693,7 +716,8 @@ fn worker(app: Arc<App>) {
             continue;
         }
         let gen = app.twitch.generation();
-        if let Err(e) = ensure_access_token(&app.store, false) {
+        let epoch = app.twitch.login_epoch();
+        if let Err(e) = ensure_access_token(&app.store, &app.twitch, false) {
             app.twitch.set_error(&e);
             if e == LOGIN_EXPIRED {
                 // Nothing to retry with; stay down until Login with Twitch + Connect.
@@ -702,6 +726,10 @@ fn worker(app: Arc<App>) {
             }
             crate::log(format!("twitch: {e}; retry in {AUTH_BACKOFF_SECS}s"));
             wait_or_cancel(&app, gen, AUTH_BACKOFF_SECS);
+            continue;
+        }
+        // Remove login during refresh: do not open IRC with the token we just forgot.
+        if !app.twitch.wanted() {
             continue;
         }
         let Some((channel, oauth, nick)) = app.store.get().ok().and_then(|c| creds_from_config(&c))
@@ -717,6 +745,9 @@ fn worker(app: Arc<App>) {
                 let secs = if is_auth_fail(&e) {
                     // Expire the stored token so the next pass forces a refresh.
                     let _ = app.store.update(|c| {
+                        if app.twitch.login_epoch() != epoch {
+                            return Ok(());
+                        }
                         c.twitch_oauth_expires_at = 0;
                         Ok(())
                     });
@@ -1114,10 +1145,41 @@ pub fn exchange_code(
     Ok(login)
 }
 
+fn clear_twitch_account(cfg: &mut Config) {
+    cfg.twitch_oauth.clear();
+    cfg.twitch_refresh_token.clear();
+    cfg.twitch_oauth_expires_at = 0;
+    cfg.twitch_nick.clear();
+}
+
+/// Disconnect, revoke the access token, and forget the saved bot.
+/// Join channel and client secret stay. Revoke failure still clears the local login.
+pub fn forget_login(store: &Store, hub: &Hub) -> Result<(), String> {
+    hub.begin_forget();
+    let token = store
+        .get()
+        .map(|c| bare_token(&c.twitch_oauth))
+        .unwrap_or_default();
+    store.update(|c| {
+        clear_twitch_account(c);
+        Ok(())
+    })?;
+    if !token.is_empty() {
+        if let Err(e) = revoke_token(&token) {
+            crate::log(format!(
+                "twitch: revoke failed ({e}); login cleared locally"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refresh the access token when it is missing or about to expire.
 /// A refresh token Twitch rejects (HTTP 400/401) is wiped and `LOGIN_EXPIRED` returned,
 /// so the worker stops retrying until the operator logs in again.
-pub fn ensure_access_token(store: &Store, force: bool) -> Result<Config, String> {
+/// `hub`'s login epoch is sampled first; a Remove login during the HTTP call skips the write.
+pub fn ensure_access_token(store: &Store, hub: &Hub, force: bool) -> Result<Config, String> {
+    let epoch = hub.login_epoch();
     let cfg = store.get()?;
     if cfg.twitch_refresh_token.trim().is_empty() {
         return Ok(cfg);
@@ -1146,8 +1208,14 @@ pub fn ensure_access_token(store: &Store, force: bool) -> Result<Config, String>
         Err(e)
             if e.starts_with("twitch oauth HTTP 400") || e.starts_with("twitch oauth HTTP 401") =>
         {
+            if hub.login_epoch() != epoch {
+                return store.get();
+            }
             crate::log(format!("twitch: refresh rejected ({e}); clearing login"));
             store.update(|c| {
+                if hub.login_epoch() != epoch {
+                    return Ok(());
+                }
                 c.twitch_oauth.clear();
                 c.twitch_refresh_token.clear();
                 c.twitch_oauth_expires_at = 0;
@@ -1161,12 +1229,31 @@ pub fn ensure_access_token(store: &Store, force: bool) -> Result<Config, String>
     apply_token_payload(&mut scratch, &payload)?;
     let login = validate_login(&scratch.twitch_oauth).ok();
     store.update(|c| {
+        if hub.login_epoch() != epoch {
+            return Ok(());
+        }
         apply_token_payload(c, &payload)?;
         if let Some(login) = &login {
             c.twitch_nick = login.clone();
         }
         Ok(())
     })
+}
+
+fn revoke_token(token: &str) -> Result<(), String> {
+    let fields = [("client_id", TWITCH_CLIENT_ID), ("token", token)];
+    match ureq::post("https://id.twitch.tv/oauth2/revoke")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .timeout(Duration::from_secs(15))
+        .send_form(&fields)
+    {
+        Ok(_) => Ok(()),
+        Err(ureq::Error::Status(code, resp)) => {
+            let body = resp.into_string().unwrap_or_default();
+            Err(format!("HTTP {code}: {body}"))
+        }
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn creds_from_config(cfg: &Config) -> Option<(String, String, String)> {
@@ -1750,6 +1837,26 @@ mod tests {
         assert!(!can_auto_connect(&cfg));
         cfg.twitch_refresh_token = "r".into();
         assert!(can_auto_connect(&cfg));
+    }
+
+    #[test]
+    fn clear_twitch_account_stops_auto_connect() {
+        let mut cfg = Config::default();
+        cfg.twitch_channel = "streamer".into();
+        cfg.twitch_oauth = "acc".into();
+        cfg.twitch_refresh_token = "ref".into();
+        cfg.twitch_oauth_expires_at = 99;
+        cfg.twitch_nick = "bot".into();
+        cfg.twitch_client_secret = "sec".into();
+        assert!(can_auto_connect(&cfg));
+        clear_twitch_account(&mut cfg);
+        assert!(!can_auto_connect(&cfg));
+        assert!(cfg.twitch_oauth.is_empty());
+        assert!(cfg.twitch_refresh_token.is_empty());
+        assert_eq!(cfg.twitch_oauth_expires_at, 0);
+        assert!(cfg.twitch_nick.is_empty());
+        assert_eq!(cfg.twitch_channel, "streamer");
+        assert_eq!(cfg.twitch_client_secret, "sec");
     }
 
     #[test]

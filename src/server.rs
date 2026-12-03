@@ -361,6 +361,7 @@ Transfer-Encoding: chunked\r\n\
             ("GET", "/api/twitch") => self.twitch_status(),
             ("POST", "/api/twitch/connect") => self.twitch_connect(),
             ("POST", "/api/twitch/disconnect") => self.twitch_disconnect(),
+            ("POST", "/api/twitch/logout") => self.twitch_logout(),
             ("GET", "/api/twitch/chat") => self.twitch_chat_get(),
             ("GET", "/api/twitch/history") => self.twitch_history_get(),
             ("POST", "/api/twitch/chat") => self.twitch_chat_send(body),
@@ -1002,7 +1003,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn twitch_connect(&self) -> Dispatch {
-        if let Err(e) = twitch::ensure_access_token(&self.store, false) {
+        if let Err(e) = twitch::ensure_access_token(&self.store, &self.twitch, false) {
             return Dispatch::Json(200, Envelope::fail(e));
         }
         match self.store.get() {
@@ -1063,6 +1064,22 @@ Transfer-Encoding: chunked\r\n\
     fn twitch_disconnect(&self) -> Dispatch {
         self.twitch.disconnect();
         self.twitch_status()
+    }
+
+    fn twitch_logout(&self) -> Dispatch {
+        if let Err(e) = twitch::forget_login(&self.store, &self.twitch) {
+            return Dispatch::Json(
+                200,
+                Envelope::fail(format!("failed to remove Twitch login: {e}")),
+            );
+        }
+        match self.store.get() {
+            Ok(cfg) => {
+                self.emit_twitch_status(&cfg);
+                Dispatch::Json(200, Envelope::ok_data(self.twitch.status_json(&cfg)))
+            }
+            Err(e) => Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}"))),
+        }
     }
 
     fn twitch_chat_get(&self) -> Dispatch {
