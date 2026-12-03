@@ -19,7 +19,8 @@ fn stamp_winres() {
     let mut res = winres::WindowsResource::new();
     res.set("CompanyName", "TEW020");
     res.set("ProductName", "JB2");
-    res.set("FileDescription", env!("CARGO_PKG_DESCRIPTION"));
+    // Windows uses this as the toast header. The Cargo description is too long and gets cut off.
+    res.set("FileDescription", "JB2");
     res.set("LegalCopyright", "Copyright (c) 2026 TEW020");
     res.set("OriginalFilename", "jb2.exe");
     res.set("InternalName", "jb2.exe");
