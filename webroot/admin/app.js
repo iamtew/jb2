@@ -51,6 +51,7 @@ const blacklistList = document.getElementById('blacklistList');
 const settingsFeedback = document.getElementById('settingsFeedback');
 const maxDurationInput = document.getElementById('maxDurationInput');
 const settingsSaveBar = document.getElementById('settingsSaveBar');
+const settingsSaveScrim = document.getElementById('settingsSaveScrim');
 const settingsSaveButton = document.getElementById('settingsSave');
 const settingsResetButton = document.getElementById('settingsReset');
 const currentMeta = document.getElementById('currentMeta');
@@ -1022,8 +1023,51 @@ function settingsDirty() {
 }
 
 function syncSaveBar() {
-  if (settingsSaveBar) settingsSaveBar.hidden = !settingsDirty();
+  const dirty = settingsDirty();
+  const blocking = dirty && Boolean(pendingSettingsPage);
+  if (!dirty) pendingSettingsPage = null;
+  if (settingsSaveScrim) settingsSaveScrim.hidden = !blocking;
+  if (!settingsSaveBar) return;
+  const wasBlocking = settingsSaveBar.classList.contains('is-blocking');
+  settingsSaveBar.hidden = !dirty;
+  settingsSaveBar.classList.toggle('is-blocking', blocking);
+  if (blocking) {
+    settingsSaveBar.setAttribute('role', 'dialog');
+    settingsSaveBar.setAttribute('aria-modal', 'true');
+    settingsSaveBar.setAttribute('aria-labelledby', 'settingsSaveText');
+    if (!wasBlocking) settingsSaveButton?.focus();
+    return;
+  }
+  settingsSaveBar.setAttribute('role', 'status');
+  settingsSaveBar.removeAttribute('aria-modal');
+  settingsSaveBar.removeAttribute('aria-labelledby');
 }
+
+// Dim-layer click and Escape keep the draft. Save and Reset are the only ways out of it.
+function dismissSettingsLeave() {
+  pendingSettingsPage = null;
+  syncSaveBar();
+}
+
+settingsSaveScrim?.addEventListener('click', dismissSettingsLeave);
+
+document.addEventListener('keydown', (event) => {
+  if (!settingsSaveBar?.classList.contains('is-blocking')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    dismissSettingsLeave();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const nodes = [settingsResetButton, settingsSaveButton].filter(Boolean);
+  if (!nodes.length) return;
+  event.preventDefault();
+  const index = nodes.indexOf(document.activeElement);
+  const next = event.shiftKey
+    ? nodes[(index <= 0 ? nodes.length : index) - 1]
+    : nodes[(index + 1) % nodes.length];
+  next.focus();
+});
 
 function applySettingsSnapshot(snap) {
   maxDurationInput.value = String(snap.maxDuration);

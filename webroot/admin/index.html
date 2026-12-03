@@ -363,6 +363,13 @@
       </section>
 
       <section id="page-settings" class="page">
+        <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
+          <p id="settingsSaveText">You have unsaved changes.</p>
+          <div class="settings-save-bar__actions">
+            <button id="settingsReset" type="button">Reset</button>
+            <button id="settingsSave" type="button">Save</button>
+          </div>
+        </div>
         <div class="panel">
           <div class="settings-field">
             <label for="themeSelect">Theme</label>
@@ -485,13 +492,7 @@
       </nav>
     </main>
 
-    <div id="settingsSaveBar" class="settings-save-bar" hidden>
-      <p>You have unsaved changes.</p>
-      <div class="settings-save-bar__actions">
-        <button id="settingsReset" type="button">Reset</button>
-        <button id="settingsSave" type="button">Save</button>
-      </div>
-    </div>
+    <div id="settingsSaveScrim" class="settings-save-scrim" hidden></div>
 
     <script src="/admin/app.js"></script>
     <script src="/update.js"></script>
