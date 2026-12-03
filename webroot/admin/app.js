@@ -136,6 +136,7 @@ let adminEvents = null;
 let twitchStickBottom = true;
 let twitchLastChatKey = null;
 let twitchLive = {};
+let chatCmdsWanted = true;
 
 function updateSelection(selected) {
   if (!selected) return;
@@ -548,6 +549,7 @@ function renderTwitchStatus(data) {
   }
   renderTwitchAccount();
   syncTwitchButtons();
+  setChatCmdsUi();
 }
 
 function twitchLoggedIn() {
@@ -711,15 +713,25 @@ if (twitchLogoutButton) {
 }
 
 function setChatCmdsUi(enabled) {
-  const on = Boolean(enabled);
+  if (arguments.length) chatCmdsWanted = Boolean(enabled);
+  const on = chatCmdsWanted;
+  const live = !!twitchLive.connected;
   if (chatCmdsPill) {
     const label = chatCmdsPill.querySelector('.cmd-pill__label');
-    if (label) {
-      label.textContent = on ? 'Chat cmds ON' : 'Chat cmds OFF';
+    chatCmdsPill.classList.remove('is-on', 'is-off', 'is-need');
+    if (!live) {
+      if (label) label.textContent = 'Needs Twitch';
+      chatCmdsPill.classList.add('is-need');
+      chatCmdsPill.title = "Twitch isn't connected, so chat commands can't run.";
+      chatCmdsPill.setAttribute('aria-label', chatCmdsPill.title);
+      chatCmdsPill.removeAttribute('aria-pressed');
+    } else {
+      if (label) label.textContent = on ? 'Chat cmds ON' : 'Chat cmds OFF';
+      chatCmdsPill.classList.add(on ? 'is-on' : 'is-off');
+      chatCmdsPill.title = '';
+      chatCmdsPill.setAttribute('aria-label', 'Twitch chat commands');
+      chatCmdsPill.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    chatCmdsPill.classList.toggle('is-on', on);
-    chatCmdsPill.classList.toggle('is-off', !on);
-    chatCmdsPill.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   if (chatCmdsEnabled) {
     chatCmdsEnabled.checked = on;
@@ -849,6 +861,10 @@ async function loadCommandsPanel() {
 
 if (chatCmdsPill) {
   chatCmdsPill.addEventListener('click', async () => {
+    if (!twitchLive.connected) {
+      showAdminPage('twitch');
+      return;
+    }
     const next = !chatCmdsPill.classList.contains('is-on');
     try {
       await setChatCmdsEnabled(next);
@@ -1401,13 +1417,10 @@ function snapshotAdminLive() {
     refreshQueueFromProxy();
   } else if (activeAdminPage() === 'seed') {
     loadSeedPanel();
-  } else if (activeAdminPage() === 'twitch') {
-    loadTwitchLive();
-  } else if (activeAdminPage() === 'chat') {
-    loadTwitchLive();
   } else if (activeAdminPage() === 'commands') {
     loadCommandsPanel();
   }
+  loadTwitchLive();
   refreshChatCmdsPill();
 }
 

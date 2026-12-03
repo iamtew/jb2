@@ -30,7 +30,7 @@ Retries back off: 10s after a network drop, 30s after a token refresh failure or
 
 `!songrequest` / `!sr`, `!queue` / `!q`, `!songinfo` / `!si`.
 
-They run on a serial FIFO (cap 32, drop newest) so a busy chat cannot stall IRC. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). Off still logs chat. HTTP `/cmd/jb/songrequest` and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
+They run on a serial FIFO (cap 32, drop newest) so a busy chat cannot stall IRC. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). Off still logs chat. The dock pill shows **Needs Twitch** until IRC is connected; the saved on/off is unchanged. HTTP `/cmd/jb/songrequest` and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
 
 What `!sr` accepts, and how the queue is rewritten, is in [Requests](requests.md).
 

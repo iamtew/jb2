@@ -575,6 +575,10 @@ body {
   border-color: color-mix(in srgb, var(--orange) 55%, transparent);
 }
 
+.cmd-pill.is-need {
+  color: var(--muted);
+}
+
 .tabs::-webkit-scrollbar {
   display: none;
 }
