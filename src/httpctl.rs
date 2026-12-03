@@ -77,6 +77,15 @@ pub fn listen_port() -> u16 {
     *ACTUAL_PORT.lock().expect("port")
 }
 
+/// Saved config for tray startup. Defaults if the store is not up yet.
+pub fn stored_config() -> crate::config::Config {
+    APP.lock()
+        .expect("app")
+        .as_ref()
+        .and_then(|app| app.store.get().ok())
+        .unwrap_or_default()
+}
+
 fn listen(bind: &str, port: u16) -> Result<(TcpListener, u16), String> {
     TcpListener::bind(format!("{bind}:{port}"))
         .map(|l| (l, port))

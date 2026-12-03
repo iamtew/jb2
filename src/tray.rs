@@ -23,8 +23,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{
-    ExtractIconExW, ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD,
-    NIM_DELETE, NOTIFYICONDATAW, NOTIFYICONDATAW_0,
+    ExtractIconExW, SetCurrentProcessExplicitAppUserModelID, ShellExecuteW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICONDATAW_0,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
@@ -56,6 +57,8 @@ pub fn wait_for_quit() {
         }
 
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // Win10 turns the tray balloon into a toast only when the process has an AppUserModelID.
+        let _ = SetCurrentProcessExplicitAppUserModelID(w!("JB2"));
         let instance = GetModuleHandleW(None).expect("module");
         let icon = load_app_icon();
         let class = WNDCLASSEXW {
@@ -100,6 +103,10 @@ pub fn wait_for_quit() {
         if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
             crate::fatal("failed to add tray icon");
         }
+        // hBalloonIcon is ignored unless the icon speaks NOTIFYICON_VERSION_4.
+        nid.Anonymous.uVersion = 4;
+        let _ = Shell_NotifyIconW(NIM_SETVERSION, &nid);
+        open_on_start(&mut nid, icon);
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).into() {
@@ -415,6 +422,39 @@ fn copy_text(hwnd: HWND, text: &str) {
             return;
         }
         let _ = CloseClipboard();
+    }
+}
+
+fn open_on_start(nid: &mut NOTIFYICONDATAW, icon: HICON) {
+    let cfg = httpctl::stored_config();
+    if cfg.open_home {
+        open_url(&httpctl::serving_url("/"));
+    }
+    if cfg.open_admin {
+        open_url(&httpctl::serving_url("/admin/"));
+    }
+    if cfg.open_stage {
+        open_url(&httpctl::serving_url("/stage/"));
+    }
+    if cfg.open_overlay {
+        open_url(&httpctl::serving_url("/overlay/"));
+    }
+    if cfg.tray_toast {
+        show_running_toast(nid, icon);
+    }
+}
+
+fn show_running_toast(nid: &mut NOTIFYICONDATAW, icon: HICON) {
+    unsafe {
+        nid.uFlags = NIF_INFO;
+        nid.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+        nid.hBalloonIcon = icon;
+        copy_tip(&mut nid.szInfoTitle, "JB2");
+        copy_tip(
+            &mut nid.szInfo,
+            "JB2 is running in the system tray. This popup can be turned off in Settings.",
+        );
+        let _ = Shell_NotifyIconW(NIM_MODIFY, nid);
     }
 }
 
