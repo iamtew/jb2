@@ -464,6 +464,11 @@ Transfer-Encoding: chunked\r\n\
                 }
                 match ytmd::lookup_song_by_video_id(&self.ytmd, &video_id) {
                     Some(lookup) => (video_id, lookup),
+                    // Eleven letters is only an id when YouTube Music has it. Otherwise search.
+                    None if !url_like => match ytmd::lookup_song_by_query(&self.ytmd, input) {
+                        Ok(v) => v,
+                        Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
+                    },
                     None => {
                         return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
                     }

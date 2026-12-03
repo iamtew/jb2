@@ -134,6 +134,7 @@ impl Hub {
             s.wanted = false;
             s.connected = false;
             s.outbound.clear();
+            s.jobs.clear();
             s.generation = s.generation.wrapping_add(1);
         }
         self.emit_twitch();
@@ -532,6 +533,9 @@ pub fn spawn(app: Arc<App>) {
 fn cmd_worker(app: Arc<App>) {
     loop {
         let job = app.twitch.wait_job();
+        if !app.twitch.wanted() {
+            continue;
+        }
         let Ok(cfg) = app.store.get() else {
             continue;
         };
@@ -1545,6 +1549,15 @@ mod tests {
     }
 
     #[test]
+    fn disconnect_drops_unstarted_jobs() {
+        let hub = Hub::with_events(EventBus::new());
+        let cfg = Config::default();
+        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a"));
+        hub.disconnect();
+        assert_eq!(hub.pending_jobs(), 0);
+        assert!(!hub.wanted());
+    }
+
     fn enqueue_skips_when_commands_off() {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
