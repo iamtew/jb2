@@ -279,8 +279,7 @@ try {
         @{ Name = 'admin-settings.png'; Url = "$base/admin/#settings"; Size = $dock },
         @{ Name = 'admin-api.png'; Url = "$base/admin/#api"; Size = $dock },
         @{ Name = 'admin-about.png'; Url = "$base/admin/#about"; Size = $dock },
-        @{ Name = 'stage.png'; Url = "$base/stage/"; Size = $stage },
-        @{ Name = 'overlay.png'; Url = "$base/overlay/"; Size = '1920,1080' }
+        @{ Name = 'stage.png'; Url = "$base/stage/"; Size = $stage }
     )
     foreach ($shot in $shots) {
         if ($Only -and $shot.Name -ne $Only) { continue }

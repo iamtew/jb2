@@ -83,12 +83,6 @@ Then copy the address OBS needs. Open the tray menu and click **Copy Overlay URL
 
 In OBS, add a **Browser** source. Paste the address you just copied. Set Width and Height to the canvas you picked: 1920×1080 for 1080p, or 1280×720 for 720p. When you move the panel in Overlay Stage, OBS follows. You do not have to refresh the source.
 
-The browser source looks like this:
-
-![Now-playing panel on a clear background](../img/overlay.png)
-
-Same panel, on a clear background, sitting where you placed it. The rest of that page is empty so your scene shows through.
-
 More on look and placement: [Overlay](overlay.md) and [Overlay Stage](stage.md).
 
 ## Optional: Control Panel inside OBS

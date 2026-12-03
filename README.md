@@ -17,7 +17,7 @@ just screenshots
 
 Flags: `-port`, `-bind`, `-ytmd_host`, `-ytmd_port`, `-webroot`, `-config`. pear-desktop API auth: first run pops Allow (`id=jb2`).
 
-`just screenshots` writes Control Panel, Overlay Stage, and Overlay screenshots into `docs/img` (starts JB2 if port 42420 is down).
+`just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img` (starts JB2 if port 42420 is down).
 
 ## Release
 
