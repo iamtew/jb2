@@ -109,9 +109,10 @@
         var barW = Math.max(3, w / count - gap);
         var maxH = Math.max(10, h - 6);
         ribbon.clear();
+        var waveTime = time * 0.3;
         var i;
         for (i = 0; i < count; i++) {
-          var wave = Math.abs(Math.sin(time * 2.1 + i * 0.22) * Math.sin(time * 0.85 + i * 0.11));
+          var wave = Math.abs(Math.sin(waveTime * 2.1 + i * 0.22) * Math.sin(waveTime * 0.85 + i * 0.11));
           var bh = 4 + wave * maxH * 0.82 + kick * (i % 5 === 0 ? 8 : 2);
           if (bh > maxH) bh = maxH;
           var x = i * (barW + gap);
