@@ -931,6 +931,7 @@ async function loadSettings() {
     if (Number.isFinite(payload.data?.maxDuration)) {
       maxDurationInput.value = String(payload.data.maxDuration);
     }
+    fillOpenOnStart(payload.data || {});
     settingsOutput.textContent = JSON.stringify(payload.data || {}, null, 2);
   } catch (err) {
     settingsOutput.textContent = `Failed to load settings: ${err.message}`;
@@ -960,6 +961,46 @@ function renderBlacklist(items) {
 
   blacklistList.querySelectorAll('button').forEach((button) => {
     button.addEventListener('click', () => removeBlacklistEntry(button.closest('li')?.dataset.entry || ''));
+  });
+}
+
+const OPEN_ON_START = {
+  openHome: true,
+  openAdmin: false,
+  openStage: false,
+  openOverlay: false,
+  trayToast: true,
+};
+
+function fillOpenOnStart(data) {
+  for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
+    const input = document.getElementById(key);
+    if (!input) continue;
+    input.checked = typeof data[key] === 'boolean' ? data[key] : fallback;
+  }
+}
+
+async function saveOpenFlag(key, checked) {
+  const response = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ [key]: checked }),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.exitCode !== 0) {
+    throw new Error(payload.message || 'Unable to save settings');
+  }
+  settingsOutput.textContent = `Saved settings\n${JSON.stringify(payload.data || {}, null, 2)}`;
+  fillOpenOnStart(payload.data || {});
+}
+
+for (const key of Object.keys(OPEN_ON_START)) {
+  document.getElementById(key)?.addEventListener('change', async (event) => {
+    try {
+      await saveOpenFlag(key, event.target.checked);
+    } catch (err) {
+      settingsOutput.textContent = `Failed to save settings: ${err.message}`;
+    }
   });
 }
 

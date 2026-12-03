@@ -944,6 +944,12 @@ body {
   margin-bottom: 0;
 }
 
+#page-settings .open-on-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 #page-twitch.active > .panel {
   padding: 16px;
   display: flex;
