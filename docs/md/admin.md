@@ -4,7 +4,7 @@ Open `http://localhost:42420/admin/`.
 
 ![Control Panel](../img/admin-queue.png)
 
-The dock stays up while you switch pages. Playback state still comes from the [pear-desktop](https://github.com/pear-devs/pear-desktop) WebSocket. JB2 pushes its own changes over `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. Hidden tabs close that stream. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
+The dock stays up while you switch pages. Playback state still comes from the [pear-desktop](https://github.com/pear-devs/pear-desktop) WebSocket. JB2 pushes its own changes over `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
 The dock pill **Chat cmds ON/OFF** toggles the global chat-command switch (`twitchCommandsEnabled`). Off still logs chat. HTTP `/cmd/jb/songrequest` and Control Panel Add/Now stay live.
 
@@ -20,7 +20,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what JB2 thinks is coming up. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what JB2 thinks is coming up. It paints `event: queue` as the rows change. A track change in pear-desktop does one short follow-up read, because that socket has no queue event. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
 Drag, row delete, and clear update JB2's book first. pear-desktop is then moved or deleted until a read-back matches. Song requests go after the current track, after earlier requests, and before seed and radio. See [Seed](seed.md) and [Requests](requests.md).
 

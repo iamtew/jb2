@@ -16,8 +16,8 @@ No auth, so the LAN (OBS, Streamer.bot on another PC) can reach everything. Brow
 | `GET /cmd/jb/commands/on` `off` | enable or disable Twitch chat commands |
 | `GET /cmd/jb/play` `pause` `next` `previous` | transport aliases (`GET` or `POST`) |
 | `/cmd/ytmd/*` | pear-desktop proxy (method suffix or `?_method=`) |
-| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer`) |
-| `GET /api/queue` | Control Panel queue rows |
+| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer`). `queue` data is `{ rev, items, status }` and is sent only when that list changes |
+| `GET /api/queue` | Control Panel queue rows (`data.rev`, `data.items`, `data.status`). Same snapshot as `event: queue` |
 | `/api/config` | blacklist, maxDuration, Twitch, command cooldowns, overlayLayout (`GET`, and `POST` or `PUT` to save) |
 | `GET /api/ytmd` | pear-desktop JWT for overlay/admin WebSocket (`data.accessToken`) |
 | `GET` / `PUT /api/overlay` | live overlay layout (`x`, `y`, `canvasW`, `canvasH`, `theme`, `seekStyle`, `seekDir` `lr`/`rl`/`tb`/`bt` default `lr`, opacities, `panelW`/`panelH`, `pulse`, `glass`, `grid` comma list or `off`, `snap` default true, `overlayHidden`, `vizLayers` up to 8 `{ id, x, y, w, h, hidden, style, color, colorDir, bands, mirror, peakFall -1..1 }`, `layers` front-to-back ids, plus `vizX`/`vizY`/`vizW`/`vizH` copies of the first viz layer). `save: true` on PUT writes sqlite and sets `audioVisualizer.enabled` if any viz layer is visible. See [Overlay Stage](stage.md) |

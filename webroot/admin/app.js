@@ -1009,6 +1009,8 @@ let playbackState = {
   queueStatus: 'empty', // ok | empty | error | unavailable
 };
 let queueRefreshToken = 0;
+// Last queue snapshot painted. A late GET with a smaller rev is ignored.
+let queueRev = 0;
 let nowPlayingRefreshToken = 0;
 let previousQueueExpanded = false;
 let previousQueueRendered = false;
@@ -1071,8 +1073,8 @@ function isNowPlayingSocketOpen() {
   return window.__jukeboksSocket?.readyState === WebSocket.OPEN;
 }
 
+// One follow-up read: track change, a drag still in progress, or a blip.
 function scheduleQueueRefreshFromWS(delayMs = 800) {
-  if (document.hidden || activeAdminPage() !== 'queue') return;
   window.clearTimeout(queueRefreshDebounceTimer);
   queueRefreshDebounceTimer = window.setTimeout(() => {
     refreshQueueFromProxy();
@@ -1184,7 +1186,6 @@ function onAdminEvent(kind, handler) {
 
 function startAdminEvents() {
   stopAdminEvents();
-  if (document.hidden) return;
   adminEvents = new EventSource('/api/events');
   adminEvents.onopen = () => {
     snapshotAdminLive();
@@ -1211,19 +1212,15 @@ function startAdminEvents() {
     if (activeAdminPage() !== 'commands') return;
     renderCmdHistory(data.entries || []);
   });
-  onAdminEvent('queue', () => {
-    scheduleQueueRefreshFromWS();
+  onAdminEvent('queue', (data) => {
+    applyAdminQueue(data);
   });
-}
-
-function pauseAdminLive() {
-  stopAdminEvents();
 }
 
 function resumeAdminLive() {
   snapshotAdminLive();
   connectNowPlaying();
-  startAdminEvents();
+  if (!adminEvents) startAdminEvents();
   updateCurrentMetaMarquee();
 }
 
@@ -1787,6 +1784,20 @@ function renderQueue() {
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
 }
 
+function applyAdminQueue(data) {
+  const rev = Number(data?.rev) || 0;
+  // No rev, or an older one, must not paint over a snapshot we already have.
+  if (!rev || rev < queueRev) return false;
+  if (!data || !Array.isArray(data.items) || typeof data.status !== 'string') return false;
+  if (data.status === 'unavailable') return false;
+  queueRev = rev;
+  const items = data.items;
+  playbackState.queue = items;
+  playbackState.queueStatus = data.status === 'ok' && items.length === 0 ? 'empty' : data.status;
+  if (!queueDragActive && !queueMoveInFlight) renderQueue();
+  return true;
+}
+
 async function refreshQueueFromProxy() {
   if (queueDragActive || queueMoveInFlight) {
     scheduleQueueRefreshFromWS(400);
@@ -1804,8 +1815,8 @@ async function refreshQueueFromProxy() {
       return;
     }
 
-    const status = payload?.data?.status || 'unavailable';
-    const items = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+    const data = payload?.data || {};
+    const status = data.status || 'unavailable';
 
     if (status === 'unavailable') {
       // Keep last good queue on transient YTMD blips; retry once.
@@ -1819,9 +1830,7 @@ async function refreshQueueFromProxy() {
       return;
     }
 
-    playbackState.queue = items;
-    playbackState.queueStatus = status === 'ok' && items.length === 0 ? 'empty' : status;
-    renderQueue();
+    applyAdminQueue(data);
   } catch (err) {
     if (requestId !== queueRefreshToken || queueDragActive || queueMoveInFlight) {
       if (queueDragActive || queueMoveInFlight) {
@@ -2727,9 +2736,7 @@ window.addEventListener('focus', () => {
   if (!document.hidden) resumeAdminLive();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    pauseAdminLive();
-  } else {
-    resumeAdminLive();
-  }
+  if (document.hidden) return;
+  snapshotAdminLive();
+  if (!adminEvents) startAdminEvents();
 });
