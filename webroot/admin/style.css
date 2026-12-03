@@ -202,7 +202,8 @@ body {
   top: 0;
   z-index: 30;
   margin: calc(var(--shell-top) * -1) calc(var(--shell-right) * -1) 0 calc(var(--shell-left) * -1);
-  padding: var(--shell-top) var(--shell-right) 0 var(--shell-left);
+  padding: var(--shell-top) var(--shell-right) 8px var(--shell-left);
+  border-bottom: 1px solid var(--border);
   background: transparent;
 }
 
