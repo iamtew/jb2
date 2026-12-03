@@ -14,7 +14,8 @@
   --text: #f4f5f7;
   --muted: #9aa3ad;
   --cyan: #3ec8ff;
-  --orange: #ff7a1a;
+  /* Same pair as Default's cyan/orange: 172° around the wheel, a little darker, same saturation. */
+  --orange: hsl(from var(--cyan) calc(h - 172) s calc(l * 0.89));
   --accent: var(--cyan);
   --ink: #071016;
   --control: #243044;
@@ -35,7 +36,6 @@ html[data-theme="amber"] {
   --text: #f7f1e6;
   --muted: #d4c4a8;
   --cyan: #ffc14d;
-  --orange: #ff4d2e;
   --ink: #1a1004;
   --control: #4a381c;
   --field: #24180c;
@@ -49,7 +49,6 @@ html[data-theme="crimson"] {
   --text: #fff0f3;
   --muted: #e8b8c4;
   --cyan: #ff3355;
-  --orange: #ffd056;
   --ink: #140206;
   --control: #521428;
   --field: #1c0810;
@@ -63,7 +62,6 @@ html[data-theme="forest"] {
   --text: #eef8f2;
   --muted: #b4d8c4;
   --cyan: #3dffa0;
-  --orange: #e6c36a;
   --ink: #041208;
   --control: #1c4c36;
   --field: #0c1e16;
@@ -77,7 +75,6 @@ html[data-theme="violet"] {
   --text: #f6f0fc;
   --muted: #d0c0e4;
   --cyan: #c084fc;
-  --orange: #ffb020;
   --ink: #0c0614;
   --control: #442868;
   --field: #1a1028;
@@ -91,7 +88,6 @@ html[data-theme="teal"] {
   --text: #eef8f7;
   --muted: #b0d8d4;
   --cyan: #2ef0e0;
-  --orange: #ff7a4a;
   --ink: #041210;
   --control: #145050;
   --field: #082020;
@@ -105,7 +101,6 @@ html[data-theme="rose"] {
   --text: #fff0f6;
   --muted: #f0c0d8;
   --cyan: #ff4da6;
-  --orange: #ffd0a0;
   --ink: #14060e;
   --control: #5e2850;
   --field: #240e1c;
@@ -119,7 +114,6 @@ html[data-theme="steel"] {
   --text: #f2f4f8;
   --muted: #c4cad4;
   --cyan: #d6deee;
-  --orange: #ff8a3d;
   --ink: #121418;
   --control: #3a4250;
   --field: #1a1e26;
@@ -133,7 +127,6 @@ html[data-theme="lime"] {
   --text: #f6f8ee;
   --muted: #d4dcb0;
   --cyan: #d6ff3a;
-  --orange: #ff4d6a;
   --ink: #101404;
   --control: #445418;
   --field: #1c2208;
