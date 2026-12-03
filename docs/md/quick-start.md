@@ -8,15 +8,15 @@ You need a Twitch account, OBS, and a Google account that can play YouTube Music
 
 JB2 does not play music itself. It asks [pear-desktop](https://github.com/pear-devs/pear-desktop) to play it. That is the YouTube Music desktop app this project uses. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect.
 
-1. Open the [pear-desktop releases](https://github.com/pear-devs/pear-desktop/releases) page.
-2. Download the Windows installer for the latest release and run it.
+1. Open the [pear-desktop latest release](https://github.com/pear-devs/pear-desktop/releases/latest).
+2. Download the Windows installer and run it.
 3. Start pear-desktop and sign in to YouTube Music.
 4. Play a song. If you can hear it, the player is ready.
 
 ## 2. Install JB2
 
-1. Open the [JB2 releases](https://github.com/iamtew/jb2/releases) page.
-2. Download the latest Windows MSI and run it. It does not ask for a Windows admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.
+1. Open the [JB2 latest release](https://github.com/iamtew/jb2/releases/latest).
+2. Download the Windows MSI and run it. It does not ask for a Windows admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.
 3. If you would rather unpack a folder than run an installer, download the zip instead. Unpack it somewhere you can find, then run `jb2.exe`. Leave the `webroot` folder next to that file. JB2 needs it.
 4. Start pear-desktop first, then start JB2.
 
