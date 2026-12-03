@@ -28,7 +28,7 @@ run:
     cargo run --release
 
 # screenshots into docs/img
-shots:
+screenshots:
     & .\scripts\docs-shots.ps1
 
 # cargo test
