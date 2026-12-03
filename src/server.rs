@@ -24,6 +24,37 @@ const BAD_VIDEO_MSG: &str = "bad video: not playable on YouTube Music";
 const LATEST_RELEASE_URL: &str = "https://github.com/iamtew/jb2/releases/latest";
 const UPDATE_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 
+/// Last Control Panel queue the process published.
+///
+/// `rev` bumps only when `items`/`status` change. A repeat of the same list
+/// does not emit. `unavailable` is not stored, so a failed read cannot wipe
+/// the last good rows.
+struct QueueFeed {
+    rev: u64,
+    body: Option<Value>,
+}
+
+fn stamped_queue(rev: u64, body: &Value) -> Value {
+    json!({
+        "rev": rev,
+        "items": body.get("items").cloned().unwrap_or_else(|| json!([])),
+        "status": body.get("status").cloned().unwrap_or_else(|| json!("error")),
+    })
+}
+
+/// `Some` is the event to emit. `None` means unchanged or not a good read.
+fn note_queue_snapshot(feed: &mut QueueFeed, body: &Value) -> Option<Value> {
+    if body.get("status").and_then(|v| v.as_str()) == Some("unavailable") {
+        return None;
+    }
+    if feed.body.as_ref() == Some(body) {
+        return None;
+    }
+    feed.rev = feed.rev.saturating_add(1);
+    feed.body = Some(body.clone());
+    Some(stamped_queue(feed.rev, body))
+}
+
 struct SeedAdd {
     skipped: i32,
     landed: Vec<String>,
@@ -46,6 +77,7 @@ pub struct App {
     queue_lock: Mutex<()>,
     /// GitHub /releases/latest tag. Shared so home and About do not double-fetch.
     update_cache: Mutex<Option<(Instant, Value)>>,
+    queue_feed: Mutex<QueueFeed>,
 }
 
 impl App {
@@ -68,6 +100,7 @@ impl App {
             overlay_live: Mutex::new(overlay_live),
             queue_lock: Mutex::new(()),
             update_cache: Mutex::new(None),
+            queue_feed: Mutex::new(QueueFeed { rev: 0, body: None }),
         })
     }
 
@@ -240,7 +273,31 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn emit_queue(&self) {
-        self.emit("queue", json!({}));
+        let _ = self.read_queue_view();
+    }
+
+    /// Read pear-desktop and publish `{rev, items, status}` when the list changed.
+    /// Callers that already hold `queue_lock` must not lock it again.
+    fn read_queue_view(&self) -> Result<Value, String> {
+        let song = self
+            .ytmd
+            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(100))
+            .unwrap_or(Value::Null);
+        let queue = self
+            .ytmd
+            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(100))?;
+        let (items, status) = ytmd::normalize_admin_queue(&song, &queue);
+        Ok(self.publish_queue_body(&json!({"items": items, "status": status})))
+    }
+
+    fn publish_queue_body(&self, body: &Value) -> Value {
+        let mut feed = self.queue_feed.lock().expect("queue feed");
+        if let Some(event) = note_queue_snapshot(&mut feed, body) {
+            drop(feed);
+            self.emit("queue", event.clone());
+            return event;
+        }
+        stamped_queue(feed.rev, body)
     }
 
     fn emit_seed(&self) {
@@ -1018,23 +1075,21 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn admin_queue(&self) -> Dispatch {
-        let song = self
-            .ytmd
-            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(100))
-            .unwrap_or(Value::Null);
-        match self
-            .ytmd
-            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(100))
-        {
-            Ok(queue) => {
-                let (items, status) = ytmd::normalize_admin_queue(&song, &queue);
-                let exit = if status == "error" { 1 } else { 0 };
+        // Same lock as a queue write, so this read cannot publish a half-edit.
+        let _queue_edit = self.queue_lock.lock().expect("queue");
+        match self.read_queue_view() {
+            Ok(data) => {
+                let exit = if data.get("status").and_then(|v| v.as_str()) == Some("error") {
+                    1
+                } else {
+                    0
+                };
                 Dispatch::Json(
                     200,
                     Envelope {
                         exit_code: exit,
                         message: None,
-                        data: Some(json!({"items": items, "status": status})),
+                        data: Some(data),
                     },
                 )
             }
@@ -2552,9 +2607,31 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        dir_slash_location, is_quiet_poll_get, origin_allowed, resolve_shown_index, search_limit,
-        tag_from_location, version_newer, version_tag,
+        dir_slash_location, is_quiet_poll_get, note_queue_snapshot, origin_allowed,
+        resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag, QueueFeed,
     };
+    use serde_json::json;
+
+    #[test]
+    fn queue_snapshot_rev_bumps_only_when_the_list_changes() {
+        let mut feed = QueueFeed { rev: 0, body: None };
+        let first = json!({"items": [{"title": "A", "videoId": "a"}], "status": "ok"});
+        let again = first.clone();
+        let next = json!({"items": [{"title": "B", "videoId": "b"}], "status": "ok"});
+        let ev1 = note_queue_snapshot(&mut feed, &first).expect("first list emits");
+        assert_eq!(ev1["rev"], 1);
+        assert_eq!(ev1["status"], "ok");
+        assert!(note_queue_snapshot(&mut feed, &again).is_none());
+        assert_eq!(feed.rev, 1);
+        let ev2 = note_queue_snapshot(&mut feed, &next).expect("new list emits");
+        assert_eq!(ev2["rev"], 2);
+        assert_eq!(ev2["items"][0]["videoId"], "b");
+        assert!(
+            note_queue_snapshot(&mut feed, &json!({"items": [], "status": "unavailable"})).is_none()
+        );
+        assert_eq!(feed.rev, 2);
+        assert_eq!(feed.body.as_ref().unwrap()["status"], "ok");
+    }
 
     #[test]
     fn shown_index_follows_the_video_id() {
