@@ -113,8 +113,8 @@ impl State {
 
     /// Apply a Control Panel drag to the book. Indexes may be previous, current,
     /// or upcoming. `to` is the pre-removal index; `to == len` appends.
-    /// The playing video stays the playhead. A request this drag moved to the
-    /// playhead or above is parked so a later reconcile does not lift it.
+    /// The playing video stays the playhead. A request with no copy left below
+    /// the playhead is parked, so a later reconcile does not lift it.
     pub fn reorder(
         &self,
         queue_payload: &Value,
@@ -142,33 +142,31 @@ impl State {
         for id in &s.played {
             kinds.entry(id.clone()).or_insert(RowKind::Request);
         }
-        for (index, id) in next.iter().enumerate() {
+        // Follow each row by its old index. The same video can sit in history
+        // and in upcoming; the first copy is the wrong one to ask.
+        let mut keep_playing: HashSet<String> = HashSet::new();
+        let mut park: HashSet<String> = HashSet::new();
+        for (old_index, id) in ids.iter().enumerate() {
             if id.is_empty() {
                 continue;
             }
-            let index = index as i32;
-            let old = ids.iter().position(|seen| seen == id).map(|i| i as i32);
-            if index <= new_current {
-                let was_upcoming = old.is_some_and(|i| i > current);
-                if was_upcoming && kinds.get(id) == Some(&RowKind::Request) {
-                    s.played.insert(id.clone());
-                }
-            } else {
-                s.played.remove(id);
+            let new_index = index_after_splice(from, to, old_index as i32);
+            if new_index > new_current {
+                keep_playing.insert(id.clone());
+            } else if kinds.get(id) == Some(&RowKind::Request) {
+                park.insert(id.clone());
+            }
+        }
+        for id in &keep_playing {
+            s.played.remove(id);
+        }
+        for id in &park {
+            if !keep_playing.contains(id) {
+                s.played.insert(id.clone());
             }
         }
         let upcoming = &next[(new_current as usize) + 1..];
-        let mut stuck = Vec::new();
-        for row in &s.order {
-            if row.kind == RowKind::Request
-                && !s.played.contains(&row.id)
-                && !upcoming.iter().any(|id| id == &row.id)
-                && next.iter().any(|id| id == &row.id)
-            {
-                stuck.push(row.clone());
-            }
-        }
-        let mut order = stuck;
+        let mut order: Vec<Row> = Vec::new();
         for id in upcoming {
             if id.is_empty() || order.iter().any(|row| &row.id == id) {
                 continue;
@@ -736,14 +734,48 @@ mod tests {
     }
 
     #[test]
-    fn reorder_still_lifts_an_unplayed_request_left_in_history() {
+    fn reorder_leaves_a_history_request_where_it_sits() {
         let s = State::new();
         s.append_request("r1");
         s.append_request("r2");
         let q = queue(&[("r1", false), ("cur", true), ("r2", false), ("s1", false)]);
         s.sync_from_queue(&q, "cur");
         assert!(s.reorder(&q, "cur", 3, 2));
-        assert_eq!(s.book_ids(), ids(&["r1", "s1", "r2"]));
+        assert_eq!(s.book_ids(), ids(&["s1", "r2"]));
+        assert_eq!(s.classify_video_id("r1"), "request");
+        let after = queue(&[("r1", false), ("cur", true), ("s1", false), ("r2", false)]);
+        s.sync_from_queue(&after, "cur");
+        assert_eq!(s.book_ids(), ids(&["s1", "r2"]));
+        assert_eq!(s.first_move(&after, "cur"), None);
+    }
+
+    #[test]
+    fn reorder_parks_a_repeated_video_when_no_copy_stays_upcoming() {
+        let s = State::new();
+        s.append_request("r1");
+        let q = queue(&[("r1", false), ("cur", true), ("r1", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.reorder(&q, "cur", 2, 0));
+        assert!(s.book_ids().is_empty());
+        assert_eq!(s.classify_video_id("r1"), "request");
+        let parked = queue(&[("r1", false), ("r1", false), ("cur", true)]);
+        s.sync_from_queue(&parked, "cur");
+        assert!(s.book_ids().is_empty());
+        assert_eq!(s.first_move(&parked, "cur"), None);
+    }
+
+    #[test]
+    fn reorder_keeps_a_repeated_video_that_is_still_upcoming() {
+        let s = State::new();
+        s.append_request("r1");
+        let q = queue(&[("r1", false), ("cur", true), ("r1", false), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.reorder(&q, "cur", 3, 2));
+        assert_eq!(s.book_ids(), ids(&["s1", "r1"]));
+        let after = queue(&[("r1", false), ("cur", true), ("s1", false), ("r1", false)]);
+        s.sync_from_queue(&after, "cur");
+        assert_eq!(s.book_ids(), ids(&["s1", "r1"]));
+        assert_eq!(s.first_move(&after, "cur"), None);
     }
 
     #[test]
