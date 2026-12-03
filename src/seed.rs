@@ -111,8 +111,10 @@ impl State {
         s.active = false;
     }
 
-    /// Apply a Control Panel drag to the book. Both indexes must be upcoming.
-    /// `to` is the pre-removal index; pear splices the row out first.
+    /// Apply a Control Panel drag to the book. Indexes may be previous, current,
+    /// or upcoming. `to` is the pre-removal index; `to == len` appends.
+    /// The playing video stays the playhead. A request this drag moved to the
+    /// playhead or above is parked so a later reconcile does not lift it.
     pub fn reorder(
         &self,
         queue_payload: &Value,
@@ -123,33 +125,48 @@ impl State {
         let mut s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
         let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
-        if current < 0 || from == to || from <= current || to <= current {
+        let Some(next) = splice_queue_ids(&ids, from, to) else {
+            return false;
+        };
+        if current < 0 || (current as usize) >= ids.len() {
             return false;
         }
-        let from_u = from as usize;
-        let to_u = to as usize;
-        if from_u >= ids.len() || to_u >= ids.len() {
+        let new_current = index_after_splice(from, to, current);
+        if new_current < 0 || (new_current as usize) >= next.len() {
             return false;
         }
-        let mut next = ids;
-        let item = next.remove(from_u);
-        let insert_at = if from < to { to_u - 1 } else { to_u };
-        let insert_at = insert_at.min(next.len());
-        next.insert(insert_at, item);
-        let start = (current as usize) + 1;
-        let upcoming = &next[start..];
+        let mut kinds: HashMap<String, RowKind> = HashMap::new();
+        for row in &s.order {
+            kinds.insert(row.id.clone(), row.kind);
+        }
+        for id in &s.played {
+            kinds.entry(id.clone()).or_insert(RowKind::Request);
+        }
+        for (index, id) in next.iter().enumerate() {
+            if id.is_empty() {
+                continue;
+            }
+            let index = index as i32;
+            let old = ids.iter().position(|seen| seen == id).map(|i| i as i32);
+            if index <= new_current {
+                let was_upcoming = old.is_some_and(|i| i > current);
+                if was_upcoming && kinds.get(id) == Some(&RowKind::Request) {
+                    s.played.insert(id.clone());
+                }
+            } else {
+                s.played.remove(id);
+            }
+        }
+        let upcoming = &next[(new_current as usize) + 1..];
         let mut stuck = Vec::new();
         for row in &s.order {
             if row.kind == RowKind::Request
+                && !s.played.contains(&row.id)
                 && !upcoming.iter().any(|id| id == &row.id)
                 && next.iter().any(|id| id == &row.id)
             {
                 stuck.push(row.clone());
             }
-        }
-        let mut kinds: HashMap<String, RowKind> = HashMap::new();
-        for row in &s.order {
-            kinds.insert(row.id.clone(), row.kind);
         }
         let mut order = stuck;
         for id in upcoming {
@@ -367,6 +384,63 @@ pub fn highest_matching_index(
         best = Some((index as i32, id.clone()));
     }
     best
+}
+
+/// `to` is the pre-removal index. `to == ids.len()` appends after the last row.
+pub fn splice_queue_ids(ids: &[String], from: i32, to: i32) -> Option<Vec<String>> {
+    if from == to || from < 0 || to < 0 {
+        return None;
+    }
+    let from_u = from as usize;
+    let to_u = to as usize;
+    if from_u >= ids.len() || to_u > ids.len() {
+        return None;
+    }
+    let mut next = ids.to_vec();
+    let item = next.remove(from_u);
+    let insert_at = if from < to { to_u - 1 } else { to_u };
+    let insert_at = insert_at.min(next.len());
+    next.insert(insert_at, item);
+    Some(next)
+}
+
+/// Where `index` sits after pear removes `from` and inserts at the pre-removal `to`.
+fn index_after_splice(from: i32, to: i32, index: i32) -> i32 {
+    let insert_at = if from < to { to - 1 } else { to };
+    if index == from {
+        return insert_at;
+    }
+    let mut index = index;
+    if from < index {
+        index -= 1;
+    }
+    if insert_at <= index {
+        index += 1;
+    }
+    index
+}
+
+/// First move that makes `live` match `want`. `to` is the post-removal index pear expects.
+pub fn first_order_move(live: &[String], want: &[String]) -> Option<(i32, i32)> {
+    if live.len() != want.len() {
+        return None;
+    }
+    for (index, id) in want.iter().enumerate() {
+        if live.get(index) == Some(id) {
+            continue;
+        }
+        let from = live.iter().rposition(|seen| seen == id)? as i32;
+        let to = index as i32;
+        if from == to {
+            continue;
+        }
+        let to = if from < to { to - 1 } else { to };
+        if from == to {
+            continue;
+        }
+        return Some((from, to));
+    }
+    None
 }
 
 pub fn ordered_queue_ids(payload: &Value) -> Vec<String> {
@@ -598,14 +672,78 @@ mod tests {
     }
 
     #[test]
-    fn reorder_rejects_a_history_row_without_changing_the_book() {
+    fn reorder_parks_an_upcoming_request_above_current() {
         let s = State::new();
         s.append_request("r1");
+        s.append_request("d");
+        let q = queue(&[("cur", true), ("r1", false), ("d", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.reorder(&q, "cur", 2, 0));
+        assert_eq!(s.book_ids(), ids(&["r1"]));
+        assert_eq!(s.classify_video_id("d"), "request");
+        let parked = queue(&[("d", false), ("cur", true), ("r1", false)]);
+        s.sync_from_queue(&parked, "cur");
+        assert_eq!(s.book_ids(), ids(&["r1"]));
+        assert_eq!(s.first_move(&parked, "cur"), None);
+    }
+
+    #[test]
+    fn reorder_pulls_a_history_row_into_upcoming() {
+        let s = State::new();
+        s.append_request("r1");
+        s.sync_from_queue(&queue(&[("r1", true)]), "r1");
         let q = queue(&[("r1", false), ("cur", true), ("s1", false)]);
         s.sync_from_queue(&q, "cur");
-        let before = s.book_ids();
-        assert!(!s.reorder(&q, "cur", 0, 2));
-        assert_eq!(s.book_ids(), before);
+        assert_eq!(s.book_ids(), ids(&["s1"]));
+        assert!(s.reorder(&q, "cur", 0, 2));
+        assert_eq!(s.book_ids(), ids(&["r1", "s1"]));
+        let moved = queue(&[("cur", true), ("r1", false), ("s1", false)]);
+        s.sync_from_queue(&moved, "cur");
+        assert_eq!(s.book_ids(), ids(&["r1", "s1"]));
+        assert_eq!(s.first_move(&moved, "cur"), None);
+    }
+
+    #[test]
+    fn reorder_keeps_the_current_video_as_playhead() {
+        let s = State::new();
+        let q = queue(&[("a", false), ("cur", true), ("d", false), ("e", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert_eq!(s.book_ids(), ids(&["d", "e"]));
+        assert!(s.reorder(&q, "cur", 1, 3));
+        assert_eq!(s.book_ids(), ids(&["e"]));
+        let after = queue(&[("a", false), ("d", false), ("cur", true), ("e", false)]);
+        s.sync_from_queue(&after, "cur");
+        assert_eq!(s.book_ids(), ids(&["e"]));
+        assert_eq!(s.first_move(&after, "cur"), None);
+    }
+
+    #[test]
+    fn reorder_appends_a_previous_row_when_nothing_is_next() {
+        let s = State::new();
+        let q = queue(&[("a", false), ("cur", true)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.book_ids().is_empty());
+        assert!(s.reorder(&q, "cur", 0, 2));
+        assert_eq!(s.book_ids(), ids(&["a"]));
+        assert_eq!(
+            splice_queue_ids(&ids(&["a", "cur"]), 0, 2).unwrap(),
+            ids(&["cur", "a"])
+        );
+        assert_eq!(
+            first_order_move(&ids(&["a", "cur"]), &ids(&["cur", "a"])),
+            Some((1, 0))
+        );
+    }
+
+    #[test]
+    fn reorder_still_lifts_an_unplayed_request_left_in_history() {
+        let s = State::new();
+        s.append_request("r1");
+        s.append_request("r2");
+        let q = queue(&[("r1", false), ("cur", true), ("r2", false), ("s1", false)]);
+        s.sync_from_queue(&q, "cur");
+        assert!(s.reorder(&q, "cur", 3, 2));
+        assert_eq!(s.book_ids(), ids(&["r1", "s1", "r2"]));
     }
 
     #[test]
