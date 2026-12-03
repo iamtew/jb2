@@ -1052,9 +1052,7 @@ Transfer-Encoding: chunked\r\n\
                 self.twitch.connect();
                 Dispatch::Html(
                     200,
-                    oauth_html(&format!(
-                        "JB2 logged in as {login}. You can close this tab."
-                    )),
+                    oauth_html(&format!("Logged in as {login}.")),
                 )
             }
             Err(e) => Dispatch::Html(200, oauth_html(&format!("Twitch login failed: {e}"))),
@@ -2559,13 +2557,19 @@ fn twitch_redirect_uri() -> String {
     )
 }
 
+fn oauth_return(message: &str) -> String {
+    let q: String = url::form_urlencoded::byte_serialize(message.as_bytes()).collect();
+    format!("/admin/?twitchLogin={q}#twitch")
+}
+
 fn oauth_html(message: &str) -> String {
     let safe = message
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
+    let back = oauth_return(message);
     format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>JB2 Twitch</title></head><body><p>{safe}</p><script>window.close()</script></body></html>"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>JB2 Twitch</title></head><body><p>{safe}</p><script>location.replace(\"{back}\")</script></body></html>"
     )
 }
 
@@ -2639,10 +2643,19 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        dir_slash_location, is_quiet_poll_get, note_queue_snapshot, origin_allowed,
+        dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag, QueueFeed,
     };
     use serde_json::json;
+
+    #[test]
+    fn oauth_html_returns_to_twitch_tab() {
+        let html = oauth_html("Logged in as bot.");
+        assert!(html.contains("/admin/"));
+        assert!(html.contains("#twitch"));
+        assert!(html.contains("twitchLogin=Logged+in+as+bot."));
+        assert!(!html.contains("window.close"));
+    }
 
     #[test]
     fn queue_snapshot_rev_bumps_only_when_the_list_changes() {

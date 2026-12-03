@@ -243,6 +243,18 @@ tabs.forEach((tab) => {
   });
 });
 
+function openTwitchReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const msg = params.get('twitchLogin');
+  if (window.location.hash !== '#twitch' && !msg) return;
+  showAdminPage('twitch');
+  if (msg) setTwitchFeedback(msg);
+  const hash = window.location.hash || '#twitch';
+  history.replaceState(null, '', `${window.location.pathname}${hash}`);
+}
+
+openTwitchReturn();
+
 async function loadSeedPanel() {
   try {
     const response = await fetch('/api/seed/status');
@@ -622,11 +634,8 @@ if (twitchLoginButton) {
       if (!url) {
         throw new Error('Twitch login URL missing');
       }
-      setTwitchFeedback('Approve as the bot account in the Twitch window.');
-      const popup = window.open(url, '_blank', 'noopener');
-      if (!popup) {
-        window.location.href = url;
-      }
+      setTwitchFeedback('Approve as the bot. This tab comes back here.');
+      window.location.assign(url);
     } catch (err) {
       setTwitchFeedback(err.message);
     }

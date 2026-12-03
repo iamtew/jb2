@@ -7,7 +7,7 @@ Leave channel and token empty to skip IRC. If channel and token are in `jb2.sqli
 ## Bot login
 
 1. Have a Twitch account for the bot. Log the browser out of the streamer account first.
-2. Control Panel → Twitch: **Login with Twitch**. Approve as the **bot**. Bot nick is filled from that account. Join channel defaults to the same login if you left it empty. IRC connects after a successful login.
+2. Control Panel → Twitch: **Login with Twitch**. Approve as the **bot**. This tab comes back to the Twitch tab. Bot nick is filled from that account. Join channel defaults to the same login if you left it empty. IRC connects after a successful login.
 3. **Connect** / **Disconnect** from Control Panel if you need to drop or rejoin without logging in again. **Remove login** forgets the account so you can log in as someone else. Twitch still uses whichever account is signed in in this browser; switch accounts on that page.
 
 The Twitch app is built in (PKCE, S256). Redirect is always `http://localhost:<port>/api/twitch/callback` (default `42420`). Register that URL on the app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) if you own the Client ID. A leftover `twitchClientSecret` in `jb2.sqlite` is sent on token exchange if present (Confidential apps).
