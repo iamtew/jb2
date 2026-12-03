@@ -873,6 +873,17 @@ pub struct Config {
     pub overlay_layout: OverlayLayout,
     #[serde(rename = "audioVisualizer", default)]
     pub audio_visualizer: AudioVisualizer,
+    /// Pages the Windows tray opens in the browser after the icon is up.
+    #[serde(rename = "openHome", default = "default_true")]
+    pub open_home: bool,
+    #[serde(rename = "openAdmin", default)]
+    pub open_admin: bool,
+    #[serde(rename = "openStage", default)]
+    pub open_stage: bool,
+    #[serde(rename = "openOverlay", default)]
+    pub open_overlay: bool,
+    #[serde(rename = "trayToast", default = "default_true")]
+    pub tray_toast: bool,
 }
 
 impl Default for Config {
@@ -893,6 +904,11 @@ impl Default for Config {
             twitch_commands: default_twitch_commands(),
             overlay_layout: OverlayLayout::default(),
             audio_visualizer: AudioVisualizer::default(),
+            open_home: true,
+            open_admin: false,
+            open_stage: false,
+            open_overlay: false,
+            tray_toast: true,
         }
     }
 }
@@ -1058,6 +1074,21 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("clearQueueOnRequest").and_then(|v| v.as_bool()) {
         cfg.clear_queue_on_request = b;
+    }
+    if let Some(b) = parsed.get("openHome").and_then(|v| v.as_bool()) {
+        cfg.open_home = b;
+    }
+    if let Some(b) = parsed.get("openAdmin").and_then(|v| v.as_bool()) {
+        cfg.open_admin = b;
+    }
+    if let Some(b) = parsed.get("openStage").and_then(|v| v.as_bool()) {
+        cfg.open_stage = b;
+    }
+    if let Some(b) = parsed.get("openOverlay").and_then(|v| v.as_bool()) {
+        cfg.open_overlay = b;
+    }
+    if let Some(b) = parsed.get("trayToast").and_then(|v| v.as_bool()) {
+        cfg.tray_toast = b;
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1306,6 +1337,20 @@ mod tests {
         assert!(cfg.clear_queue_on_request);
         assert_eq!(cfg.twitch_oauth, "keep-me");
         assert_eq!(cfg.twitch_channel, "streamer");
+        // Old sqlite rows omit these keys. Home and the tray toast stay on.
+        assert!(cfg.open_home && cfg.tray_toast);
+        assert!(!cfg.open_admin && !cfg.open_stage && !cfg.open_overlay);
+        apply_patch(&mut cfg, &json!({"openHome": false}));
+        assert!(!cfg.open_home);
+        let bare = normalize(
+            serde_json::from_value(json!({
+                "blacklist": ["Rick Astley"],
+                "maxDuration": 600
+            }))
+            .expect("bare config"),
+        );
+        assert!(bare.open_home && bare.tray_toast);
+        assert!(!bare.open_admin && !bare.open_overlay);
 
         let jb2 = json!({
             "twitchChannel": "other",
