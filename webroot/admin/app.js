@@ -1797,13 +1797,6 @@ function bindQueueDragDrop() {
       event.preventDefault();
       return;
     }
-    // Previous rows are drop targets. Open them for this drag and leave them open.
-    if (!previousQueueExpanded) {
-      const sublist = queueList.querySelector('[data-previous-list]');
-      if (sublist) {
-        setPreviousQueueExpanded(true, previousToggle, sublist);
-      }
-    }
     queueDragActive = true;
     queueDragFromIndex = fromIndex;
     queueDragFromVideoId = item.dataset.videoId || '';
@@ -1858,6 +1851,29 @@ if (queueList) {
 
 if (previousToggle) {
   previousToggle.addEventListener('click', handleQueueToggle);
+  // Opening Previous inside dragstart shifts the row under the pointer and drops the drag.
+  // Hover the toggle instead: the list opens, and a drop on the toggle parks at the top.
+  previousToggle.addEventListener('dragover', (event) => {
+    if (!Number.isFinite(queueDragFromIndex)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (!previousQueueExpanded) {
+      const sublist = queueList?.querySelector('[data-previous-list]');
+      if (sublist) {
+        setPreviousQueueExpanded(true, previousToggle, sublist);
+      }
+    }
+  });
+  previousToggle.addEventListener('drop', async (event) => {
+    if (!Number.isFinite(queueDragFromIndex)) return;
+    event.preventDefault();
+    const fromIndex = queueDragFromIndex;
+    const fromVideoId = queueDragFromVideoId;
+    clearQueueDragState();
+    if (fromIndex !== 0) {
+      await moveQueueItem(fromIndex, 0, fromVideoId, '');
+    }
+  });
 }
 
 if (clearQueueButton) {
@@ -2050,11 +2066,20 @@ function renderQueue() {
   const currentMarkup = currentItem
     ? buildItem(currentItem, 'current')
     : '<div class="queue-item"><div class="queue-meta">No current song highlighted.</div></div>';
-  // No upcoming row to drop on. This slot means "after the current song."
-  const afterCurrent = Number.isFinite(currentItem?.queueIndex) ? currentItem.queueIndex + 1 : '';
+  // Last slot is past the final row. Dropping on the last song lands before it.
+  let lastQueueIndex = -1;
+  for (const entry of visibleQueueItems) {
+    if (Number.isFinite(entry?.queueIndex)) {
+      lastQueueIndex = Math.max(lastQueueIndex, entry.queueIndex);
+    }
+  }
+  const appendIndex = lastQueueIndex + 1;
+  const appendAttrs = lastQueueIndex >= 0
+    ? ` data-queue-draggable="true" data-queue-index="${appendIndex}"`
+    : '';
   const nextMarkup = nextItems.length > 0
-    ? nextItems.map((entry) => buildItem(entry, 'next')).join('')
-    : `<div class="queue-item"${afterCurrent === '' ? '' : ` data-queue-draggable="true" data-queue-index="${afterCurrent}"`}><div class="queue-meta">No upcoming songs.</div></div>`;
+    ? `${nextItems.map((entry) => buildItem(entry, 'next')).join('')}<div class="queue-item queue-append"${appendAttrs} aria-label="Drop at end of queue"></div>`
+    : `<div class="queue-item"${appendAttrs}><div class="queue-meta">No upcoming songs.</div></div>`;
 
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
 }

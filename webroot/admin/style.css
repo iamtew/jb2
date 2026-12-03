@@ -1258,7 +1258,18 @@ body.is-queue-dragging .queue-drag-handle {
   opacity: 0.45;
 }
 
-.queue-list .queue-item.is-drop-target {
+.queue-list .queue-item.queue-append {
+  background: transparent;
+  min-height: 14px;
+  padding: 0;
+}
+
+body.is-queue-dragging .queue-item.queue-append {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.queue-list .queue-item.is-drop-target,
+.queue-list .queue-item.queue-append.is-drop-target {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cyan) 85%, transparent);
   background: color-mix(in srgb, var(--cyan) 18%, transparent);
 }
