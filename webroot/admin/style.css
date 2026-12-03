@@ -1198,7 +1198,7 @@ pre {
 
 .queue-item {
   background: var(--row);
-  padding: 4px 6px;
+  padding: 6px 8px;
 }
 
 /* Even rows only. `of` ignores feedback and the previous block so the stripe stays put. */
@@ -1214,7 +1214,7 @@ pre {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--gap);
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1275,7 +1275,6 @@ body.is-queue-dragging .queue-drag-handle {
 
 .queue-duration {
   flex-shrink: 0;
-  margin-right: 8px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
@@ -1283,7 +1282,7 @@ body.is-queue-dragging .queue-drag-handle {
 
 .queue-actions {
   display: flex;
-  gap: 0;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -1675,9 +1674,9 @@ input[type="file"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--gap);
+  gap: 8px;
   min-width: 0;
-  padding: 4px 6px;
+  padding: 6px 8px;
   background: var(--row);
 }
 
@@ -1695,7 +1694,7 @@ input[type="file"] {
 
 .seed-list__actions {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   flex-shrink: 0;
   align-items: center;
 }
