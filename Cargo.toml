@@ -2,7 +2,7 @@
 name = "jb2"
 version = "0.1.6"
 edition = "2021"
-description = "JB2 — Jukeboks 2.0, local Twitch / YTMD song-request control plane"
+description = "JB2 — Jukeboks 2.0, Twitch song requests and an OBS now-playing panel for YouTube Music"
 license = "MIT"
 
 [dependencies]
