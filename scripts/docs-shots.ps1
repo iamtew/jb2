@@ -1,7 +1,9 @@
 # Dump Control Panel tabs, Overlay Stage, and Overlay into docs/img.
 # Reuses JB2 when :42420 already answers. Kills only the process this script started.
 param(
-    [int]$Port = 42420
+    [int]$Port = 42420,
+    # File name in docs/img, for example admin-search.png. Empty shoots every page.
+    [string]$Only = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -183,6 +185,37 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
             Start-Sleep -Milliseconds 300
         }
         if (-not $painted) { Write-Host "queue rows not painted; shooting $([IO.Path]::GetFileName($path)) anyway" }
+        if ($Url -like '*/admin/#search') {
+            $id++
+            # Show a real lookup. Setting the value does not fire input, so call the search directly.
+            $query = @'
+(function () {
+  var input = document.getElementById('pageSearchInput');
+  if (input) input.value = 'JPEGMAFIA';
+  runPageSearch('JPEGMAFIA');
+})()
+'@
+            Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $query } $ct
+            $null = Wait-Cdp $ws $id $ct
+            $hitsReady = @'
+(function () {
+  var hits = document.querySelectorAll('#pageSearchList .search-hit').length;
+  var status = document.getElementById('pageSearchStatus');
+  var text = status ? status.textContent : '';
+  return hits > 0 && text.indexOf('Searching') === -1;
+})()
+'@
+            $found = $false
+            $searchUntil = (Get-Date).AddSeconds(20)
+            while ((Get-Date) -lt $searchUntil) {
+                $id++
+                Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $hitsReady; returnByValue = $true } $ct
+                $reply = Wait-Cdp $ws $id $ct
+                if ($reply.result.result.value -eq $true) { $found = $true; break }
+                Start-Sleep -Milliseconds 300
+            }
+            if (-not $found) { Write-Host 'search results not painted; shooting anyway' }
+        }
         $id++
         Send-Cdp $ws $id 'Page.captureScreenshot' @{ format = 'png' } $ct
         $shot = Wait-Cdp $ws $id $ct
@@ -250,6 +283,7 @@ try {
         @{ Name = 'overlay.png'; Url = "$base/overlay/"; Size = '1920,1080' }
     )
     foreach ($shot in $shots) {
+        if ($Only -and $shot.Name -ne $Only) { continue }
         Save-Shot $browser $shot.Size $shot.Name $shot.Url
     }
 } finally {
