@@ -996,7 +996,8 @@ body {
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
 }
 
-#page-settings.active > .panel {
+#page-settings.active > .panel,
+#page-api.active > .panel {
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1012,8 +1013,8 @@ body {
 }
 
 #page-settings .settings-block > label,
-#page-settings .controls label,
-#page-settings .url-box label {
+#page-api .controls label,
+#page-api .url-box label {
   margin-bottom: 4px;
 }
 
@@ -1079,8 +1080,8 @@ body {
   max-width: 100%;
 }
 
-#page-settings .controls select,
-#page-settings .controls input {
+#page-api .controls select,
+#page-api .controls input {
   flex: 0 1 auto;
   width: 16rem;
   max-width: 100%;
@@ -1093,7 +1094,7 @@ body {
   max-width: 100%;
 }
 
-#page-settings #commandUrl {
+#page-api #commandUrl {
   flex: 1 1 12rem;
   width: auto;
   max-width: 100%;
