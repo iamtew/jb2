@@ -1797,6 +1797,13 @@ function bindQueueDragDrop() {
       event.preventDefault();
       return;
     }
+    // Previous rows are drop targets. Open them for this drag and leave them open.
+    if (!previousQueueExpanded) {
+      const sublist = queueList.querySelector('[data-previous-list]');
+      if (sublist) {
+        setPreviousQueueExpanded(true, previousToggle, sublist);
+      }
+    }
     queueDragActive = true;
     queueDragFromIndex = fromIndex;
     queueDragFromVideoId = item.dataset.videoId || '';
@@ -1999,7 +2006,7 @@ function renderQueue() {
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
     const videoId = escapeHtml(item?.videoId || '');
     const actionsDisabled = !Number.isFinite(item?.queueIndex);
-    const canDrag = kind === 'next' && Number.isFinite(item?.queueIndex);
+    const canDrag = Number.isFinite(item?.queueIndex);
     const dragAttrs = canDrag
       ? ` data-queue-draggable="true" data-queue-index="${queueIndex}" data-video-id="${videoId}"`
       : '';
@@ -2043,9 +2050,11 @@ function renderQueue() {
   const currentMarkup = currentItem
     ? buildItem(currentItem, 'current')
     : '<div class="queue-item"><div class="queue-meta">No current song highlighted.</div></div>';
+  // No upcoming row to drop on. This slot means "after the current song."
+  const afterCurrent = Number.isFinite(currentItem?.queueIndex) ? currentItem.queueIndex + 1 : '';
   const nextMarkup = nextItems.length > 0
     ? nextItems.map((entry) => buildItem(entry, 'next')).join('')
-    : '<div class="queue-item"><div class="queue-meta">No upcoming songs.</div></div>';
+    : `<div class="queue-item"${afterCurrent === '' ? '' : ` data-queue-draggable="true" data-queue-index="${afterCurrent}"`}><div class="queue-meta">No upcoming songs.</div></div>`;
 
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
 }
