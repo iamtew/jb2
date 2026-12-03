@@ -1,6 +1,6 @@
 # Control Panel
 
-Open `http://localhost:42420/admin/`. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#about`.
+Open `http://localhost:42420/admin/`. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
 
 ![Control Panel](../img/admin-queue.png)
 
@@ -58,15 +58,17 @@ The theme picker is stored in the browser (`localStorage` key `jb2-admin-theme`)
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
 
-Max song duration, the blacklist, and open-on-start share one unsaved-changes bar. Nothing is written until Save. Reset puts the form back. Leaving Settings is held until Save or Reset. The theme picker is not part of that bar.
+Max song duration, the blacklist, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds. Requests longer than that are refused. See [Requests](requests.md).
 
 The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request.
 
-Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch. The page also shows the current settings JSON.
+Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch.
 
-The bottom of the page runs a built-in command with optional query params (for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot or curl. The route list is in [HTTP](http.md).
+## API
+
+Control Panel → API runs a built-in command with optional query params (for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot or curl. The route list is in [HTTP](http.md).
 
 ## About
 
