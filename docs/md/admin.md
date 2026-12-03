@@ -56,7 +56,9 @@ Join channel and bot nick are separate, so the bot can sit in someone else's cha
 
 The theme picker is stored in the browser (`localStorage` key `jb2-admin-theme`), not in `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
 
-**Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. Each checkbox saves on its own. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
+**Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
+
+Max song duration, the blacklist, and open-on-start share one unsaved-changes bar. Nothing is written until Save. Reset puts the form back. Leaving Settings is held until Save or Reset. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds. Requests longer than that are refused. See [Requests](requests.md).
 
