@@ -44,7 +44,7 @@ The first call to pear-desktop with API auth on pops **Allow** in the player (`i
 | `-webroot` | `webroot` next to the exe when that folder exists, otherwise `webroot` in the working directory |
 | `-config` | `jb2.sqlite` in that same directory |
 
-The process exits if the port is busy, or if `webroot` is not a directory.
+The process exits if the port is busy, or if `webroot` is not a directory. Page addresses, if the tray menu will not open them, are in [Overview](overview.md).
 
 On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off.
 

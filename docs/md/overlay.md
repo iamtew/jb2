@@ -1,6 +1,10 @@
 # Overlay
 
-`http://localhost:42420/overlay/`
+This is the page OBS shows. In the tray, **Copy Overlay URL** copies its address. **Overlay** opens the page itself.
+
+<div class="tray-menu" data-mark="copy">
+  <p>Tray menu. The marked row is Copy Overlay URL.</p>
+</div>
 
 Use it as an OBS browser source. It shows play/pause state, artist, title, album, and a progress bar. Long lines scroll. After pause, the last track holds for about 2s, then Paused shows centered `Jukeboks Paused` and, when Twitch chat commands are on, `Add song with !sr <song / URL>`. A down pear-desktop WebSocket shows **NO SIGNAL**.
 

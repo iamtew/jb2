@@ -30,6 +30,4 @@ No auth, so the LAN (OBS, Streamer.bot on another PC) can reach everything. Brow
 
 Twitch login, connect, and chat routes are listed in [Twitch](twitch.md).
 
-OBS overlay: `http://localhost:42420/overlay/`. Overlay Stage: `http://localhost:42420/stage/`. Control Panel: `http://localhost:42420/admin/`.
-
-`/overlay`, `/stage`, and `/admin` without a trailing slash 301 to the slash form so relative assets resolve.
+The tray menu opens Home, the Control Panel, Overlay Stage, and the Overlay. The addresses, for when that menu does nothing or another program needs them, are in [Overview](overview.md).

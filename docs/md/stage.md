@@ -1,10 +1,16 @@
 # Overlay Stage
 
-`http://localhost:42420/stage/`
+Open it from the tray: **Overlay Stage**.
 
-![Overlay Stage](../img/stage.png)
+<div class="tray-menu" data-mark="stage">
+  <p>Tray menu. The marked row is Overlay Stage.</p>
+</div>
 
-Composer for placing the now-playing panel on a 16:9 canvas. Open it from the landing page or the tray **Overlay Stage**. OBS still uses [`/overlay/`](overlay.md) as a browser source. **Copy Overlay URL** on Stage and in the tray copies that URL.
+![Overlay Stage, placing the panel](../img/stage.png)
+
+This window is a mock of the stream canvas. The checkerboard is empty space. On stream that space is clear, so the scene shows through. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. Drag the box to where you want it. The handles resize it. The left column is the theme and how bright the panel is. **720p** and **1080p** at the top right set the canvas size. Match that to the canvas in OBS.
+
+OBS uses the [Overlay](overlay.md) as a browser source. **Copy Overlay URL** in the tray, and the same button on this page, copies the address. The address itself is in [Overview](overview.md) if you need to type it.
 
 JB2 owns the layout (`overlayLayout` in `jb2.sqlite`). Dragging, resizing, or changing look (theme including glass, seek, opacities, pulse, glass on/off) live-updates `/overlay/` over `GET /api/events` (`event: overlay`). Releasing the pointer writes the layout. Look settings save immediately. The panel shows the live pear-desktop track (artist, title, album, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal.
 

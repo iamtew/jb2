@@ -98,14 +98,3 @@ Open the tray menu and click **Home**.
 On the Home page, the Control Panel card has a **Copy URL** button. Click it.
 
 In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name the dock Control Panel, and apply. That dock is the same Control Panel the tray opens.
-
-## If a page will not open
-
-The tray menu is the normal way in. If a menu item does nothing, or another program on this PC needs the address, the pages are served at port 42420:
-
-- Home: `http://localhost:42420/`
-- Control Panel: `http://localhost:42420/admin/`
-- Overlay Stage: `http://localhost:42420/stage/`
-- Overlay: `http://localhost:42420/overlay/`
-
-If Windows Defender quarantines `jb2.exe`, or the program exits because that port is already in use, see [Running](running.md).

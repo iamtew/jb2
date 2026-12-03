@@ -1,10 +1,20 @@
 # Control Panel
 
-Open `http://localhost:42420/admin/`. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
+Open it from the jukebox in the system tray: **Control Panel**.
 
-![Control Panel](../img/admin-queue.png)
+<div class="tray-menu" data-mark="admin">
+  <p>Tray menu. The marked row is Control Panel.</p>
+</div>
 
-The dock stays up while you switch pages. Playback state still comes from the [pear-desktop](https://github.com/pear-devs/pear-desktop) WebSocket. JB2 pushes its own changes over `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
+The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, Settings, API, and About. Twitch is the Twitch logo. The speech bubble is Chat, the live messages.
+
+![Control Panel, on the queue page](../img/admin-queue.png)
+
+This is the Queue page. The bar across the top stays up while you switch pages. It shows the time, the current track, a seek bar, play and skip, and a box to request a song. The list under it is the songs still to come. The pill in the corner reads **Needs Twitch** until chat is connected.
+
+The address, if the tray will not open it, is in [Overview](overview.md). Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
+
+Playback state still comes from the [pear-desktop](https://github.com/pear-devs/pear-desktop) WebSocket. JB2 pushes its own changes over `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
 The dock pill **Chat cmds ON/OFF** toggles the global chat-command switch (`twitchCommandsEnabled`). Off still logs chat. HTTP `/cmd/jb/songrequest` and Control Panel Add/Now stay live.
 
@@ -48,7 +58,9 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 
 ## Twitch
 
-![Twitch](../img/admin-twitch.png)
+![Twitch page before login](../img/admin-twitch.png)
+
+This picture is the page before anyone has logged in. It says **IRC: disconnected** and **Account: Not logged in**. Join channel is the chat to sit in. Bot nick is empty until login. The highlighted icon on the bottom row is the Twitch logo.
 
 Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** runs the built-in PKCE flow. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. Details, including token refresh, are in [Twitch](twitch.md).
 

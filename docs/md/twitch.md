@@ -1,5 +1,7 @@
 # Twitch
 
+Open the Control Panel from the tray, then click the **Twitch** logo on the bottom row. The speech bubble next to it is Chat, the live messages. Login and connect are on the Twitch page, not in Chat.
+
 Log in with Twitch OAuth as the **bot** account. Join channel and bot nick are separate so the bot can sit in someone else's chat. Access tokens expire in a few hours. JB2 stores a refresh token and renews them before connecting.
 
 Leave channel and token empty to skip IRC. If channel and token are in `jb2.sqlite` at process start, IRC auto-connects. Disconnect lasts until Connect or the next process start. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save to let the next login fill it.

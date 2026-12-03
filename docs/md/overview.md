@@ -1,25 +1,44 @@
 # Overview
 
-JB2 is a Rust rewrite of Jukeboks. It is a local HTTP control plane for [YouTube Music Desktop (pear-desktop)](https://github.com/pear-devs/pear-desktop): Twitch chat commands, an OBS overlay, Overlay Stage, and a Control Panel. New here: [Quick Start](quick-start.md).
+JB2 is a Rust rewrite of Jukeboks. It sits next to [pear-desktop](https://github.com/pear-devs/pear-desktop) and gives you Twitch song requests, an OBS now-playing panel, and a Control Panel. Setup is in [Quick Start](quick-start.md). The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect.
 
-One process, one `jb2.sqlite`, one `webroot/`.
+Click the jukebox icon by the clock. That menu is how you open JB2. If you do not see the icon, click the `^` arrow in that corner.
 
-**Default base URL:** `http://localhost:42420` (binds `0.0.0.0:42420`; exits if the port is busy)
+<div class="tray-menu">
+  <p>The JB2 system tray menu: Home, Control Panel, Overlay Stage, Overlay, Copy Overlay URL, About, Restart, and Quit.</p>
+</div>
 
-The player is [pear-desktop](https://github.com/pear-devs/pear-desktop). JB2 does not work with the original [YouTube Music Desktop](https://github.com/th-ch/youtube-music). pear-desktop serves its local API at `http://localhost:26538`. JB2 pairs as client `jb2` (`POST /auth/jb2`) and sends the JWT on HTTP and the overlay WebSocket. First pairing pops Allow in pear-desktop. See [Overlay](overlay.md) and [Running](running.md).
+- **Home** is a page of cards for the other windows, with a **Copy URL** button on each card.
+- **Control Panel** is the queue, Twitch, seed playlists, and settings. See [Control Panel](admin.md).
+- **Overlay Stage** is where you place the now-playing panel. OBS follows as you drag. See [Overlay Stage](stage.md).
+- **Overlay** opens that panel by itself, the way a browser source shows it. See [Overlay](overlay.md).
+- **Copy Overlay URL** copies the address OBS needs.
+- **About**, **Restart**, and **Quit** show the version, start JB2 again, and close it.
 
-## Surfaces
+Twitch `!sr` and Streamer.bot use the same song-request path as the Control Panel. See [Twitch](twitch.md), [Requests](requests.md), and [HTTP](http.md).
 
-- **Control Panel** at `http://localhost:42420/admin/`. Queue, seed playlists, Twitch chat, command cooldowns, settings, and an API runner. See [Control Panel](admin.md).
-- **OBS overlay** at `http://localhost:42420/overlay/`. Now playing, playback state, and progress. See [Overlay](overlay.md).
-- **Overlay Stage** at `http://localhost:42420/stage/`. Place and theme the overlay on a 720p or 1080p canvas; OBS follows live. See [Overlay Stage](stage.md).
-- **HTTP and chat.** Twitch `!sr` and Streamer.bot call the same song-request path the Control Panel uses. See [Twitch](twitch.md), [Requests](requests.md), and [HTTP](http.md).
+![Control Panel, on the queue page](../img/admin-queue.png)
 
-![Control Panel](../img/admin-queue.png)
+The Control Panel opens on the queue. The top bar is the player: time, current track, seek, play and skip, and a box to request a song. The list under it is what is still to come. The icons along the bottom switch pages. The Twitch logo is the Twitch login page. The speech bubble beside it is Chat. The pill in the corner reads **Needs Twitch** until chat is connected.
 
-![Overlay Stage](../img/stage.png)
+![Overlay Stage, placing the panel](../img/stage.png)
 
-`/overlay`, `/stage`, and `/admin` without a trailing slash 301 to the slash form so relative assets resolve.
+Overlay Stage is a mock of the stream canvas. The checkerboard is empty space, and on stream that space is clear. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. Drag the box. The left column is the look. **720p** and **1080p** at the top right set the canvas size.
+
+One process, one `jb2.sqlite`, one `webroot/`. pear-desktop serves its local API at `http://localhost:26538`. JB2 pairs as client `jb2` (`POST /auth/jb2`) and sends the JWT on HTTP and the overlay WebSocket. The first time they talk, pear-desktop asks you to **Allow** that client. Ports and flags are in [Running](running.md).
+
+## If a page will not open
+
+The tray menu is the normal way in. If a menu item does nothing, or another program on this PC needs the address, JB2 serves the pages on port 42420:
+
+- Home: `http://localhost:42420/`
+- Control Panel: `http://localhost:42420/admin/`
+- Overlay Stage: `http://localhost:42420/stage/`
+- Overlay: `http://localhost:42420/overlay/`
+
+`/overlay`, `/stage`, and `/admin` without a trailing slash redirect to the slash form so the page can load its files.
+
+If Windows Defender quarantines `jb2.exe`, or JB2 exits because that port is already in use, see [Running](running.md).
 
 ## Website
 
