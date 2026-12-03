@@ -22,10 +22,12 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | JSON |
 | url | 2.5.8 | MIT OR Apache-2.0 | URL parsing |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | Twitch PKCE S256 challenge |
+| rustfft | 6.4.1 | MIT OR Apache-2.0 | spectrum FFT |
 | windows | 0.58.0 | MIT OR Apache-2.0 | tray and console on Windows builds |
+| cpal | 0.15.3 | Apache-2.0 | Windows loopback capture |
 | winres | 0.1.12 | MIT | Windows exe icon at build time |
 
-`windows` is a Windows-only dependency. `winres` is a build dependency.
+`windows` and `cpal` are Windows-only dependencies. `winres` is a build dependency.
 
 ## Icons
 
