@@ -331,23 +331,33 @@
 
       <section id="page-twitch" class="page">
         <div class="panel">
-          <p id="twitchStatusLine" class="seed-status">Twitch: loading…</p>
-          <div class="settings-block">
-            <label for="twitchChannelInput">Join channel</label>
-            <input id="twitchChannelInput" type="text" placeholder="streamer login, not #channel" autocomplete="off" />
+          <div class="twitch-status">
+            <p id="twitchStatusLine" class="seed-status">IRC: loading…</p>
+            <p id="twitchAccountLine" class="muted">Account: …</p>
           </div>
           <div class="settings-block">
+            <h4>Channel</h4>
+            <label for="twitchChannelInput">Join channel</label>
+            <div class="url-row">
+              <input id="twitchChannelInput" type="text" placeholder="streamer login, not #channel" autocomplete="off" />
+              <button id="twitchSaveButton" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save</button>
+            </div>
+            <p class="muted">Chat to sit in. Not the bot account.</p>
+          </div>
+          <div class="settings-block">
+            <h4>Account</h4>
             <label for="twitchNickInput">Bot nick</label>
             <input id="twitchNickInput" type="text" placeholder="filled after login" autocomplete="off" readonly />
-          </div>
-          <div class="settings-block">
-            <div class="url-row action-row">
-              <button id="twitchSaveButton" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save</button>
+            <div class="url-row">
               <button id="twitchLoginButton" type="button" aria-label="Login with Twitch"><svg class="icon" data-icon="login" aria-hidden="true"></svg>Login</button>
-              <button id="twitchConnectButton" type="button"><svg class="icon" data-icon="plug" aria-hidden="true"></svg>Connect</button>
+              <button id="twitchConnectButton" type="button" disabled><svg class="icon" data-icon="plug" aria-hidden="true"></svg>Connect</button>
               <button id="twitchDisconnectButton" type="button"><svg class="icon" data-icon="plug-off" aria-hidden="true"></svg>Disconnect</button>
             </div>
+            <div class="url-row">
+              <button id="twitchLogoutButton" class="twitch-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
+            </div>
             <p id="twitchFormFeedback" class="muted"></p>
+            <p class="muted">Remove login disconnects, revokes the token, and forgets this bot. Join channel stays. Clear it and Save to let the next login fill it. Switch accounts on the Twitch page if this browser is still signed in.</p>
           </div>
         </div>
       </section>

@@ -48,7 +48,7 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 
 ![Twitch](../img/admin-twitch.png)
 
-Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** runs the built-in PKCE flow. **Connect** and **Disconnect** drop or rejoin without logging in again. Details, including token refresh, are in [Twitch](twitch.md).
+Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** runs the built-in PKCE flow. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. Details, including token refresh, are in [Twitch](twitch.md).
 
 ## Settings
 

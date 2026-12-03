@@ -110,6 +110,8 @@ const twitchSaveButton = document.getElementById('twitchSaveButton');
 const twitchLoginButton = document.getElementById('twitchLoginButton');
 const twitchConnectButton = document.getElementById('twitchConnectButton');
 const twitchDisconnectButton = document.getElementById('twitchDisconnectButton');
+const twitchLogoutButton = document.getElementById('twitchLogoutButton');
+const twitchAccountLine = document.getElementById('twitchAccountLine');
 const twitchFormFeedback = document.getElementById('twitchFormFeedback');
 const twitchChatLog = document.getElementById('twitchChatLog');
 const twitchChatForm = document.getElementById('twitchChatForm');
@@ -130,6 +132,7 @@ const aboutVersion = document.getElementById('aboutVersion');
 let adminEvents = null;
 let twitchStickBottom = true;
 let twitchLastChatKey = null;
+let twitchLive = {};
 
 function updateSelection(selected) {
   if (!selected) return;
@@ -455,6 +458,7 @@ async function loadTwitchSettings() {
     }
     twitchChannelInput.value = payload.data?.twitchChannel || '';
     twitchNickInput.value = payload.data?.twitchNick || '';
+    renderTwitchStatus(twitchLive);
   } catch (err) {
     setTwitchFeedback(`Failed to load settings: ${err.message}`);
   }
@@ -488,25 +492,54 @@ async function loadTwitchLive() {
 }
 
 function renderTwitchStatus(data) {
-  if (!twitchStatusLine) return;
-  const channel = data.channel ? `#${data.channel}` : '(no channel)';
-  const nick = data.nick || '(no nick)';
-  let text = `Twitch: disconnected as ${nick} on ${channel}`;
-  if (data.connected) {
-    text = `Twitch: connected as ${nick} on ${channel}`;
-  } else if (data.wanted) {
-    text = `Twitch: connecting as ${nick} on ${channel}…`;
+  twitchLive = data || {};
+  if (twitchStatusLine) {
+    const channel = twitchLive.channel
+      || (twitchChannelInput?.value || '').trim().replace(/^#/, '');
+    let text = 'IRC: disconnected';
+    if (twitchLive.connected) {
+      text = 'IRC: connected';
+    } else if (twitchLive.wanted) {
+      text = 'IRC: connecting…';
+    }
+    if (channel) {
+      text += ` on #${channel}`;
+    }
+    if (twitchLive.lastError) {
+      text += ` (${twitchLive.lastError})`;
+    }
+    twitchStatusLine.textContent = text;
+    twitchStatusLine.classList.toggle('seed-status--active', !!twitchLive.connected);
   }
-  if (data.lastError) {
-    text += ` (${data.lastError})`;
+  renderTwitchAccount();
+  syncTwitchButtons();
+}
+
+function twitchLoggedIn() {
+  return !!(twitchLive.refreshSet || twitchLive.oauthSet);
+}
+
+function renderTwitchAccount() {
+  if (!twitchAccountLine) return;
+  const nick = (twitchNickInput?.value || '').trim();
+  if (nick) {
+    twitchAccountLine.textContent = `Account: ${nick}`;
+  } else if (twitchLoggedIn()) {
+    twitchAccountLine.textContent = 'Account: logged in';
+  } else {
+    twitchAccountLine.textContent = 'Account: Not logged in';
   }
-  if (data.refreshSet) {
-    text += ' · logged in';
-  } else if (data.oauthSet) {
-    text += ' · token saved';
+}
+
+function syncTwitchButtons() {
+  const channel = (twitchChannelInput?.value || '').trim();
+  const nick = (twitchNickInput?.value || '').trim();
+  if (twitchConnectButton) {
+    twitchConnectButton.disabled = !(twitchLoggedIn() && channel);
   }
-  twitchStatusLine.textContent = text;
-  twitchStatusLine.classList.toggle('seed-status--active', !!data.connected);
+  if (twitchLogoutButton) {
+    twitchLogoutButton.disabled = !(twitchLoggedIn() || nick);
+  }
 }
 
 function renderTwitchChat(messages) {
@@ -612,11 +645,33 @@ if (twitchConnectButton) {
   });
 }
 
+if (twitchChannelInput) {
+  twitchChannelInput.addEventListener('input', () => {
+    syncTwitchButtons();
+    renderTwitchStatus(twitchLive);
+  });
+}
+
 if (twitchDisconnectButton) {
   twitchDisconnectButton.addEventListener('click', async () => {
     try {
       await postTwitch('/api/twitch/disconnect');
       setTwitchFeedback('Disconnected.');
+    } catch (err) {
+      setTwitchFeedback(err.message);
+    }
+  });
+}
+
+if (twitchLogoutButton) {
+  twitchLogoutButton.addEventListener('click', async () => {
+    if (!window.confirm('Remove the Twitch login? JB2 will disconnect, revoke the token, and forget this account. The join channel stays.')) {
+      return;
+    }
+    try {
+      await postTwitch('/api/twitch/logout');
+      await loadTwitchSettings();
+      setTwitchFeedback('Twitch login removed.');
     } catch (err) {
       setTwitchFeedback(err.message);
     }

@@ -944,6 +944,52 @@ body {
   margin-bottom: 0;
 }
 
+#page-twitch.active > .panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+#page-twitch .twitch-status,
+#page-twitch .settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-twitch .settings-block > h4,
+#page-twitch .seed-status,
+#page-twitch .muted {
+  margin: 0;
+}
+
+#page-twitch .url-row {
+  gap: 8px;
+}
+
+#page-twitch .url-row input {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+#page-twitch #twitchNickInput {
+  width: 100%;
+  max-width: 28rem;
+  flex: 0 0 auto;
+}
+
+#page-twitch button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#page-twitch .twitch-logout {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
+}
+
 #page-settings.active > .panel {
   flex: 1;
   min-height: 0;
