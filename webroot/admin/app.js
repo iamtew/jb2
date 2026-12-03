@@ -1087,6 +1087,15 @@ function followPendingPage() {
   showAdminPage(page);
 }
 
+// syncSaveBar drops a pending tab once the draft matches. Save and Reset
+// capture it first so the tab you clicked still opens.
+function finishSettingsEdit() {
+  const next = pendingSettingsPage;
+  applySettingsSnapshot(savedSettings);
+  pendingSettingsPage = next;
+  followPendingPage();
+}
+
 function holdSettingsNavigation(page) {
   if (!page || page === 'settings') return false;
   if (activeAdminPage() !== 'settings' || !settingsDirty()) return false;
@@ -1117,8 +1126,7 @@ async function saveSettingsDraft() {
   }
   setSettingsFeedback('');
   savedSettings = snapshotFromConfig(payload.data || {});
-  applySettingsSnapshot(savedSettings);
-  followPendingPage();
+  finishSettingsEdit();
 }
 
 function addBlacklistEntry() {
@@ -1199,8 +1207,7 @@ settingsSaveButton?.addEventListener('click', async () => {
 
 settingsResetButton?.addEventListener('click', () => {
   if (!savedSettings) return;
-  applySettingsSnapshot(savedSettings);
-  followPendingPage();
+  finishSettingsEdit();
 });
 
 runButton.addEventListener('click', runCommand);
