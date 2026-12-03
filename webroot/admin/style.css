@@ -155,7 +155,13 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--page-bg);
+  /* Accent into the top, secondary into the bottom. One wash for the whole window. */
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--cyan) 22%, var(--page-bg)),
+    var(--page-bg) 46%,
+    color-mix(in srgb, var(--orange) 14%, var(--page-bg))
+  );
   color: var(--text);
   font-family: Geist, system-ui, sans-serif;
   font-size: 1.0625rem;
@@ -204,12 +210,16 @@ body {
   z-index: 30;
   margin: calc(var(--shell-top) * -1) calc(var(--shell-right) * -1) 0 calc(var(--shell-left) * -1);
   padding: var(--shell-top) var(--shell-right) 0 var(--shell-left);
-  background: var(--page-bg);
+  background: transparent;
 }
 
 .now-playing,
 .panel {
-  background: var(--panel-bg);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cyan) 14%, var(--panel-bg)),
+    var(--panel-bg) 38%
+  );
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -387,7 +397,7 @@ body {
 }
 
 #songRequestNow {
-  background: var(--orange);
+  background: linear-gradient(160deg, color-mix(in srgb, white 22%, var(--orange)), var(--orange) 62%);
   color: var(--ink);
   border-color: transparent;
 }
@@ -474,7 +484,7 @@ body {
   z-index: 30;
   margin: 0 calc(var(--shell-right) * -1) 0 calc(var(--shell-left) * -1);
   padding: 0 var(--shell-right) var(--shell-bottom) var(--shell-left);
-  background: var(--page-bg);
+  background: transparent;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -561,7 +571,7 @@ body {
 }
 
 .cmd-pill.is-on {
-  background: var(--cyan);
+  background: linear-gradient(160deg, color-mix(in srgb, white 24%, var(--cyan)), var(--cyan) 62%);
   color: var(--ink);
   border-color: transparent;
 }
@@ -679,7 +689,7 @@ body {
 
 .search-kind.is-on {
   color: var(--ink);
-  background: var(--cyan);
+  background: linear-gradient(160deg, color-mix(in srgb, white 24%, var(--cyan)), var(--cyan) 62%);
   border-color: transparent;
 }
 
@@ -1216,13 +1226,13 @@ body.is-queue-dragging .queue-drag-handle {
 }
 
 .queue-action-btn--play {
-  background: var(--cyan);
+  background: linear-gradient(160deg, color-mix(in srgb, white 24%, var(--cyan)), var(--cyan) 62%);
   color: var(--ink);
   border-color: transparent;
 }
 
 .queue-action-btn--delete {
-  background: var(--orange);
+  background: linear-gradient(160deg, color-mix(in srgb, white 22%, var(--orange)), var(--orange) 62%);
   color: var(--ink);
   border-color: transparent;
 }
