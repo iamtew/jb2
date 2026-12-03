@@ -74,15 +74,14 @@ const compactNext = document.getElementById('compactNext');
 const DOCK_FOLD_KEY = 'jb2-admin-dock-folded';
 const THEME_KEY = 'jb2-admin-theme';
 const THEME_IDS = new Set([
-  'default-hc',
-  'amber', 'amber-hc',
-  'crimson', 'crimson-hc',
-  'forest', 'forest-hc',
-  'violet', 'violet-hc',
-  'teal', 'teal-hc',
-  'rose', 'rose-hc',
-  'steel', 'steel-hc',
-  'lime', 'lime-hc',
+  'amber',
+  'crimson',
+  'forest',
+  'violet',
+  'teal',
+  'rose',
+  'steel',
+  'lime',
 ]);
 const songRequestInput = document.getElementById('songRequestInput');
 const songRequestForm = document.getElementById('songRequestForm');

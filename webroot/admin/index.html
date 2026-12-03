@@ -7,7 +7,7 @@
     <script>
       try {
         var theme = localStorage.getItem('jb2-admin-theme');
-        var known = ['default-hc','amber','amber-hc','crimson','crimson-hc','forest','forest-hc','violet','violet-hc','teal','teal-hc','rose','rose-hc','steel','steel-hc','lime','lime-hc'];
+        var known = ['amber','crimson','forest','violet','teal','rose','steel','lime'];
         if (known.indexOf(theme) !== -1) document.documentElement.dataset.theme = theme;
       } catch (e) {}
     </script>
@@ -359,28 +359,15 @@
             <div class="settings-field">
               <label for="themeSelect">Theme</label>
               <select id="themeSelect">
-                <optgroup label="Themes">
-                  <option value="">Default</option>
-                  <option value="amber">Amber</option>
-                  <option value="crimson">Crimson</option>
-                  <option value="forest">Forest</option>
-                  <option value="violet">Violet</option>
-                  <option value="teal">Teal</option>
-                  <option value="rose">Rose</option>
-                  <option value="steel">Steel</option>
-                  <option value="lime">Lime</option>
-                </optgroup>
-                <optgroup label="High contrast">
-                  <option value="default-hc">Default HC</option>
-                  <option value="amber-hc">Amber HC</option>
-                  <option value="crimson-hc">Crimson HC</option>
-                  <option value="forest-hc">Forest HC</option>
-                  <option value="violet-hc">Violet HC</option>
-                  <option value="teal-hc">Teal HC</option>
-                  <option value="rose-hc">Rose HC</option>
-                  <option value="steel-hc">Steel HC</option>
-                  <option value="lime-hc">Lime HC</option>
-                </optgroup>
+                <option value="">Default</option>
+                <option value="amber">Amber</option>
+                <option value="crimson">Crimson</option>
+                <option value="forest">Forest</option>
+                <option value="violet">Violet</option>
+                <option value="teal">Teal</option>
+                <option value="rose">Rose</option>
+                <option value="steel">Steel</option>
+                <option value="lime">Lime</option>
               </select>
             </div>
             <div class="settings-field">

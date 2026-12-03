@@ -54,7 +54,7 @@ Join channel and bot nick are separate, so the bot can sit in someone else's cha
 
 ![Settings](../img/admin-settings.png)
 
-The theme picker is stored in the browser (`localStorage` key `jb2-admin-theme`), not in `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime, each with a high-contrast variant.
+The theme picker is stored in the browser (`localStorage` key `jb2-admin-theme`), not in `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
 
 `maxDuration` defaults to 600 seconds. Requests longer than that are refused. See [Requests](requests.md).
 
