@@ -1457,7 +1457,6 @@ body.is-queue-dragging .queue-drag-handle {
   height: 72px;
   object-fit: cover;
   flex: 0 0 auto;
-  background: var(--control);
 }
 
 .about-hero-text h2 {
