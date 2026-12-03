@@ -13,7 +13,9 @@ YouTube Music in the browser cannot talk to other programs, and there is no offi
 1. Open the [pear-desktop latest release](https://github.com/pear-devs/pear-desktop/releases/latest).
 2. Download the Windows installer. Its name looks like `YouTube-Music-Web-Setup-….exe`. Run it. Skip the Linux and Mac files, and skip the Source code zip at the bottom of the page. The much larger `YouTube-Music-….exe` (no `Web-Setup` in the name) is a portable copy if you would rather not run an installer.
 3. Start pear-desktop and sign in to YouTube Music with the Google account that can play music.
-4. Play a song. If you can hear it, the player is ready.
+4. Turn on the API so JB2 can see the song. At the top of the pear-desktop window, open **Plugins**, then **API Server [Beta]**, and check it. That item starts off. Checking it opens a submenu. You do not need to restart the player.
+5. Leave that submenu as it is. **Hostname** stays `0.0.0.0`. **Port** stays `26538`, which is the port JB2 already uses. **Authorization strategy** stays **Authorize at first request**. Leave **HTTPS & Certificates** off.
+6. Play a song. If you can hear it, the player is ready.
 
 Leave pear-desktop open and signed in whenever you stream. Start it before you start JB2. If you close it, song requests and the on-stream panel stop.
 
@@ -111,8 +113,8 @@ In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name t
 
 ## If it looks wrong
 
-- **No Allow dialog, and nothing queues.** Bring pear-desktop to the front. It has to be running and signed in before JB2. Restart JB2 if the dialog never appeared.
+- **No Allow dialog, and nothing queues.** Bring pear-desktop to the front. It has to be running and signed in before JB2, and **Plugins** → **API Server [Beta]** has to be checked. **Authorization strategy** has to stay **Authorize at first request**. Restart JB2 if the dialog never appeared.
 - **The corner pill still says Needs Twitch.** Chat is not connected. Finish Login on the Twitch page. If you meant to use a bot account, log the browser out of the streamer first. More is in [Twitch](twitch.md).
-- **The panel says NO SIGNAL.** The live connection to pear-desktop is down. The player is closed, or you have not clicked Allow. See [Overlay](overlay.md).
+- **The panel says NO SIGNAL.** The live connection to pear-desktop is down. The player is closed, **API Server [Beta]** is unchecked, authorization was changed away from **Authorize at first request**, or you have not clicked Allow. See [Overlay](overlay.md).
 - **The panel is in the wrong place on stream.** The browser source width and height do not match the 720p or 1080p you picked in Overlay Stage.
 - **Windows says the program is a virus, or JB2 quits as soon as it starts.** That is covered in [Running](running.md).
