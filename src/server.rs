@@ -1852,10 +1852,45 @@ Transfer-Encoding: chunked\r\n\
         if from == to {
             return Ok(());
         }
+        let Some(expected) = crate::seed::splice_queue_ids(&ids, from, to) else {
+            return Err("queue move is out of range".into());
+        };
+        if expected == ids {
+            return Ok(());
+        }
+        if current < 0 {
+            return Err("queue move is out of range".into());
+        }
+        // Book updates only after the player list matches, so a failed move leaves it alone.
+        self.apply_queue_order(&expected)?;
         if !self.seed.reorder(&queue, &current_id, from, to) {
-            return Err("queue move is not between upcoming rows".into());
+            return Err("queue move is out of range".into());
         }
         self.correct_owned_queue()
+    }
+
+    /// Move until the player list matches `expected`, then the caller reconciles the book.
+    fn apply_queue_order(&self, expected: &[String]) -> Result<(), String> {
+        let mut stuck: Option<(i32, i32)> = None;
+        for _ in 0..32 {
+            let queue = self
+                .ytmd
+                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let ids = crate::seed::ordered_queue_ids(&queue);
+            if ids == expected {
+                return Ok(());
+            }
+            let Some((from, to)) = crate::seed::first_order_move(&ids, expected) else {
+                return Err("queue order not applied".into());
+            };
+            if stuck == Some((from, to)) {
+                return Err("queue order not applied: move did not stick".into());
+            }
+            stuck = Some((from, to));
+            self.move_queue_item(from, to)?;
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        Err("queue order not applied".into())
     }
 
     fn correct_owned_queue(&self) -> Result<(), String> {
@@ -2404,7 +2439,8 @@ fn resolve_shown_index(
 ) -> Result<i32, String> {
     let video_id = video_id.trim().to_lowercase();
     if video_id.is_empty() {
-        if shown >= 0 && (shown as usize) < ids.len() {
+        // `shown == len` is the empty upcoming slot: append after the current song.
+        if shown >= 0 && (shown as usize) <= ids.len() {
             return Ok(shown);
         }
         return Err(format!("queue index {shown} is not in the queue"));
@@ -2691,6 +2727,7 @@ mod tests {
         assert_eq!(resolve_shown_index(&ids, 0, 1, "c").unwrap(), 2);
         assert_eq!(resolve_shown_index(&ids, 0, 9, "b").unwrap(), 1);
         assert!(resolve_shown_index(&ids, 0, 1, "missing").is_err());
+        assert_eq!(resolve_shown_index(&ids, 0, 4, "").unwrap(), 4);
         assert!(resolve_shown_index(&ids, 0, 9, "").is_err());
     }
 
