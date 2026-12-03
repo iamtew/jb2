@@ -26,6 +26,6 @@ Chat commands also sit behind the global switch and per-command GCD/UCD. See [Tw
 
 ## Queue order
 
-A successful player response is not trusted on its own. JB2 reads the queue back and corrects pear-desktop until it matches.
+JB2's upcoming book is the queue. pear-desktop is corrected until a read-back matches it. A successful insert, move, or delete is not the order.
 
-While a seed playlist is active, requests insert after the current track, then after earlier requests. Leftover seed stays behind them. See [Seed](seed.md).
+Every request goes after the current track, after earlier requests that have not played yet, and before seed and radio. A request pear drops into Previous is moved back into that slot. A request that has already been the current track stays in Previous. See [Seed](seed.md).
