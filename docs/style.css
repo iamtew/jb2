@@ -35,6 +35,55 @@ a { color: var(--cyan); }
 
 .doc img { border: 1px solid var(--border); }
 
+/* Win10 tray popup. Icons are the same PNGs as src/tray.rs, used as masks so the marked row can turn them white. */
+.tray-menu {
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0.6rem 0 1rem;
+  padding: 2px;
+  background: #f0f0f0;
+  color: #000;
+  border: 1px solid #a0a0a0;
+  box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.35);
+  font-family: "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tray-menu .tray-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 11.5rem;
+  height: 22px;
+  padding: 0 16px 0 4px;
+}
+
+.tray-menu .tray-ico {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  background: #000;
+  -webkit-mask: var(--ico) center / contain no-repeat;
+  mask: var(--ico) center / contain no-repeat;
+}
+
+.tray-menu .tray-row[aria-current="true"] {
+  background: #0078d7;
+  color: #fff;
+}
+
+.tray-menu .tray-row[aria-current="true"] .tray-ico { background: #fff; }
+
+.tray-menu .tray-sep {
+  height: 1px;
+  margin: 3px 2px;
+  background: #d7d7d7;
+}
+
 /* Landing */
 
 .landing { min-height: 100vh; }

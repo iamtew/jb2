@@ -64,6 +64,56 @@
       var src = img.getAttribute("src") || "";
       if (src.indexOf("../img/") === 0) img.setAttribute("src", src.slice(3));
     });
+    paintTray(root);
+  }
+
+  // Same rows and order as show_menu in src/tray.rs. data-mark highlights one row.
+  var trayRows = [
+    { id: "home", label: "Home", icon: "home.png" },
+    { id: "admin", label: "Control Panel", icon: "settings.png" },
+    { id: "stage", label: "Overlay Stage", icon: "artboard.png" },
+    { id: "overlay", label: "Overlay", icon: "device-tv.png" },
+    { id: "copy", label: "Copy Overlay URL", icon: "copy.png" },
+    { sep: true },
+    { id: "about", label: "About", icon: "info-circle.png" },
+    { sep: true },
+    { id: "restart", label: "Restart", icon: "refresh.png" },
+    { id: "quit", label: "Quit", icon: "x.png" },
+  ];
+
+  function paintTray(root) {
+    root.querySelectorAll(".tray-menu").forEach(function (box) {
+      var mark = box.getAttribute("data-mark") || "";
+      var marked = trayRows.filter(function (row) { return row.id === mark; })[0];
+      box.setAttribute("role", "list");
+      box.setAttribute(
+        "aria-label",
+        marked ? "JB2 system tray menu, " + marked.label + " marked" : "JB2 system tray menu"
+      );
+      box.textContent = "";
+      trayRows.forEach(function (row) {
+        if (row.sep) {
+          var sep = document.createElement("div");
+          sep.className = "tray-sep";
+          sep.setAttribute("role", "separator");
+          box.appendChild(sep);
+          return;
+        }
+        var item = document.createElement("div");
+        item.className = "tray-row";
+        item.setAttribute("role", "listitem");
+        if (row.id === mark) item.setAttribute("aria-current", "true");
+        var ico = document.createElement("span");
+        ico.className = "tray-ico";
+        ico.style.setProperty("--ico", 'url("img/tray/' + row.icon + '")');
+        ico.setAttribute("aria-hidden", "true");
+        var name = document.createElement("span");
+        name.textContent = row.label;
+        item.appendChild(ico);
+        item.appendChild(name);
+        box.appendChild(item);
+      });
+    });
   }
 
   function show() {

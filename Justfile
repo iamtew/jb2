@@ -10,7 +10,7 @@ default:
 # ico and tray pngs (needs magick)
 icon:
     magick webroot/img/jukeboks.png -background none -define icon:auto-resize=256,48,32,16 webroot/img/jukeboks.ico
-    foreach ($n in @('home','settings','artboard','device-tv','copy','info-circle','refresh','x')) { magick -background none "src/tray_icons/$n.svg" -resize 32x32 "src/tray_icons/$n.png" }
+    New-Item -ItemType Directory -Force -Path docs/img/tray | Out-Null; foreach ($n in @('home','settings','artboard','device-tv','copy','info-circle','refresh','x')) { magick -background none "src/tray_icons/$n.svg" -resize 32x32 "src/tray_icons/$n.png"; Copy-Item "src/tray_icons/$n.png" "docs/img/tray/$n.png" -Force }
 
 # release build copied to jb2.exe
 build:
