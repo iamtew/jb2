@@ -22,6 +22,10 @@ clean:
 run:
     cargo run --release
 
+# Control Panel, Stage, and Overlay into docs/img. Starts JB2 if :42420 is down.
+shots:
+    & .\scripts\docs-shots.ps1
+
 test:
     cargo test
 

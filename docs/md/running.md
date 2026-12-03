@@ -6,9 +6,10 @@ just build
 just test
 just package
 just msi
+just shots
 ```
 
-`just run` is `cargo run --release`. `just build` copies `target/release/jb2.exe` to `jb2.exe` in the repo. `just package` writes `dist/jb2.exe` and a copy of `webroot/`. `just build-dist` does that, zips `dist/jb2-<version>-win-x64.zip`, and builds `dist/jb2-<version>-win-x64.msi` using the `version` in `Cargo.toml`. `just msi` is package plus the MSI only; both need WiX 5 on PATH (`dotnet tool install -g wix`). `just icon` rebuilds `webroot/img/jukeboks.ico` from the PNG and the tray menu PNGs from `src/tray_icons/` (needs ImageMagick).
+`just run` is `cargo run --release`. `just shots` writes Control Panel, Overlay Stage, and Overlay screenshots into `docs/img` (starts JB2 if port 42420 is down). `just build` copies `target/release/jb2.exe` to `jb2.exe` in the repo. `just package` writes `dist/jb2.exe` and a copy of `webroot/`. `just build-dist` does that, zips `dist/jb2-<version>-win-x64.zip`, and builds `dist/jb2-<version>-win-x64.msi` using the `version` in `Cargo.toml`. `just msi` is package plus the MSI only; both need WiX 5 on PATH (`dotnet tool install -g wix`). `just icon` rebuilds `webroot/img/jukeboks.ico` from the PNG and the tray menu PNGs from `src/tray_icons/` (needs ImageMagick).
 
 The MSI is per-user: `%LOCALAPPDATA%\Programs\JB2`, no admin. The Start Menu shortcut is a checkbox, on by default. Config (`jb2.sqlite`) lives next to that exe and survives upgrades.
 
