@@ -1443,7 +1443,6 @@ body.is-queue-dragging .queue-drag-handle {
   flex-direction: column;
   gap: 16px;
   padding: 20px;
-  max-width: 36rem;
 }
 
 .about-hero {
