@@ -32,7 +32,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
 Drag, row delete, and clear update JB2's list first. pear-desktop is then moved or deleted until a read-back matches. A successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 

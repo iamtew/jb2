@@ -1318,11 +1318,16 @@ pre {
 }
 
 .queue-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: var(--gap);
   margin-bottom: var(--gap);
+  padding: 4px 0;
+  background: color-mix(in srgb, var(--cyan) 14%, var(--panel-bg));
 }
 
 .queue-title {

@@ -1941,12 +1941,11 @@ function syncPreviousToggle(hasPrevious) {
 function handleQueueToggle(event) {
   const button = event.target.closest('[data-toggle="previous"]');
   if (!button) return;
-  const sublist = queueList?.querySelector('[data-previous-list]');
-  if (!sublist) return;
   event.preventDefault();
-  setPreviousQueueExpanded(sublist.hidden, button, sublist);
+  // Flip the flag, not the DOM. A stale hidden attribute used to eat clicks.
+  setPreviousQueueExpanded(!previousQueueExpanded, previousToggle, null);
   writeShowPrevious(previousQueueExpanded);
-  if (previousQueueExpanded) revealCurrentSong();
+  renderQueue();
 }
 
 function shouldHandleQueueAction(event) {
