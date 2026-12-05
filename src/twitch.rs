@@ -791,7 +791,9 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
     let mut stream = connect_irc()?;
     send_irc(
         &mut stream,
-        &format!("PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags twitch.tv/commands\r\n"),
+        &format!(
+            "PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags twitch.tv/commands\r\nCAP END\r\n"
+        ),
     )?;
     let mut joined = false;
     let mut leftover = String::new();
@@ -834,9 +836,10 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
             }
             Err(e)
                 if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut =>
+                    || e.kind() == std::io::ErrorKind::TimedOut
+                    || e.kind() == std::io::ErrorKind::Interrupted =>
             {
-                std::thread::sleep(Duration::from_millis(200));
+                // Read timeout is the wait; do not sleep again.
             }
             Err(e) => return Err(e.to_string()),
         }
@@ -856,15 +859,21 @@ fn connect_irc() -> Result<native_tls::TlsStream<TcpStream>, String> {
         .map_err(|e| e.to_string())?
         .connect("irc.chat.twitch.tv", tcp)
         .map_err(|e| e.to_string())?;
+    // Handshake is blocking. After that, a short read timeout lets outbound
+    // PRIVMSG flush without native_tls+Schannel nonblocking, which can sit on
+    // WouldBlock and never surface later IRC lines (send works, chat is silent).
     tls.get_ref()
-        .set_nonblocking(true)
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .map_err(|e| e.to_string())?;
+    tls.get_ref()
+        .set_write_timeout(Some(Duration::from_secs(5)))
         .map_err(|e| e.to_string())?;
     Ok(tls)
 }
 
 fn send_irc(stream: &mut impl Write, s: &str) -> Result<(), String> {
-    // Socket is nonblocking for reads. write_all/flush on WouldBlock used to
-    // reconnect and PRIVMSG again — the first write often already hit Twitch.
+    // Write timeout can surface as TimedOut. Retry until the deadline so a
+    // reconnect does not PRIVMSG twice — the first write often already hit Twitch.
     let mut bytes = s.as_bytes();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !bytes.is_empty() {
@@ -931,9 +940,6 @@ fn handle_line(
     if is_own_privmsg(&msg, bot_nick, &app.twitch.echo_nick(bot_nick))
         || app.twitch.is_recent_outbound(&msg.body)
     {
-        return Ok(());
-    }
-    if is_shared_chat_copy(line) {
         return Ok(());
     }
     if let Some(id) = irc_tag_value(line, "id") {
@@ -1411,23 +1417,18 @@ fn parse_privmsg(line: &str) -> Option<Privmsg> {
         return None;
     }
     let display = display_name_from_line(line).unwrap_or_else(|| login.clone());
-    let (_, body) = after_prefix.split_once(" :")?;
+    let body = if let Some((_, body)) = after_prefix.split_once(" :") {
+        body
+    } else {
+        let rest = after_prefix.get("PRIVMSG ".len()..)?;
+        let idx = rest.find(':')?;
+        &rest[idx + 1..]
+    };
     Some(Privmsg {
         login,
         display,
         body: body.to_string(),
     })
-}
-
-/// Shared Chat relay of a message that did not originate in this room.
-fn is_shared_chat_copy(line: &str) -> bool {
-    let Some(src) = irc_tag_value(line, "source-room-id").filter(|s| !s.is_empty()) else {
-        return false;
-    };
-    let Some(room) = irc_tag_value(line, "room-id").filter(|s| !s.is_empty()) else {
-        return false;
-    };
-    src != room
 }
 
 fn parse_command(body: &str) -> Option<(String, String)> {
@@ -1449,6 +1450,9 @@ mod tests {
         assert_eq!(msg.login, "botty");
         assert_eq!(msg.display, "botty");
         assert_eq!(msg.body, "hello");
+        let tight =
+            parse_privmsg(":botty!botty@botty.tmi.twitch.tv PRIVMSG #streamer:hello").unwrap();
+        assert_eq!(tight.body, "hello");
     }
 
     #[test]
@@ -1485,16 +1489,6 @@ mod tests {
         let msg = parse_privmsg(line).unwrap();
         assert_eq!(msg.display, "Cool Bot");
         assert_eq!(msg.login, "coolbot");
-    }
-
-    #[test]
-    fn shared_chat_copy_is_skipped() {
-        let copy = "@room-id=1;source-room-id=2;id=aaa :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
-        assert!(is_shared_chat_copy(copy));
-        let native = "@room-id=1;source-room-id=1;id=bbb :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
-        assert!(!is_shared_chat_copy(native));
-        let old = "@id=ccc :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
-        assert!(!is_shared_chat_copy(old));
     }
 
     #[test]
