@@ -16,7 +16,7 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | rusqlite | 0.32.1 | MIT | `jb2.sqlite` |
 | libsqlite3-sys | 0.30.1 | MIT | SQLite binding used by rusqlite |
 | SQLite | bundled | Public Domain | amalgamation compiled in by rusqlite `bundled` |
-| ureq | 2.12.1 | MIT OR Apache-2.0 | outbound HTTP (pear-desktop, Twitch, oEmbed) |
+| ureq | 2.12.1 | MIT OR Apache-2.0 | outbound HTTP (InnerTube, pear fallback, Twitch, oEmbed) |
 | native-tls | 0.2.18 | MIT OR Apache-2.0 | TLS for ureq |
 | serde | 1.0.229 | MIT OR Apache-2.0 | serialization |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | JSON |
@@ -25,11 +25,11 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | rustfft | 6.4.1 | MIT OR Apache-2.0 | spectrum FFT |
 | windows | 0.58.0 | MIT OR Apache-2.0 | tray and console on Windows builds |
 | cpal | 0.15.3 | Apache-2.0 | Windows loopback capture |
-| rodio | 0.21.1 | MIT OR Apache-2.0 | in-process AAC playback (experimental internal player) |
-| webview2-com | 0.33.0 | MIT OR Apache-2.0 | hidden WebView2 cipher unwrap (experimental internal player) |
+| rodio | 0.21.1 | MIT OR Apache-2.0 | in-process AAC playback |
+| webview2-com | 0.33.0 | MIT OR Apache-2.0 | WebView2 cipher unwrap and YouTube login |
 | winres | 0.1.12 | MIT | Windows exe icon at build time |
 
-`windows`, `cpal`, and `webview2-com` are Windows-only dependencies. `winres` is a build dependency. `rodio` is used by the experimental internal player.
+`windows`, `cpal`, and `webview2-com` are Windows-only dependencies. `winres` is a build dependency. `rodio` is the speaker.
 
 ## Icons
 

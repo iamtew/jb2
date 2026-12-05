@@ -2,29 +2,14 @@
 
 Viewers type `!sr` and a song name in your Twitch chat. The song plays from YouTube Music, and a now-playing panel sits on stream. This page is the Windows setup. You do not need to build anything.
 
-JB2 does not play audio itself. It tells a music player what to queue, and it draws the panel OBS shows.
+JB2 plays the audio itself. You need a Twitch account, OBS, and (for age-gated tracks) a Google account that can play YouTube Music.
 
-You need a Twitch account, OBS, and a Google account that can play YouTube Music.
-
-## 1. Install the music player
-
-YouTube Music in the browser cannot talk to other programs, and there is no official desktop app that can. JB2 uses [pear-desktop](https://github.com/pear-devs/pear-desktop), a free Windows app that plays YouTube Music and lets JB2 see the current song. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) looks similar and will not connect. Do not install that one.
-
-1. Open the [pear-desktop latest release](https://github.com/pear-devs/pear-desktop/releases/latest).
-2. Download the Windows installer. Its name looks like `YouTube-Music-Web-Setup-….exe`. Run it. Skip the Linux and Mac files, and skip the Source code zip at the bottom of the page. The much larger `YouTube-Music-….exe` (no `Web-Setup` in the name) is a portable copy if you would rather not run an installer.
-3. Start pear-desktop and sign in to YouTube Music with the Google account that can play music.
-4. Turn on the API so JB2 can see the song. At the top of the pear-desktop window, open **Plugins**, then **API Server [Beta]**, and check it. That item starts off. Checking it opens a submenu. You do not need to restart the player.
-5. Leave that submenu as it is. **Hostname** stays `0.0.0.0`. **Port** stays `26538`, which is the port JB2 already uses. **Authorization strategy** stays **Authorize at first request**. Leave **HTTPS & Certificates** off.
-6. Play a song. If you can hear it, the player is ready.
-
-Leave pear-desktop open and signed in whenever you stream. Start it before you start JB2. If you close it, song requests and the on-stream panel stop.
-
-## 2. Install JB2
+## 1. Install JB2
 
 1. Open the [JB2 latest release](https://github.com/iamtew/jb2/releases/latest).
 2. Download the Windows MSI and run it. It does not ask for a Windows admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.
 3. If you would rather unpack a folder than run an installer, download the zip instead. Unpack it somewhere you can find, then run `jb2.exe`. The `webroot` folder next to that file is the pages JB2 shows (Control Panel, Overlay, and the rest). Leave it there. If you move only `jb2.exe`, those pages will not open.
-4. Start pear-desktop first, then start JB2. Do that in this order every stream.
+4. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (most PCs already have it). Login and some ciphered tracks use it. Unsigned play still works for tracks that do not need a login.
 
 A jukebox icon appears next to the clock, in the system tray. If you do not see it, click the small arrow (`^`) in that corner. Hidden icons sit in that box.
 
@@ -43,13 +28,9 @@ Click the jukebox. This menu is how you open JB2.
 - **Restart** starts JB2 again.
 - **Quit** closes it.
 
-## Let JB2 control the player
+New installs play audio in JB2. If you already had JB2 and songs still come from pear-desktop, open Control Panel → **YouTube**, turn the speaker on, then tray **Restart**. Details: [YouTube](youtube.md).
 
-The first time JB2 talks to pear-desktop, the player asks permission for a program named `jb2` to control playback. That dialog says **Allow**. Click Allow.
-
-If you miss it, song requests do nothing and the on-stream panel cannot see the song. Bring pear-desktop to the front and look for the dialog, or restart JB2 so it asks again.
-
-## 3. Connect Twitch
+## 2. Connect Twitch
 
 Open the tray menu and click **Control Panel**.
 
@@ -72,6 +53,12 @@ Most people use a second Twitch account as the bot, so chat shows the bot's name
 When it works, that status line shows the chat is connected, and the **Needs Twitch** pill goes away. **Connect** and **Disconnect** drop or rejoin later without logging in again. **Remove login** forgets the bot so you can log in as someone else. Join channel stays until you clear it and save.
 
 In your Twitch chat, type `!sr` and a song name. Click **Queue**, the list icon at the left of that bottom row. The track should be in the list. What that command accepts, and the cooldowns, are in [Twitch](twitch.md) and [Requests](requests.md).
+
+## 3. YouTube login (optional)
+
+Unsigned play works for tracks that do not need a Google session. Age-gated tracks and ones that return `LOGIN_REQUIRED` fail until you sign in.
+
+Open Control Panel → **YouTube**. Click **Login**. Pick the **YouTube channel that should play music**, then close the window. The session card must show that channel. **Remove login** forgets it. You do not paste cookies. See [YouTube](youtube.md).
 
 ## 4. Show the song in OBS
 
@@ -113,8 +100,18 @@ In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name t
 
 ## If it looks wrong
 
-- **No Allow dialog, and nothing queues.** Bring pear-desktop to the front. It has to be running and signed in before JB2, and **Plugins** → **API Server [Beta]** has to be checked. **Authorization strategy** has to stay **Authorize at first request**. Restart JB2 if the dialog never appeared.
+- **No sound, or play errors on the YouTube tab.** Restart from the tray. Install the WebView2 Runtime if Login or ciphered tracks fail. Sign in on the YouTube tab for age-gated tracks.
 - **The corner pill still says Needs Twitch.** Chat is not connected. Finish Login on the Twitch page. If you meant to use a bot account, log the browser out of the streamer first. More is in [Twitch](twitch.md).
-- **The panel says NO SIGNAL.** The live connection to pear-desktop is down. The player is closed, **API Server [Beta]** is unchecked, authorization was changed away from **Authorize at first request**, or you have not clicked Allow. See [Overlay](overlay.md).
+- **The panel says NO SIGNAL.** The now-playing feed is down. With the internal speaker, that is JB2 itself (Restart). With the pear fallback, see the appendix.
 - **The panel is in the wrong place on stream.** The browser source width and height do not match the 720p or 1080p you picked in Overlay Stage.
 - **Windows says the program is a virus, or JB2 quits as soon as it starts.** That is covered in [Running](running.md).
+
+## Optional: pear-desktop fallback
+
+You do not need this for a new install. Turn the YouTube speaker **off** and Restart if you still want [pear-desktop](https://github.com/pear-devs/pear-desktop) to play the audio. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect. Do not install that one.
+
+1. Open the [pear-desktop latest release](https://github.com/pear-devs/pear-desktop/releases/latest). Download the Windows installer (`YouTube-Music-Web-Setup-….exe`).
+2. Start pear-desktop and sign in to YouTube Music.
+3. **Plugins** → **API Server [Beta]**: check it. **Hostname** `0.0.0.0`, **Port** `26538`, **Authorization strategy** **Authorize at first request**. Leave HTTPS off.
+4. Start pear-desktop before JB2. The first time they talk, click **Allow** for `jb2`.
+5. Control Panel → YouTube: uncheck the internal speaker, then tray **Restart**.

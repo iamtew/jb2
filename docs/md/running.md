@@ -1,6 +1,6 @@
 # Running
 
-If you installed JB2 from the MSI or the zip, start the music player (pear-desktop) first, then start JB2. The jukebox by the clock is the menu. You can skip [Building it yourself](#building-it-yourself). Setup is in [Quick Start](quick-start.md).
+If you installed JB2 from the MSI or the zip, start JB2. The jukebox by the clock is the menu. You can skip [Building it yourself](#building-it-yourself). Setup is in [Quick Start](quick-start.md).
 
 The MSI installs for your Windows user only, under `%LOCALAPPDATA%\Programs\JB2` (that is `C:\Users\<you>\AppData\Local\Programs\JB2`). It does not ask for an admin login. The Start Menu shortcut is a checkbox, on by default. Settings live in `jb2.sqlite` next to that program and stay when you install a newer version.
 
@@ -28,14 +28,14 @@ You only need these if you start `jb2.exe` yourself and want a different default
 |---|---|---|
 | `-port` | `42420` | The number in JB2's addresses on this PC |
 | `-bind` | `0.0.0.0` | Which network interfaces accept connections. `0.0.0.0` means all of them on this PC, so another computer on your network can open the pages |
-| `-ytmd_host` | `localhost` | The computer where pear-desktop is running. `localhost` means this PC |
-| `-ytmd_port` | `26538` | pear-desktop's port, the number in the player's own address |
+| `-ytmd_host` | `localhost` | Pear fallback only: the computer where pear-desktop is running. `localhost` means this PC |
+| `-ytmd_port` | `26538` | Pear fallback only: pear-desktop's port |
 | `-webroot` | `webroot` next to the exe when that folder exists, otherwise `webroot` in the working directory | The pages folder |
 | `-config` | `jb2.sqlite` in that same directory | The settings file |
 
-`-ytmd_host` and `-ytmd_port` are the [pear-desktop](https://github.com/pear-devs/pear-desktop) player on this PC, not the older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music).
+`-ytmd_host` and `-ytmd_port` are only for the [pear-desktop](https://github.com/pear-devs/pear-desktop) fallback, not the older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music). New stores skip pear. If you turn the YouTube speaker off, the first time JB2 talks to pear-desktop the player asks you to **Allow** a program named `jb2`. Click Allow. After that, JB2 sends `Authorization: Bearer` on the player's `/api`. Overlay and Control Panel then open a live connection (`ws://…/api/v1/ws?token=`) using the token from `GET /api/ytmd`. The token stays in memory. It is not written to the settings file.
 
-The first time JB2 talks to pear-desktop, the player asks you to **Allow** a program named `jb2`. Click Allow. After that, JB2 sends `Authorization: Bearer` on the player's `/api`. That header carries a JWT, a signed token that proves JB2 was allowed. Overlay and Control Panel open a live connection (`ws://…/api/v1/ws?token=`) using the token from `GET /api/ytmd`. The token stays in memory. It is not written to the settings file.
+With the internal speaker on, overlay and Control Panel take now-playing from JB2 (`GET /api/events` `event: song` and `GET /api/internal/now`). `GET /api/ytmd` reports `internalPlayer: true` and no JWT.
 
 On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off.
 

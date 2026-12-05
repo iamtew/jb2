@@ -1,17 +1,17 @@
 # YouTube
 
-This is a **new feature in development**. It is **not enabled by default**. Leave it off unless you want to try playback inside JB2.
-
-The normal speaker is still [pear-desktop](https://github.com/pear-devs/pear-desktop). Setup for that path is in [Quick Start](quick-start.md).
+JB2 plays YouTube audio in-process. New installs have this speaker on. An existing settings file that already stored it off is left alone until you turn it on here and Restart.
 
 Open the Control Panel from the tray, then click the **YouTube** logo on the bottom row. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then the speaker switch and Music-only.
 
+[pear-desktop](https://github.com/pear-devs/pear-desktop) is an optional fallback if you turn this speaker off. Setup for that path is the appendix on [Quick Start](quick-start.md).
+
 ## Speaker
 
-The switch is `internalPlayer` in the settings file (`jb2.sqlite`, next to the program). Default off.
+The switch is `internalPlayer` in the settings file (`jb2.sqlite`, next to the program). Default on for new / empty stores.
 
-- **Off:** pear-desktop plays the audio. Allow, queue, and overlay stay as they are today.
 - **On:** JB2 plays the audio itself. It does not wait for pear Allow and does not write pear's queue.
+- **Off:** pear-desktop plays the audio. Allow, queue slave, and overlay WebSocket stay as they were.
 
 The checkbox saves immediately, but search, song request, queue, and the on-stream panel follow the speaker from when JB2 last started. Use tray **Restart** after you flip it. Until then the page will tell you a restart is needed.
 

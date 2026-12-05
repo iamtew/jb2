@@ -4,23 +4,23 @@ const commands = [
   { name: 'toggle-play', path: '/cmd/ytmd/toggle-play', methods: ['POST'], description: 'Toggle play/pause' },
   { name: 'previous', path: '/cmd/ytmd/previous', methods: ['POST'], description: 'Play the previous song' },
   { name: 'next', path: '/cmd/ytmd/next', methods: ['POST'], description: 'Play the next song' },
-  { name: 'like-state', path: '/cmd/ytmd/like-state', methods: ['GET'], description: 'Get the current like state' },
-  { name: 'like', path: '/cmd/ytmd/like', methods: ['POST'], description: 'Set the current song as liked' },
-  { name: 'dislike', path: '/cmd/ytmd/dislike', methods: ['POST'], description: 'Set the current song as disliked' },
+  { name: 'like-state', path: '/cmd/ytmd/like-state', methods: ['GET'], description: 'Like state (pear fallback; unused on the internal speaker)' },
+  { name: 'like', path: '/cmd/ytmd/like', methods: ['POST'], description: 'Like (pear fallback; unused on the internal speaker)' },
+  { name: 'dislike', path: '/cmd/ytmd/dislike', methods: ['POST'], description: 'Dislike (pear fallback; unused on the internal speaker)' },
   { name: 'seek-to', path: '/cmd/ytmd/seek-to', methods: ['POST'], description: 'Seek to a specific time' },
   { name: 'go-back', path: '/cmd/ytmd/go-back', methods: ['POST'], description: 'Move the current song backwards' },
   { name: 'go-forward', path: '/cmd/ytmd/go-forward', methods: ['POST'], description: 'Move the current song forwards' },
-  { name: 'shuffle', path: '/cmd/ytmd/shuffle', methods: ['GET', 'POST'], description: 'Get or change shuffle state' },
-  { name: 'repeat-mode', path: '/cmd/ytmd/repeat-mode', methods: ['GET'], description: 'Get the current repeat mode' },
-  { name: 'switch-repeat', path: '/cmd/ytmd/switch-repeat', methods: ['POST'], description: 'Switch repeat mode' },
-  { name: 'volume', path: '/cmd/ytmd/volume', methods: ['GET', 'POST'], description: 'Get or set the player volume' },
-  { name: 'fullscreen', path: '/cmd/ytmd/fullscreen', methods: ['GET', 'POST'], description: 'Get or set fullscreen mode' },
-  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Toggle mute state' },
+  { name: 'shuffle', path: '/cmd/ytmd/shuffle', methods: ['GET', 'POST'], description: 'Shuffle (pear fallback; unused on the internal speaker)' },
+  { name: 'repeat-mode', path: '/cmd/ytmd/repeat-mode', methods: ['GET'], description: 'Repeat mode (pear fallback; unused on the internal speaker)' },
+  { name: 'switch-repeat', path: '/cmd/ytmd/switch-repeat', methods: ['POST'], description: 'Switch repeat (pear fallback; unused on the internal speaker)' },
+  { name: 'volume', path: '/cmd/ytmd/volume', methods: ['GET', 'POST'], description: 'Get or set volume (internal hub or pear)' },
+  { name: 'fullscreen', path: '/cmd/ytmd/fullscreen', methods: ['GET', 'POST'], description: 'Fullscreen (pear fallback; unused on the internal speaker)' },
+  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Mute (pear fallback; unused on the internal speaker)' },
   { name: 'song', path: '/cmd/ytmd/song', methods: ['GET'], description: 'Get the current song details' },
   { name: 'queue', path: '/cmd/ytmd/queue', methods: ['GET', 'POST', 'PATCH', 'DELETE'], description: 'Get queue info or modify the queue' },
-  { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Get information about the next song in the queue' },
+  { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Next queue row (pear fallback; unused on the internal speaker)' },
   { name: 'queue-index', path: '/cmd/ytmd/queue/{index}', methods: ['PATCH', 'DELETE'], description: 'Move or remove a queue item by index' },
-  { name: 'search', path: '/cmd/ytmd/search', methods: ['POST'], description: 'Search for a song' },
+  { name: 'search', path: '/cmd/ytmd/search', methods: ['POST'], description: 'Pear search (use /cmd/jb/search on the internal speaker)' },
   { name: 'chat-commands', path: '/cmd/jb/commands', methods: ['GET'], description: 'Twitch chat commands on/off status' },
   { name: 'chat-commands-on', path: '/cmd/jb/commands/on', methods: ['GET'], description: 'Enable Twitch chat commands' },
   { name: 'chat-commands-off', path: '/cmd/jb/commands/off', methods: ['GET'], description: 'Disable Twitch chat commands' },
@@ -2089,7 +2089,7 @@ async function handleQueueItemAction(event) {
 
 async function handleClearQueue() {
   if (!clearQueueButton) return;
-  if (!window.confirm('Clear upcoming tracks from the pear-desktop queue? The current song and history stay.')) {
+  if (!window.confirm('Clear upcoming tracks? The current song and history stay.')) {
     return;
   }
 
@@ -2400,7 +2400,7 @@ function renderQueue() {
   if (playbackState.queueStatus === 'unavailable') {
     syncPreviousToggle(false);
     setQueueCount(0);
-    queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">pear-desktop queue unavailable. Check that the player is reachable.</div>`;
+    queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue unavailable. Check that JB2 is playing, or that the pear fallback is reachable.</div>`;
     return;
   }
 
@@ -2631,7 +2631,7 @@ async function refreshNowPlayingFromProxy() {
       return;
     }
 
-    setCurrentMetaText('pear-desktop unavailable');
+    setCurrentMetaText('Player unavailable');
     updateCurrentMetaMarquee();
     playbackState.isPaused = true;
     setPlayGlyph(true);

@@ -8,13 +8,13 @@ This is where you place the now-playing panel and pick how it looks. OBS follows
 
 ![Overlay Stage, placing the panel](../img/stage.png)
 
-This window is a picture of the stream canvas. The checkerboard is empty space. On stream that space is clear, so the scene shows through. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. If it reads **NO SIGNAL**, the live connection to the music player (pear-desktop) is down. Start the player, sign in, and click **Allow** if it asks. See [Overlay](overlay.md).
+This window is a picture of the stream canvas. The checkerboard is empty space. On stream that space is clear, so the scene shows through. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. If it reads **NO SIGNAL**, the now-playing feed is down. Restart JB2, or (pear fallback) start pear-desktop and click **Allow**. See [Overlay](overlay.md).
 
 Drag the box to where you want it. The handles resize it. The left column is the theme and how bright the panel is. **720p** and **1080p** at the top right set the canvas size. Match that to the canvas in OBS. If the sizes differ, the panel will not sit where Stage showed it.
 
 OBS uses the [Overlay](overlay.md) as a browser source. **Copy Overlay URL** in the tray, and the same button on this page, copies the address. The address itself is in [Overview](overview.md) if you need to type it. `localhost` in that address means this PC.
 
-Dragging, resizing, or changing look (theme including glass, seek, opacities — how see-through the panel is — pulse, glass on or off) updates `/overlay/` live over `GET /api/events` (`event: overlay`). Releasing the pointer saves position and size. Look settings save immediately. The saved layout is `overlayLayout` in the settings file, `jb2.sqlite`, next to the program. The panel shows the live pear-desktop track (artist, title, album, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal.
+Dragging, resizing, or changing look (theme including glass, seek, opacities — how see-through the panel is — pulse, glass on or off) updates `/overlay/` live over `GET /api/events` (`event: overlay`). Releasing the pointer saves position and size. Look settings save immediately. The saved layout is `overlayLayout` in the settings file, `jb2.sqlite`, next to the program. The panel shows the live track (artist, title, album, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal.
 
 ## Canvas
 

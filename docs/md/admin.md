@@ -6,7 +6,7 @@ This is where you see the queue, connect Twitch chat, and change settings. Open 
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, YouTube, Settings, API, and About. Twitch is the Twitch logo. YouTube is the YouTube logo (in-process speaker, off by default; see [YouTube](youtube.md)). The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
+The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, YouTube, Settings, API, and About. Twitch is the Twitch logo. YouTube is the YouTube logo (in-process speaker, on for new installs; see [YouTube](youtube.md)). The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
@@ -14,13 +14,13 @@ This is the Queue page. The bar across the top stays up while you switch pages. 
 
 The address, if the tray will not open it, is in [Overview](overview.md). `localhost` in that address means this PC. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#youtube`, `#settings`, `#api`, `#about`.
 
-The current song still comes from the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)) over a live connection (a WebSocket). JB2 pushes its own changes over a live update stream, `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
+The current song comes from JB2 when the internal speaker is on (`GET /api/events` `event: song`, plus `GET /api/internal/now` on connect). The pear fallback still uses a WebSocket to [pear-desktop](https://github.com/pear-devs/pear-desktop). Overlay and the dock pick the feed from `GET /api/ytmd`. JB2 also pushes its own changes over that live update stream: `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
 The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Those addresses are on this PC. See [HTTP](http.md).
 
 ## Player
 
-Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next.
+Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Shuffle (and like / fullscreen / mute on the API page) is unused on the internal speaker; those still work on the pear fallback.
 
 **Add** queues a search. **Now** plays it immediately (`now=1` on the song-request call). The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
@@ -32,9 +32,9 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. On the pear fallback, when the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
-Drag, row delete, and clear update JB2's list first. pear-desktop is then moved or deleted until a read-back matches. A successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
+JB2's list is the queue. With the internal speaker, that list is the only queue. On the pear fallback, pear-desktop is moved or deleted until a read-back matches; a successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
 ## Seed
 
@@ -66,7 +66,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ## YouTube
 
-Control Panel → YouTube is the in-process speaker. It is a new feature in development and **off by default**. Pear-desktop remains the normal player.
+Control Panel → YouTube is the in-process speaker. New installs have it on. Pear-desktop is an optional fallback if you turn it off.
 
 The page matches Twitch: speaker line, session card, Login / Remove login, then the speaker switch and Music-only. Session and Music-only stay grayed while the speaker is off. Tray **Restart** applies the speaker. Details are in [YouTube](youtube.md).
 
@@ -100,4 +100,4 @@ Control Panel → API runs a built-in command with optional query params (extra 
 
 ![About](../img/admin-about.png)
 
-Product page: name, logo, the build version from `GET /health` (a small "is JB2 running" check on this PC), a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and pear-desktop are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.
+Product page: name, logo, the build version from `GET /health` (a small "is JB2 running" check on this PC), a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and the player (JB2 YouTube, with pear-desktop as optional fallback) are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.

@@ -1,6 +1,6 @@
 # Overview
 
-JB2 gives you Twitch song requests, an on-stream now-playing panel, and a Control Panel. It does not play the music. A separate app, [pear-desktop](https://github.com/pear-devs/pear-desktop), plays YouTube Music and lets JB2 see the song. YouTube Music in the browser cannot do that. Setup is in [Quick Start](quick-start.md). 
+JB2 gives you Twitch song requests, an on-stream now-playing panel, and a Control Panel. It plays YouTube Music itself. [pear-desktop](https://github.com/pear-devs/pear-desktop) is an optional fallback. Setup is in [Quick Start](quick-start.md). 
 
 Click the jukebox icon by the clock. That menu is how you open JB2. If you do not see the icon, click the `^` arrow in that corner.
 
@@ -25,7 +25,7 @@ The Control Panel opens on the queue. The top bar is the player: time, current t
 
 Overlay Stage is a picture of the stream canvas. The checkerboard is empty space, and on stream that space is clear. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. Drag the box. The left column is the look. **720p** and **1080p** at the top right set the canvas size. Pick the same size as the canvas in OBS.
 
-pear-desktop runs on this PC and plays the audio. Leave it open and signed in while you stream, and start it before JB2. The first time they talk, the player asks you to **Allow** JB2 to control playback. Click Allow. JB2 remembers settings in a file named `jb2.sqlite`, next to the program. The pages (Home, Control Panel, Overlay Stage, Overlay) are served on this computer, not on the internet. Ports, startup flags, and the raw addresses are in [Running](running.md) and [HTTP](http.md).
+JB2 plays the audio on this PC. Age-gated tracks need Login on Control Panel → YouTube. JB2 remembers settings in a file named `jb2.sqlite`, next to the program. The pages (Home, Control Panel, Overlay Stage, Overlay) are served on this computer, not on the internet. Ports, startup flags, and the raw addresses are in [Running](running.md) and [HTTP](http.md). The pear fallback is the appendix on [Quick Start](quick-start.md).
 
 ## If a page will not open
 
