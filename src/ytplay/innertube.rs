@@ -305,23 +305,17 @@ fn parse_byte_len(
 }
 
 fn attach_cookie(req: ureq::Request) -> ureq::Request {
-    match super::session::cookie_header() {
-        Some(c) => req.set("Cookie", &c),
-        None => req,
-    }
+    super::session::attach_innertube(req)
 }
 
 fn post_json(url: &str, body: Value, ua: Option<&str>) -> Result<Value, String> {
-    let mut req = attach_cookie(
+    let req = attach_cookie(
         ureq::post(url)
             .set("Content-Type", "application/json")
             .set("User-Agent", ua.unwrap_or(UA_WEB))
             .set("X-Goog-Api-Format-Version", "2")
             .timeout(Duration::from_secs(15)),
     );
-    if ua == Some(UA_WEB) || ua == Some(UA_TV) {
-        req = req.set("Origin", ORIGIN);
-    }
     let resp = req.send_json(body).map_err(|e| e.to_string())?;
     if resp.status() >= 400 {
         let status = resp.status();

@@ -1,6 +1,7 @@
 //! Optional Google session for InnerTube. Netscape file beside sqlite, one Cookie header.
 
 use serde_json::Value;
+use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use std::time::Duration;
 
 const ACCOUNT_URL: &str =
     "https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false";
+pub const MUSIC_ORIGIN: &str = "https://music.youtube.com";
 
 #[derive(Clone, Debug, Default)]
 pub struct CookieRow {
@@ -66,6 +68,52 @@ pub fn cookie_header() -> Option<String> {
     slot.as_ref()
         .map(|s| s.cookie.clone())
         .filter(|c| !c.is_empty())
+}
+
+/// Cookie + SAPISIDHASH + Origin for InnerTube WEB posts.
+pub fn attach_innertube(req: ureq::Request) -> ureq::Request {
+    attach_innertube_at(req, unix_now())
+}
+
+fn attach_innertube_at(req: ureq::Request, ts: i64) -> ureq::Request {
+    let mut req = req
+        .set("Origin", MUSIC_ORIGIN)
+        .set("X-Origin", MUSIC_ORIGIN)
+        .set("Referer", "https://music.youtube.com/");
+    let Some(c) = cookie_header() else {
+        return req;
+    };
+    req = req.set("Cookie", &c);
+    if let Some(h) = sapisidhash(&c, MUSIC_ORIGIN, ts) {
+        req = req.set("Authorization", &h);
+    }
+    if let Some(v) = cookie_value(&c, "VISITOR_INFO1_LIVE") {
+        req = req.set("X-Goog-Visitor-Id", &v);
+    }
+    req
+}
+
+pub fn sapisidhash(cookie: &str, origin: &str, ts: i64) -> Option<String> {
+    let sapisid = cookie_value(cookie, "SAPISID")
+        .or_else(|| cookie_value(cookie, "__Secure-3PAPISID"))?;
+    if sapisid.is_empty() {
+        return None;
+    }
+    let mut hasher = Sha1::new();
+    hasher.update(format!("{ts} {sapisid} {origin}").as_bytes());
+    let hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Some(format!("SAPISIDHASH {ts}_{hex}"))
+}
+
+fn cookie_value(header: &str, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+    for part in header.split(';') {
+        let part = part.trim();
+        if let Some(rest) = part.strip_prefix(&prefix) {
+            return Some(rest.to_string());
+        }
+    }
+    None
 }
 
 pub fn logout() {
@@ -202,9 +250,9 @@ fn write_netscape(rows: &[CookieRow]) -> String {
 }
 
 fn refresh_account() {
-    let Some(cookie) = cookie_header() else {
+    if cookie_header().is_none() {
         return;
-    };
+    }
     let body = serde_json::json!({
         "context": {
             "client": {
@@ -214,15 +262,14 @@ fn refresh_account() {
             }
         }
     });
-    let Ok(resp) = ureq::post(ACCOUNT_URL)
-        .set("Content-Type", "application/json")
-        .set("User-Agent", crate::ytmd::INNERTUBE_UA)
-        .set("Origin", "https://music.youtube.com")
-        .set("Cookie", &cookie)
-        .set("X-Goog-Api-Format-Version", "2")
-        .timeout(Duration::from_secs(15))
-        .send_json(body)
-    else {
+    let Ok(resp) = attach_innertube(
+        ureq::post(ACCOUNT_URL)
+            .set("Content-Type", "application/json")
+            .set("User-Agent", crate::ytmd::INNERTUBE_UA)
+            .set("X-Goog-Api-Format-Version", "2")
+            .timeout(Duration::from_secs(15)),
+    )
+    .send_json(body) else {
         return;
     };
     let Ok(v) = resp.into_json::<Value>() else {
@@ -353,6 +400,15 @@ mod tests {
         assert!(!header.contains("SID=accounts"));
         assert!(!header.contains("SAPISID"));
         assert!(header.contains("HSID=sess"));
+    }
+
+    #[test]
+    fn sapisidhash_known_vector() {
+        let h = sapisidhash("SAPISID=sapisid; SID=x", MUSIC_ORIGIN, 0).expect("hash");
+        assert_eq!(
+            h,
+            "SAPISIDHASH 0_58b21a55408c4cb4552049cd08a46dbc39cd0771"
+        );
     }
 
     #[test]
