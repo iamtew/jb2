@@ -32,7 +32,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. When the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played. With those rows shown, the played list and the upcoming list each scroll, and the current song stays on screen between them. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
 Drag, row delete, and clear update JB2's list first. pear-desktop is then moved or deleted until a read-back matches. A successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
@@ -69,6 +69,8 @@ Join channel and bot nick are separate, so the bot can sit in someone else's cha
 ![Settings](../img/admin-settings.png)
 
 The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
+
+**Show played songs** is stored in this browser (`localStorage` key `jb2-admin-previous-open`), not in `jb2.sqlite`, and it is not part of the save bar. Off (the default) hides songs already played. The Queue **Previous** button writes the same choice.
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
 

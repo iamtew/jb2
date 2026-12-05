@@ -45,6 +45,8 @@ const queueList = document.getElementById('queueList');
 const queueCount = document.getElementById('queueCount');
 const clearQueueButton = document.getElementById('clearQueueButton');
 const previousToggle = document.getElementById('previousToggle');
+const showPreviousInput = document.getElementById('showPrevious');
+const queuePage = document.getElementById('page-queue');
 const blacklistInput = document.getElementById('blacklistInput');
 const addBlacklistButton = document.getElementById('addBlacklistButton');
 const blacklistList = document.getElementById('blacklistList');
@@ -76,6 +78,7 @@ const compactPlay = document.getElementById('compactPlay');
 const compactNext = document.getElementById('compactNext');
 const DOCK_FOLD_KEY = 'jb2-admin-dock-folded';
 const THEME_KEY = 'jb2-admin-theme';
+const PREVIOUS_OPEN_KEY = 'jb2-admin-previous-open';
 const THEME_IDS = new Set([
   'amber',
   'crimson',
@@ -1561,7 +1564,9 @@ let queueRefreshToken = 0;
 // Last queue snapshot painted. A late GET with a smaller rev is ignored.
 let queueRev = 0;
 let nowPlayingRefreshToken = 0;
-let previousQueueExpanded = false;
+let previousQueueExpanded = readShowPrevious();
+// Stay on the newest played song until a real scroll moves off the bottom.
+let historyFollow = true;
 let previousQueueRendered = false;
 let queueActionFeedback = null;
 let queueActionFeedbackTimer = null;
@@ -1885,6 +1890,35 @@ async function readCommandEnvelope(response) {
   return payload;
 }
 
+function readShowPrevious() {
+  try {
+    return localStorage.getItem(PREVIOUS_OPEN_KEY) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function writeShowPrevious(on) {
+  try {
+    if (on) localStorage.setItem(PREVIOUS_OPEN_KEY, '1');
+    else localStorage.removeItem(PREVIOUS_OPEN_KEY);
+  } catch (_) {
+    /* private mode */
+  }
+  if (showPreviousInput) showPreviousInput.checked = Boolean(on);
+}
+
+function setHistoryOpen(open) {
+  queuePage?.classList.toggle('is-history-open', Boolean(open));
+}
+
+function bindHistoryFollow(el) {
+  el.addEventListener('scroll', () => {
+    if (el.clientHeight === 0) return;
+    historyFollow = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  }, { passive: true });
+}
+
 function setPreviousQueueExpanded(expanded, button = null, sublist = null) {
   previousQueueExpanded = Boolean(expanded);
   if (button) {
@@ -1913,6 +1947,12 @@ function handleQueueToggle(event) {
   if (!sublist) return;
   event.preventDefault();
   setPreviousQueueExpanded(sublist.hidden, button, sublist);
+  writeShowPrevious(previousQueueExpanded);
+  setHistoryOpen(previousQueueExpanded);
+  if (previousQueueExpanded) {
+    historyFollow = true;
+    sublist.scrollTop = sublist.scrollHeight;
+  }
 }
 
 function shouldHandleQueueAction(event) {
@@ -2165,6 +2205,9 @@ if (previousToggle) {
       const sublist = queueList?.querySelector('[data-previous-list]');
       if (sublist) {
         setPreviousQueueExpanded(true, previousToggle, sublist);
+        setHistoryOpen(true);
+        historyFollow = true;
+        sublist.scrollTop = sublist.scrollHeight;
       }
     }
   });
@@ -2300,6 +2343,7 @@ function renderQueue() {
 
   if (playbackState.queueStatus === 'unavailable') {
     syncPreviousToggle(false);
+    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">pear-desktop queue unavailable. Check that the player is reachable.</div>`;
     return;
@@ -2307,6 +2351,7 @@ function renderQueue() {
 
   if (playbackState.queueStatus === 'error') {
     syncPreviousToggle(false);
+    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Unable to load queue. Retrying…</div>`;
     return;
@@ -2314,6 +2359,7 @@ function renderQueue() {
 
   if (!playbackState.queue?.length || playbackState.queueStatus === 'empty') {
     syncPreviousToggle(false);
+    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue is empty.</div>`;
     return;
@@ -2323,10 +2369,7 @@ function renderQueue() {
   const previousItems = visibleQueueItems.filter((item) => item.kind === 'previous');
   const currentItem = visibleQueueItems.find((item) => item.kind === 'current');
   const nextItems = visibleQueueItems.filter((item) => item.kind === 'next');
-  const previousExpanded = previousItems.length > 0 ? previousQueueExpanded : false;
-  if (previousItems.length === 0) {
-    previousQueueExpanded = false;
-  }
+  const previousExpanded = previousItems.length > 0 && previousQueueExpanded;
 
   const buildItem = (item, kind) => {
     const displayText = escapeHtml([queueArtistName(item), item.title].filter(Boolean).join(' - '));
@@ -2389,11 +2432,25 @@ function renderQueue() {
   const appendAttrs = lastQueueIndex >= 0
     ? ` data-queue-draggable="true" data-queue-index="${appendIndex}"`
     : '';
-  const nextMarkup = nextItems.length > 0
+  const nextInner = nextItems.length > 0
     ? `${nextItems.map((entry) => buildItem(entry, 'next')).join('')}<div class="queue-item queue-append"${appendAttrs} aria-label="Drop at end of queue"></div>`
     : `<div class="queue-item"${appendAttrs}><div class="queue-meta">No upcoming songs.</div></div>`;
+  const nextMarkup = `<div class="queue-upcoming" data-upcoming-list>${nextInner}</div>`;
+
+  const prevBox = queueList.querySelector('[data-previous-list]');
+  const nextBox = queueList.querySelector('[data-upcoming-list]');
+  const historyScroll = prevBox ? prevBox.scrollTop : 0;
+  const upcomingScroll = nextBox ? nextBox.scrollTop : 0;
 
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
+  setHistoryOpen(previousExpanded);
+  const prevNext = queueList.querySelector('[data-previous-list]');
+  const upNext = queueList.querySelector('[data-upcoming-list]');
+  if (previousExpanded && prevNext) {
+    prevNext.scrollTop = historyFollow ? prevNext.scrollHeight : historyScroll;
+    bindHistoryFollow(prevNext);
+  }
+  if (previousExpanded && upNext) upNext.scrollTop = upcomingScroll;
 }
 
 function flushQueuePaint() {
@@ -2924,6 +2981,16 @@ function initTheme() {
 
 if (themeSelect) {
   themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
+}
+
+if (showPreviousInput) {
+  showPreviousInput.checked = readShowPrevious();
+  showPreviousInput.addEventListener('change', () => {
+    const on = showPreviousInput.checked;
+    writeShowPrevious(on);
+    previousQueueExpanded = on;
+    renderQueue();
+  });
 }
 
 initDockFold();
