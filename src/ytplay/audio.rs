@@ -73,9 +73,10 @@ impl HttpSeekBuf {
     pub fn start(url: String, ua: &'static str, start: u64) -> Self {
         let buf = Self::with_base(start);
         let state = buf.state.clone();
+        let cookie = super::session::cookie_header();
         let _ = std::thread::Builder::new()
             .name("jb2-http".into())
-            .spawn(move || fill_loop(url, ua, state));
+            .spawn(move || fill_loop(url, ua, state, cookie));
         buf
     }
 
@@ -183,7 +184,7 @@ impl Seek for HttpSeekBuf {
     }
 }
 
-fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>) {
+fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>, cookie: Option<String>) {
     let mut start = {
         let g = state.inner.lock().unwrap();
         g.base
@@ -193,7 +194,7 @@ fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>) {
         if state.cancel.load(Ordering::SeqCst) {
             return;
         }
-        match innertube::audio_get(&url, ua, start) {
+        match innertube::audio_get(&url, ua, start, cookie.as_deref()) {
             Err(err) => {
                 let retry = {
                     let mut g = state.inner.lock().unwrap();

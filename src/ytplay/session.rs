@@ -111,19 +111,45 @@ fn is_session_cookie(name: &str) -> bool {
 }
 
 fn cookie_header_from(rows: &[CookieRow]) -> String {
-    let mut map = HashMap::new();
+    let now = unix_now();
+    let mut map: HashMap<String, (u8, String)> = HashMap::new();
     for row in rows {
         if row.name.is_empty() {
             continue;
         }
-        map.insert(row.name.clone(), row.value.clone());
+        if row.expires > 0 && row.expires < now {
+            continue;
+        }
+        let rank = yt_cookie_rank(&row.domain);
+        match map.get(&row.name) {
+            Some((old, _)) if *old >= rank => {}
+            _ => {
+                map.insert(row.name.clone(), (rank, row.value.clone()));
+            }
+        }
     }
     let mut parts: Vec<_> = map
         .into_iter()
-        .map(|(k, v)| format!("{k}={v}"))
+        .map(|(k, (_, v))| format!("{k}={v}"))
         .collect();
     parts.sort();
     parts.join("; ")
+}
+
+fn yt_cookie_rank(domain: &str) -> u8 {
+    let d = domain.trim_start_matches('.').to_ascii_lowercase();
+    if d == "youtube.com" || d == "music.youtube.com" || d.ends_with(".youtube.com") {
+        2
+    } else {
+        1
+    }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 pub fn parse_netscape(text: &str) -> Vec<CookieRow> {
@@ -278,6 +304,49 @@ mod tests {
         let header = cookie_header_from(&parsed);
         assert!(header.contains("SAPISID=abc"));
         assert!(header.contains("SID=xyz"));
+    }
+
+    #[test]
+    fn cookie_header_drops_expired_prefers_youtube_sid() {
+        let rows = vec![
+            CookieRow {
+                domain: "accounts.google.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 2000000000,
+                name: "SID".into(),
+                value: "accounts".into(),
+            },
+            CookieRow {
+                domain: ".youtube.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 2000000000,
+                name: "SID".into(),
+                value: "yt".into(),
+            },
+            CookieRow {
+                domain: ".youtube.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 1,
+                name: "SAPISID".into(),
+                value: "old".into(),
+            },
+            CookieRow {
+                domain: ".youtube.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 0,
+                name: "HSID".into(),
+                value: "sess".into(),
+            },
+        ];
+        let header = cookie_header_from(&rows);
+        assert!(header.contains("SID=yt"));
+        assert!(!header.contains("SID=accounts"));
+        assert!(!header.contains("SAPISID"));
+        assert!(header.contains("HSID=sess"));
     }
 
     #[test]

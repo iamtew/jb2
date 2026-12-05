@@ -251,13 +251,15 @@ pub fn audio_get(
     url: &str,
     ua: &str,
     start: u64,
+    cookie: Option<&str>,
 ) -> Result<(Box<dyn std::io::Read + Send>, Option<u64>, Option<f64>), String> {
     let web = ua == UA_WEB || ua == UA_TV;
-    let mut req = attach_cookie(
-        ureq::get(url)
-            .set("User-Agent", ua)
-            .timeout(Duration::from_secs(30)),
-    );
+    let mut req = ureq::get(url)
+        .set("User-Agent", ua)
+        .timeout(Duration::from_secs(30));
+    if let Some(c) = cookie.filter(|c| !c.is_empty()) {
+        req = req.set("Cookie", c);
+    }
     if web {
         req = req
             .set("Origin", ORIGIN)
