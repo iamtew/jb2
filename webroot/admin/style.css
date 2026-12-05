@@ -720,6 +720,33 @@ body {
 .page.active > .panel {
   flex: 1 0 auto;
   min-width: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.page-head__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.page-head__status {
+  margin: 0;
+}
+
+.page-head__status:empty {
+  display: none;
 }
 
 #page-search.active {
@@ -737,7 +764,7 @@ body {
 .search-page__form {
   display: flex;
   gap: 8px;
-  margin-bottom: 8px;
+  margin: 0;
 }
 
 .search-page__form input {
@@ -749,7 +776,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 8px;
+  margin: 0;
 }
 
 .search-page__kinds[hidden] {
@@ -773,7 +800,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 .search-page__crumb[hidden] {
@@ -781,7 +808,7 @@ body {
 }
 
 .search-page__status {
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 .search-page__status--error {
@@ -875,12 +902,9 @@ body {
   min-height: 0;
 }
 
-.page-chat .panel {
+.page-chat.active > .panel {
   flex: 1;
-  display: flex;
-  flex-direction: column;
   min-height: 0;
-  min-width: 0;
 }
 
 .page-chat .twitch-log {
@@ -929,8 +953,6 @@ body {
 .page-commands.active > .panel {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .cmd-history-block {
@@ -1015,7 +1037,7 @@ body {
 }
 
 .panel h4 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 0.8rem;
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -1025,24 +1047,12 @@ body {
 
 .settings-block {
   margin-bottom: 0;
-}
-
-#page-settings .open-on-start {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-#page-twitch.active > .panel {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
-}
-
-#page-twitch .twitch-status,
-#page-twitch .settings-block {
+#page-settings .open-on-start {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1071,21 +1081,6 @@ body {
 #page-twitch .twitch-logout {
   color: var(--orange);
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
-}
-
-#page-youtube.active > .panel {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
-}
-
-#page-youtube .youtube-status,
-#page-youtube .settings-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 #page-youtube .settings-block > h4,
@@ -1186,15 +1181,6 @@ body {
 
 .yt-session__error[hidden] {
   display: none;
-}
-
-#page-settings.active > .panel,
-#page-api.active > .panel {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
 }
 
 #page-settings .settings-field {
@@ -1358,11 +1344,20 @@ pre {
   background: color-mix(in srgb, var(--cyan) 14%, var(--panel-bg));
 }
 
-.queue-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.2;
+#page-queue.active > .panel {
+  padding: 0;
+  gap: 0;
+}
+
+#page-about.active > .panel {
+  padding: 0;
+  gap: 0;
+}
+
+.queue-toolbar.page-head {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--gap);
 }
 
 #clearQueueButton {
@@ -1867,7 +1862,7 @@ input[type="file"] {
   display: block;
   width: 100%;
   height: 6px;
-  margin: 8px 0;
+  margin: 0;
   border: 0;
   appearance: none;
   -webkit-appearance: none;

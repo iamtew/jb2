@@ -254,8 +254,8 @@
 
       <section id="page-queue" class="page active">
         <div class="panel">
-          <div class="queue-toolbar">
-            <h2 class="queue-title">Queue <span id="queueCount">(0)</span></h2>
+          <div class="queue-toolbar page-head">
+            <h2 class="page-head__title">Queue <span id="queueCount">(0)</span></h2>
             <button id="previousToggle" class="queue-toggle" type="button" data-toggle="previous" hidden aria-expanded="false"><svg class="icon" data-icon="chevron-right" aria-hidden="true"></svg><span>Previous</span></button>
             <button id="clearQueueButton" class="queue-toolbar-btn" type="button"><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Clear</button>
           </div>
@@ -265,6 +265,10 @@
 
       <section id="page-search" class="page">
         <div class="panel">
+          <div class="page-head">
+            <h2 class="page-head__title">Search</h2>
+            <p id="pageSearchStatus" class="muted page-head__status search-page__status">Type at least two characters.</p>
+          </div>
           <form id="pageSearchForm" class="search-page__form" action="#">
             <input id="pageSearchInput" type="search" placeholder="Search YouTube Music…" aria-label="Search YouTube Music" autocomplete="off" />
             <button type="submit"><svg class="icon" data-icon="search" aria-hidden="true"></svg>Search</button>
@@ -284,15 +288,17 @@
             <button id="pageSearchBack" type="button">← Back</button>
             <span id="pageSearchCrumbLabel"></span>
           </p>
-          <p id="pageSearchStatus" class="muted search-page__status">Type at least two characters.</p>
           <div id="pageSearchList" class="search-page__list" role="listbox" aria-label="Search results"></div>
         </div>
       </section>
 
       <section id="page-seed" class="page">
         <div class="panel">
-          <p id="seedStatusLine" class="seed-status">Seed mode: loading…</p>
-          <progress id="seedBusy" class="seed-busy" hidden aria-label="Loading playlists"></progress>
+          <div class="page-head">
+            <h2 class="page-head__title">Seed</h2>
+            <p id="seedStatusLine" class="seed-status page-head__status">Seed mode: loading…</p>
+            <progress id="seedBusy" class="seed-busy" hidden aria-label="Loading playlists"></progress>
+          </div>
           <div class="settings-block">
             <h4>Playlists</h4>
             <label for="seedPlaylistInput">Add seed playlist</label>
@@ -304,6 +310,7 @@
             <ul id="seedPlaylistList" class="seed-list"></ul>
           </div>
           <div class="settings-block">
+            <h4>Queue</h4>
             <label class="seed-checkbox">
               <input id="clearQueueOnRequestCheckbox" type="checkbox" />
               Clear queue on new request
@@ -314,6 +321,9 @@
 
       <section id="page-chat" class="page page-chat">
         <div class="panel">
+          <div class="page-head">
+            <h2 class="page-head__title">Chat</h2>
+          </div>
           <div id="twitchChatLog" class="twitch-log" aria-live="polite"></div>
           <form id="twitchChatForm" class="url-row chat-composer" action="#">
             <input id="twitchChatInput" type="text" placeholder="Send as bot nick…" autocomplete="off" />
@@ -325,7 +335,11 @@
 
       <section id="page-commands" class="page page-commands">
         <div class="panel">
+          <div class="page-head">
+            <h2 class="page-head__title">Commands</h2>
+          </div>
           <div class="settings-block">
+            <h4>Chat commands</h4>
             <label class="seed-checkbox">
               <input id="chatCmdsEnabled" type="checkbox" checked />
               Twitch chat commands
@@ -359,8 +373,9 @@
 
       <section id="page-twitch" class="page">
         <div class="panel">
-          <div class="twitch-status">
-            <p id="twitchStatusLine" class="seed-status">IRC: loading…</p>
+          <div class="page-head twitch-status">
+            <h2 class="page-head__title">Twitch</h2>
+            <p id="twitchStatusLine" class="seed-status page-head__status">IRC: loading…</p>
             <p id="twitchIrcError" class="yt-session__error" hidden></p>
           </div>
           <div class="settings-block">
@@ -398,8 +413,9 @@
 
       <section id="page-youtube" class="page">
         <div class="panel">
-          <div class="youtube-status">
-            <p id="youtubeStatusLine" class="seed-status seed-status--active">Speaker: JB2</p>
+          <div class="page-head youtube-status">
+            <h2 class="page-head__title">YouTube</h2>
+            <p id="youtubeStatusLine" class="seed-status page-head__status seed-status--active">Speaker: JB2</p>
             <p id="youtubePlayError" class="yt-session__error" hidden></p>
           </div>
           <div class="settings-block youtube-depend">
@@ -437,21 +453,26 @@
           </div>
         </div>
         <div class="panel">
-          <div class="settings-field">
-            <label for="themeSelect">Theme</label>
-            <select id="themeSelect">
-              <option value="">Default</option>
-              <option value="amber">Amber</option>
-              <option value="crimson">Crimson</option>
-              <option value="forest">Forest</option>
-              <option value="violet">Violet</option>
-              <option value="teal">Teal</option>
-              <option value="rose">Rose</option>
-              <option value="steel">Steel</option>
-              <option value="lime">Lime</option>
-            </select>
+          <div class="page-head">
+            <h2 class="page-head__title">Settings</h2>
+            <p id="settingsFeedback" class="muted page-head__status"></p>
           </div>
           <div class="settings-block">
+            <h4>Look</h4>
+            <div class="settings-field">
+              <label for="themeSelect">Theme</label>
+              <select id="themeSelect">
+                <option value="">Default</option>
+                <option value="amber">Amber</option>
+                <option value="crimson">Crimson</option>
+                <option value="forest">Forest</option>
+                <option value="violet">Violet</option>
+                <option value="teal">Teal</option>
+                <option value="rose">Rose</option>
+                <option value="steel">Steel</option>
+                <option value="lime">Lime</option>
+              </select>
+            </div>
             <label class="seed-checkbox"><input id="showPrevious" type="checkbox" />Show played songs</label>
             <p class="muted">Off hides songs already played. On keeps them in the list and scrolls so the current song stays on screen. Stored in this browser.</p>
           </div>
@@ -464,10 +485,12 @@
             <label class="seed-checkbox"><input id="trayToast" type="checkbox" checked />Tray notification</label>
           </div>
           <div class="settings-block">
+            <h4>Playback</h4>
             <label class="seed-checkbox"><input id="playWhenSilent" type="checkbox" checked />Play when silent</label>
             <p class="muted">On (default) starts a song request if nothing is playing. Off leaves it in the queue until you press play. Now still starts it right away.</p>
           </div>
           <div class="settings-block song-limits">
+            <h4>Song limits</h4>
             <div class="settings-field">
               <label for="maxDurationInput">Max song duration (seconds)</label>
               <input id="maxDurationInput" type="number" min="1" step="1" value="600" />
@@ -477,12 +500,10 @@
               <input id="blacklistInput" type="text" placeholder="Artist or title" />
               <button id="addBlacklistButton" type="button"><svg class="icon" data-icon="plus" aria-hidden="true"></svg>Add</button>
             </div>
-          </div>
-          <div class="settings-block">
-            <h4>Blacklist</h4>
             <ul id="blacklistList" class="chip-list"></ul>
           </div>
           <div class="settings-block">
+            <h4>Import</h4>
             <p class="muted">Import a JB1 <code>jukeboks.json</code> or JB2 <code>jb2.json</code>. Present fields overwrite; empty and <code>***</code> secrets are left as-is. JB1 files do not touch Twitch.</p>
             <label for="importFileInput">Config JSON</label>
             <div class="url-row">
@@ -491,12 +512,14 @@
             </div>
             <p id="importFeedback" class="muted"></p>
           </div>
-          <p id="settingsFeedback" class="muted"></p>
         </div>
       </section>
 
       <section id="page-api" class="page">
         <div class="panel">
+          <div class="page-head">
+            <h2 class="page-head__title">API</h2>
+          </div>
           <div class="controls">
             <label for="commandSelect">Command</label>
             <select id="commandSelect"></select>

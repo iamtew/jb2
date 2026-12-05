@@ -3148,7 +3148,7 @@ let pageSearchBackTitle = '';
 function setPageSearchStatus(message, kind) {
   if (!pageSearchStatus) return;
   pageSearchStatus.textContent = message || '';
-  pageSearchStatus.className = `muted search-page__status${kind === 'error' ? ' search-page__status--error' : ''}`;
+  pageSearchStatus.className = `muted page-head__status search-page__status${kind === 'error' ? ' search-page__status--error' : ''}`;
 }
 
 function visiblePageSearchItems() {
