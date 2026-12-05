@@ -12,6 +12,8 @@ Live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear fallba
 
 Landed **2026-12-05**: page heading + status, Settings groups (Look / Open on start / Playback / Song limits / Import), in-app `<dialog>` for remove login and queue Clear. Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
+- **Docs shots** — [`scripts/docs-shots.ps1`](scripts/docs-shots.ps1) (`just screenshots`) still dumps hashes into [`docs/img`](docs/img). Update it for the chrome that landed: each page has a heading/status, Settings is grouped, bottom bar is three groups (Music / Twitch / Jukeboks) with a menu, not ten tabs on the bar. Hash ids are unchanged. Open a group menu in at least one shot so the page list is visible. Add YouTube if docs need it (`#youtube` is missing from the shot list). Done when a full run writes PNGs that match the live Control Panel and [`docs/md/admin.md`](docs/md/admin.md) still points at those files.
+
 ## Build
 
 `cargo build` / `just build` / `cargo test` stay warning-clean. Fix warnings in the slice that introduced them.
