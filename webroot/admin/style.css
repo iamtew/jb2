@@ -1882,6 +1882,14 @@ input[type="file"] {
   white-space: nowrap;
 }
 
+.seed-list__count {
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
 .seed-list__actions {
   display: flex;
   gap: 4px;
@@ -1890,6 +1898,7 @@ input[type="file"] {
 }
 
 .seed-list__action {
+  flex-shrink: 0;
   color: var(--text);
   font-weight: 600;
 }
@@ -1919,17 +1928,5 @@ input[type="file"] {
 
   .action-row > button {
     width: 100%;
-  }
-
-  .seed-list__item {
-    flex-wrap: wrap;
-  }
-
-  .seed-list__label {
-    flex: 1 1 100%;
-  }
-
-  .seed-list__actions {
-    margin-left: auto;
   }
 }

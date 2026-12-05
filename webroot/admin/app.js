@@ -364,14 +364,18 @@ function renderSeedPlaylists(playlists) {
     const item = document.createElement('li');
     item.className = 'seed-list__item';
 
+    const displayName = playlist.name || playlist.id || '';
+    const trackCount = playlist.trackCount || 0;
     const label = document.createElement('span');
     label.className = 'seed-list__label';
-    const displayName = playlist.name || playlist.id || '';
-    const labelText = `${playlist.trackCount || 0} - ${displayName}`;
-    label.textContent = labelText;
+    label.textContent = displayName;
     label.title = playlist.id && playlist.name && playlist.name !== playlist.id
-      ? `${labelText} (${playlist.id})`
-      : labelText;
+      ? `${displayName} (${playlist.id})`
+      : displayName;
+
+    const count = document.createElement('span');
+    count.className = 'seed-list__count';
+    count.textContent = String(trackCount);
 
     const addButton = document.createElement('button');
     addButton.type = 'button';
@@ -399,9 +403,9 @@ function renderSeedPlaylists(playlists) {
 
     const actions = document.createElement('div');
     actions.className = 'seed-list__actions';
-    actions.append(purgeButton, addButton, removeButton);
+    actions.append(purgeButton, removeButton);
 
-    item.append(label, actions);
+    item.append(addButton, label, count, actions);
     seedPlaylistList.appendChild(item);
   });
 }
@@ -2418,10 +2422,10 @@ function renderQueue() {
       <div class="${classes}"${currentId}${dragAttrs}>
         <div class="queue-row">
           ${dragHandle}
+          <button class="queue-action-btn queue-action-btn--play" type="button" data-queue-action="play" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Play from queue"${actionsDisabled ? ' disabled' : ''}>${icon('player-play')}</button>
           <div class="queue-meta">${displayText || 'Untitled'}</div>
           ${durationMarkup}
           <div class="queue-actions">
-            <button class="queue-action-btn queue-action-btn--play" type="button" data-queue-action="play" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Play from queue"${actionsDisabled ? ' disabled' : ''}>${icon('player-play')}</button>
             <button class="queue-action-btn queue-action-btn--delete" type="button" data-queue-action="delete" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Delete from queue"${actionsDisabled ? ' disabled' : ''}>${icon('x')}</button>
           </div>
         </div>
