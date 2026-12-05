@@ -25,12 +25,12 @@ JB2 plays YouTube audio itself. Operators install JB2 + WebView2 Runtime, Login 
 | Phase | Status | Done when |
 |-------|--------|-----------|
 | 0 charter | landed | This file + AGENTS note the campaign. |
-| 1 HTTP compat | not started | Internal `/cmd/ytmd` maps toggle-play, ±10s, volume. `seed_status` reads the hub. |
+| 1 HTTP compat | landed | Internal `/cmd/ytmd` maps toggle-play, ±10s, volume. `seed_status` reads the hub. |
 | 2 default on | not started | New/empty store default true (`serde default_true`). Stored `false` stays false. |
 | 3 product copy | not started | README, docs site, Home/About/YouTube tab: JB2 plays audio; pear is optional fallback. |
 | 4 live check | Meat Bag | This box: speaker on → Restart → two+ tracks, overlay, `!sr`, dock seek/volume, `/cmd/jb/songinfo` + `/cmd/ytmd/next`. |
 
-**Next (code):** phase 1.
+**Next (code):** phase 2.
 
 **Next (Meat Bag):** after phase 2+3, live check above. Silence or 403 → `git checkout <last-playing> -- src/ytplay/audio.rs`. Do not rewrite Range fill.
 

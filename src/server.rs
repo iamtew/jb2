@@ -1508,14 +1508,22 @@ Transfer-Encoding: chunked\r\n\
             }
         }
         let (active, video_count, playlist_count) = self.seed.snapshot();
-        let playing = self
-            .ytmd
-            .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(100))
-            .map(|p| {
-                self.seed
-                    .classify_video_id(&ytmd::current_song_video_id(&p))
-            })
-            .unwrap_or("none");
+        let playing = if self.speaker_internal() {
+            let id = self.player.current_video_id();
+            if id.is_empty() {
+                "none"
+            } else {
+                self.seed.classify_video_id(&id)
+            }
+        } else {
+            self.ytmd
+                .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(100))
+                .map(|p| {
+                    self.seed
+                        .classify_video_id(&ytmd::current_song_video_id(&p))
+                })
+                .unwrap_or("none")
+        };
         Dispatch::Json(
             200,
             Envelope::ok_data(json!({
@@ -1985,6 +1993,18 @@ Transfer-Encoding: chunked\r\n\
                 Err(e) => Envelope::fail(e),
             };
         }
+        if m == "POST" && upstream == "/api/v1/toggle-play" {
+            let paused = self
+                .player
+                .now()
+                .get("paused")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            return match self.player.play_pause(paused) {
+                Ok(()) => Envelope::ok_only("ok"),
+                Err(e) => Envelope::fail(e),
+            };
+        }
         if m == "POST" && (upstream == "/api/v1/next" || upstream == "/api/v1/previous") {
             let d = if upstream.ends_with("previous") {
                 -1
@@ -2012,6 +2032,36 @@ Transfer-Encoding: chunked\r\n\
                 Ok(()) => Envelope::ok_only("ok"),
                 Err(e) => Envelope::fail(e),
             };
+        }
+        if m == "POST" && (upstream == "/api/v1/go-back" || upstream == "/api/v1/go-forward") {
+            let step = query_or_body_number(query, body, &["seconds"]).unwrap_or(10.0);
+            let delta = if upstream.ends_with("go-back") {
+                -step
+            } else {
+                step
+            };
+            let now = self.player.now();
+            let pos = now.get("position").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let dur = now.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            return match self.player.seek(relative_seek_target(pos, dur, delta)) {
+                Ok(()) => Envelope::ok_only("ok"),
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        if upstream == "/api/v1/volume" {
+            if let Some(n) = query_or_body_number(query, body, &["volume", "state"]) {
+                let pct = n.round().clamp(0.0, 100.0) as i32;
+                self.player.set_volume(pct);
+                if let Err(e) = self.store.update(|cfg| {
+                    cfg.internal_volume = pct;
+                    Ok(())
+                }) {
+                    return Envelope::fail(format!("failed to save volume: {e}"));
+                }
+                return Envelope::ok_data(json!({"volume": pct, "state": pct}));
+            }
+            let pct = self.store.get().map(|c| c.internal_volume).unwrap_or(100);
+            return Envelope::ok_data(json!({"volume": pct, "state": pct}));
         }
         if m == "GET" && upstream == "/api/v1/song" {
             return Envelope::ok_data(self.player.now());
@@ -3082,6 +3132,33 @@ fn resolve_shown_index(
     ))
 }
 
+fn query_or_body_number(query: &[(String, String)], body: &[u8], keys: &[&str]) -> Option<f64> {
+    for k in keys {
+        if let Some(s) = query_get(query, k) {
+            if let Ok(n) = s.parse::<f64>() {
+                return Some(n);
+            }
+        }
+    }
+    let v = serde_json::from_slice::<Value>(body).ok()?;
+    for k in keys {
+        let n = v.get(*k).and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|i| i as f64)));
+        if let Some(n) = n {
+            return Some(n);
+        }
+    }
+    None
+}
+
+fn relative_seek_target(pos: f64, duration: f64, delta: f64) -> f64 {
+    let t = pos + delta;
+    if duration > 0.0 {
+        t.clamp(0.0, duration)
+    } else {
+        t.max(0.0)
+    }
+}
+
 fn patch_queue_play_id(body: &[u8]) -> Option<String> {
     serde_json::from_slice::<Value>(body)
         .ok()
@@ -3304,10 +3381,33 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 mod tests {
     use super::{
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
-        patch_queue_play_id, resolve_shown_index, search_limit, tag_from_location, version_newer,
-        version_tag, QueueFeed,
+        patch_queue_play_id, query_or_body_number, relative_seek_target, resolve_shown_index,
+        search_limit, tag_from_location, version_newer, version_tag, QueueFeed,
     };
     use serde_json::json;
+
+    #[test]
+    fn relative_seek_clamps_to_the_track() {
+        assert_eq!(relative_seek_target(5.0, 100.0, -10.0), 0.0);
+        assert_eq!(relative_seek_target(95.0, 100.0, 10.0), 100.0);
+        assert_eq!(relative_seek_target(40.0, 100.0, 10.0), 50.0);
+        assert_eq!(relative_seek_target(3.0, 0.0, -10.0), 0.0);
+    }
+
+    #[test]
+    fn query_or_body_number_reads_seconds_and_volume() {
+        let q = vec![("seconds".into(), "10".into())];
+        assert_eq!(query_or_body_number(&q, b"", &["seconds"]), Some(10.0));
+        assert_eq!(
+            query_or_body_number(&[], br#"{"volume":40}"#, &["volume", "state"]),
+            Some(40.0)
+        );
+        assert_eq!(
+            query_or_body_number(&[], br#"{"state":7}"#, &["volume", "state"]),
+            Some(7.0)
+        );
+        assert!(query_or_body_number(&[], b"", &["volume"]).is_none());
+    }
 
     #[test]
     fn patch_queue_play_reads_video_id() {
