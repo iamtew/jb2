@@ -313,11 +313,7 @@ fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> 
     desired
 }
 
-fn first_misplaced(
-    queue_ids: &[String],
-    current_index: i32,
-    order: &[Row],
-) -> Option<(i32, i32)> {
+fn first_misplaced(queue_ids: &[String], current_index: i32, order: &[Row]) -> Option<(i32, i32)> {
     if current_index < 0 {
         return None;
     }
@@ -359,8 +355,7 @@ pub fn ids_landed(before: &HashSet<String>, wanted: &[String], live: &[String]) 
     let have: HashSet<&str> = live.iter().map(String::as_str).collect();
     let mut out = Vec::new();
     for id in wanted {
-        if before.contains(id) || !have.contains(id.as_str()) || out.iter().any(|seen| seen == id)
-        {
+        if before.contains(id) || !have.contains(id.as_str()) || out.iter().any(|seen| seen == id) {
             continue;
         }
         out.push(id.clone());

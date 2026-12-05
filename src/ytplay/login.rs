@@ -51,9 +51,10 @@ fn start_windows() -> Result<String, String> {
 #[cfg(windows)]
 fn run_window() -> Result<(), String> {
     use webview2_com::{
-        CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-        Microsoft::Web::WebView2::Win32::*, CoTaskMemPWSTR,
+        CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler,
+        CreateCoreWebView2EnvironmentCompletedHandler, Microsoft::Web::WebView2::Win32::*,
     };
+    use windows::core::w;
     use windows::core::Interface;
     use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
@@ -64,7 +65,6 @@ fn run_window() -> Result<(), String> {
         SW_SHOW, WINDOW_EX_STYLE, WM_DESTROY, WM_QUIT, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
         WS_VISIBLE,
     };
-    use windows::core::w;
 
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -240,9 +240,7 @@ fn cookies_for(
     mgr: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager,
     uri: &str,
 ) -> Result<Vec<CookieRow>, String> {
-    use webview2_com::{
-        take_pwstr, GetCookiesCompletedHandler, CoTaskMemPWSTR,
-    };
+    use webview2_com::{take_pwstr, CoTaskMemPWSTR, GetCookiesCompletedHandler};
     use windows::core::PWSTR;
     use windows::Win32::Foundation::BOOL;
 
@@ -294,11 +292,7 @@ fn cookies_for(
             domain: take_pwstr(domain),
             path: take_pwstr(path),
             secure: secure.as_bool(),
-            expires: if session.as_bool() {
-                0
-            } else {
-                expires as i64
-            },
+            expires: if session.as_bool() { 0 } else { expires as i64 },
             name: take_pwstr(name),
             value: take_pwstr(value),
         });

@@ -89,7 +89,12 @@ impl Hub {
     pub fn now(&self) -> Value {
         let g = self.inner.lock().expect("player");
         let (title, artist, video_id, duration) = match g.index.and_then(|i| g.queue.get(i)) {
-            Some(t) => (t.title.clone(), t.artist.clone(), t.video_id.clone(), t.duration as f64),
+            Some(t) => (
+                t.title.clone(),
+                t.artist.clone(),
+                t.video_id.clone(),
+                t.duration as f64,
+            ),
             None => (String::new(), String::new(), String::new(), 0.0),
         };
         let pos = g.audio.as_ref().map(|a| a.pos()).unwrap_or(0.0);

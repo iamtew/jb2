@@ -4,9 +4,7 @@ use crate::httpctl;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::{w, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{
-    GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
-};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateDIBSection, DeleteObject, GetSysColor, MonitorFromPoint, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, COLOR_MENUTEXT, DIB_RGB_COLORS, HBITMAP, HDC, MONITOR_DEFAULTTONULL,

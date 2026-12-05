@@ -124,10 +124,7 @@ impl App {
 
     /// sqlite `internalPlayer`. Speaker routing uses `speaker_internal` until restart.
     pub fn internal_player(&self) -> bool {
-        self.store
-            .get()
-            .map(|c| c.internal_player)
-            .unwrap_or(false)
+        self.store.get().map(|c| c.internal_player).unwrap_or(false)
     }
 
     fn speaker_internal(&self) -> bool {
@@ -384,8 +381,12 @@ Transfer-Encoding: chunked\r\n\
             ("POST", "/api/config/import") => self.config_import(body),
             ("GET", "/api/ytmd") => self.ytmd_token(),
             ("GET", "/api/internal/player-script") => self.player_script(),
-            ("GET", "/api/internal/now") => Dispatch::Json(200, Envelope::ok_data(self.player.now())),
-            ("GET", "/api/internal/status") => Dispatch::Json(200, Envelope::ok_data(self.internal_status())),
+            ("GET", "/api/internal/now") => {
+                Dispatch::Json(200, Envelope::ok_data(self.player.now()))
+            }
+            ("GET", "/api/internal/status") => {
+                Dispatch::Json(200, Envelope::ok_data(self.internal_status()))
+            }
             ("POST", "/api/internal/login") => self.internal_login(),
             ("POST", "/api/internal/logout") => {
                 ytplay::session::logout();
@@ -661,7 +662,8 @@ Transfer-Encoding: chunked\r\n\
         let mut link_title = String::new();
         let mut link_artist = String::new();
         let mut youtube_url = false;
-        let (video_id, lookup) = if let Some(track_url) = videoid::canonical_spotify_track_url(input)
+        let (video_id, lookup) = if let Some(track_url) =
+            videoid::canonical_spotify_track_url(input)
         {
             match ytmd::lookup_spotify_track_query(&track_url) {
                 Ok(sp) => {
@@ -669,21 +671,23 @@ Transfer-Encoding: chunked\r\n\
                     link_title = sp.title;
                     link_artist = sp.artist;
                     match self.player.search(&sp.query) {
-                        Ok(payload) => match ytmd::lookup_from_search_payload(&payload, &sp.query) {
-                            Ok(v) => v,
-                            Err(_) => {
-                                let msg = if link_title.is_empty() {
-                                    "sound wasn't found on YouTube Music".to_string()
-                                } else if link_artist.is_empty() {
-                                    format!("sound wasn't found on YouTube Music: {link_title}")
-                                } else {
-                                    format!(
+                        Ok(payload) => {
+                            match ytmd::lookup_from_search_payload(&payload, &sp.query) {
+                                Ok(v) => v,
+                                Err(_) => {
+                                    let msg = if link_title.is_empty() {
+                                        "sound wasn't found on YouTube Music".to_string()
+                                    } else if link_artist.is_empty() {
+                                        format!("sound wasn't found on YouTube Music: {link_title}")
+                                    } else {
+                                        format!(
                                         "sound wasn't found on YouTube Music: {link_title} — {link_artist}"
                                     )
-                                };
-                                return fail_link(&msg, &link_thumb, &link_title, &link_artist);
+                                    };
+                                    return fail_link(&msg, &link_thumb, &link_title, &link_artist);
+                                }
                             }
-                        },
+                        }
                         Err(_) => {
                             return fail_link(
                                 "sound wasn't found on YouTube Music",
@@ -713,7 +717,12 @@ Transfer-Encoding: chunked\r\n\
                     match self.lookup_internal_music_id(&video_id) {
                         Some(lookup) => (video_id, lookup),
                         None => {
-                            return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
+                            return fail_link(
+                                BAD_VIDEO_MSG,
+                                &link_thumb,
+                                &link_title,
+                                &link_artist,
+                            );
                         }
                     }
                 } else {
@@ -769,21 +778,12 @@ Transfer-Encoding: chunked\r\n\
                 ),
             );
         }
-        let track = ytplay::Track::from_ids(
-            &video_id,
-            &lookup.title,
-            &lookup.artist,
-            lookup.duration,
-        );
+        let track =
+            ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration);
         match self.player.enqueue(track, play_now) {
             Ok(_) => {
                 self.emit_queue();
-                let env = ytmd::build_song_request_response(
-                    &video_id,
-                    &json!({}),
-                    &lookup,
-                    None,
-                );
+                let env = ytmd::build_song_request_response(&video_id, &json!({}), &lookup, None);
                 Dispatch::Json(
                     200,
                     attach_link_preview(env, &link_thumb, &link_title, &link_artist),
@@ -970,9 +970,9 @@ Transfer-Encoding: chunked\r\n\
                 );
             }
             // Reachability check only. insert_request fetches the queue itself.
-            if let Err(e) = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
+            if let Err(e) =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(250))
             {
                 return Dispatch::Json(
                     200,
@@ -1372,10 +1372,7 @@ Transfer-Encoding: chunked\r\n\
         match twitch::exchange_code(&self.store, code, &redirect, &verifier) {
             Ok(login) => {
                 self.twitch.connect();
-                Dispatch::Html(
-                    200,
-                    oauth_html(&format!("Logged in as {login}.")),
-                )
+                Dispatch::Html(200, oauth_html(&format!("Logged in as {login}.")))
             }
             Err(e) => Dispatch::Html(200, oauth_html(&format!("Twitch login failed: {e}"))),
         }
@@ -1904,11 +1901,15 @@ Transfer-Encoding: chunked\r\n\
     fn note_passed_player(&self, before_video_id: &str) {
         let mut seen: Option<(Value, String)> = None;
         // No before-id means we cannot tell a skip from a stale read. Sync once.
-        let rounds = if before_video_id.trim().is_empty() { 1 } else { 4 };
+        let rounds = if before_video_id.trim().is_empty() {
+            1
+        } else {
+            4
+        };
         for attempt in 0..rounds {
-            let Ok(queue) = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+            let Ok(queue) =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
             else {
                 break;
             };
@@ -1956,7 +1957,11 @@ Transfer-Encoding: chunked\r\n\
             };
         }
         if m == "POST" && (upstream == "/api/v1/next" || upstream == "/api/v1/previous") {
-            let d = if upstream.ends_with("previous") { -1 } else { 1 };
+            let d = if upstream.ends_with("previous") {
+                -1
+            } else {
+                1
+            };
             return match self.player.skip(d) {
                 Ok(()) => {
                     self.emit_queue();
@@ -1991,7 +1996,10 @@ Transfer-Encoding: chunked\r\n\
             return Envelope::ok_only("ok");
         }
         if m == "DELETE" && upstream.starts_with("/api/v1/queue/") {
-            if let Ok(i) = upstream.trim_start_matches("/api/v1/queue/").parse::<usize>() {
+            if let Ok(i) = upstream
+                .trim_start_matches("/api/v1/queue/")
+                .parse::<usize>()
+            {
                 return match self.player.remove_at(i) {
                     Ok(()) => {
                         self.emit_queue();
@@ -2020,7 +2028,11 @@ Transfer-Encoding: chunked\r\n\
                 .unwrap_or(0);
             let to = serde_json::from_slice::<Value>(body)
                 .ok()
-                .and_then(|v| v.get("toIndex").or_else(|| v.get("index")).and_then(|x| x.as_u64()))
+                .and_then(|v| {
+                    v.get("toIndex")
+                        .or_else(|| v.get("index"))
+                        .and_then(|x| x.as_u64())
+                })
                 .unwrap_or(0) as usize;
             return match self.player.move_item(from, to) {
                 Ok(()) => {
@@ -2264,15 +2276,16 @@ Transfer-Encoding: chunked\r\n\
         // History and the current row stay. The book is cleared only after upcoming is gone.
         let mut last_len: Option<i32> = None;
         for _ in 0..256 {
-            let queue = match self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
-            {
-                Ok(queue) => queue,
-                Err(e) => {
-                    return self.clear_failed(format!("failed to read queue after clear: {e}"));
-                }
-            };
+            let queue =
+                match self
+                    .ytmd
+                    .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+                {
+                    Ok(queue) => queue,
+                    Err(e) => {
+                        return self.clear_failed(format!("failed to read queue after clear: {e}"));
+                    }
+                };
             let song = self
                 .ytmd
                 .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
@@ -2310,8 +2323,14 @@ Transfer-Encoding: chunked\r\n\
             .ytmd
             .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
             .unwrap_or(Value::Null);
-        let current = ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
-        resolve_shown_index(&crate::seed::ordered_queue_ids(&queue), current, shown, video_id)
+        let current =
+            ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+        resolve_shown_index(
+            &crate::seed::ordered_queue_ids(&queue),
+            current,
+            shown,
+            video_id,
+        )
     }
 
     fn delete_owned_queue_index(&self, index: i32, video_id: &str) -> Result<(), String> {
@@ -2375,9 +2394,9 @@ Transfer-Encoding: chunked\r\n\
     fn apply_queue_order(&self, expected: &[String]) -> Result<(), String> {
         let mut stuck: Option<(i32, i32)> = None;
         for _ in 0..32 {
-            let queue = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let queue =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
             let ids = crate::seed::ordered_queue_ids(&queue);
             if ids == expected {
                 return Ok(());
@@ -2471,9 +2490,9 @@ Transfer-Encoding: chunked\r\n\
         let mut refused: HashSet<String> = HashSet::new();
         let attempts = seed_video_ids.len().saturating_mul(2).max(1);
         for _ in 0..attempts {
-            let queue = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let queue =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
             let song = self
                 .ytmd
                 .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
@@ -2496,9 +2515,9 @@ Transfer-Encoding: chunked\r\n\
                 continue;
             }
             std::thread::sleep(Duration::from_millis(150));
-            let after_queue = self
-                .ytmd
-                .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
+            let after_queue =
+                self.ytmd
+                    .fetch_json_retry("/api/v1/queue", 3, Duration::from_millis(150))?;
             let after = crate::seed::ordered_queue_ids(&after_queue)
                 .iter()
                 .filter(|id| seed_video_ids.contains(*id))
@@ -2514,7 +2533,8 @@ Transfer-Encoding: chunked\r\n\
             .ytmd
             .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
             .unwrap_or(Value::Null);
-        let current = ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
+        let current =
+            ytmd::resolve_current_queue_index(&queue, &ytmd::current_song_video_id(&song));
         let left = crate::seed::ordered_queue_ids(&queue)
             .iter()
             .enumerate()
@@ -2607,8 +2627,8 @@ Transfer-Encoding: chunked\r\n\
                 skipped += 1;
                 continue;
             }
-            let row = ytplay::Track::from_ids(id, &track.title, &track.artist, track.duration)
-                .as_seed();
+            let row =
+                ytplay::Track::from_ids(id, &track.title, &track.artist, track.duration).as_seed();
             let now = idle && i == 0;
             if self.player.enqueue(row, now).is_err() {
                 skipped += 1;
@@ -2715,15 +2735,12 @@ Transfer-Encoding: chunked\r\n\
             .ytmd
             .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(150))
             .unwrap_or(Value::Null);
-        if let Ok(fresh) = self
-            .ytmd
-            .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
+        if let Ok(fresh) =
+            self.ytmd
+                .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(150))
         {
-            let again = crate::seed::ids_landed(
-                &before,
-                &wanted,
-                &crate::seed::ordered_queue_ids(&fresh),
-            );
+            let again =
+                crate::seed::ids_landed(&before, &wanted, &crate::seed::ordered_queue_ids(&fresh));
             if again.len() >= landed.len() {
                 landed = again;
                 queue = fresh;
@@ -2752,8 +2769,7 @@ Transfer-Encoding: chunked\r\n\
         }
         self.seed.register_enqueue(playlist_id, &add.landed);
         if self.speaker_internal() {
-            self.seed
-                .sync_from_queue(&add.queue, &add.current_video_id);
+            self.seed.sync_from_queue(&add.queue, &add.current_video_id);
             return add.err.clone();
         }
         let order_err = if ytmd::resolve_current_queue_index(&add.queue, &add.current_video_id) >= 0
@@ -2761,8 +2777,7 @@ Transfer-Encoding: chunked\r\n\
             self.reconcile_upcoming(add.queue.clone(), &add.current_video_id)
                 .err()
         } else {
-            self.seed
-                .sync_from_queue(&add.queue, &add.current_video_id);
+            self.seed.sync_from_queue(&add.queue, &add.current_video_id);
             None
         };
         add.err.clone().or(order_err)
@@ -3289,7 +3304,8 @@ mod tests {
         assert_eq!(ev2["rev"], 2);
         assert_eq!(ev2["items"][0]["videoId"], "b");
         assert!(
-            note_queue_snapshot(&mut feed, &json!({"items": [], "status": "unavailable"})).is_none()
+            note_queue_snapshot(&mut feed, &json!({"items": [], "status": "unavailable"}))
+                .is_none()
         );
         assert!(note_queue_snapshot(&mut feed, &json!({"items": [], "status": "error"})).is_none());
         assert_eq!(feed.rev, 2);

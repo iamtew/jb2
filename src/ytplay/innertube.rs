@@ -114,7 +114,9 @@ impl Innertube {
             }
         }
         if let Some(why) = login {
-            return Err(format!("{why}; this video needs a signed-in YouTube session"));
+            return Err(format!(
+                "{why}; this video needs a signed-in YouTube session"
+            ));
         }
         Err(reason.unwrap_or(last))
     }
@@ -141,8 +143,7 @@ impl Innertube {
                 .set("Accept-Language", "en")
                 .timeout(Duration::from_secs(15)),
         )
-        .call()
-        else {
+        .call() else {
             return;
         };
         let Ok(text) = resp.into_string() else {
@@ -273,7 +274,11 @@ pub fn audio_get(
     if !(status == 200 || status == 206) {
         return Err(format!("stream HTTP {status}"));
     }
-    let byte_len = parse_byte_len(resp.header("Content-Range"), resp.header("Content-Length"), start);
+    let byte_len = parse_byte_len(
+        resp.header("Content-Range"),
+        resp.header("Content-Length"),
+        start,
+    );
     let duration = resp
         .header("content-duration")
         .or_else(|| resp.header("x-content-duration"))
@@ -282,7 +287,11 @@ pub fn audio_get(
     Ok((Box::new(resp.into_reader()), byte_len, duration))
 }
 
-fn parse_byte_len(content_range: Option<&str>, content_length: Option<&str>, start: u64) -> Option<u64> {
+fn parse_byte_len(
+    content_range: Option<&str>,
+    content_length: Option<&str>,
+    start: u64,
+) -> Option<u64> {
     if let Some(range) = content_range {
         if let Some(total) = range.split('/').nth(1) {
             if total != "*" {
@@ -695,7 +704,11 @@ mod tests {
             }
         });
         assert_eq!(
-            ranked_audio_streams(&v).into_iter().next().map(|s| s.url).as_deref(),
+            ranked_audio_streams(&v)
+                .into_iter()
+                .next()
+                .map(|s| s.url)
+                .as_deref(),
             Some("http://aac")
         );
     }
@@ -749,5 +762,4 @@ mod tests {
             "https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js"
         );
     }
-
 }

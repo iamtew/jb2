@@ -8,7 +8,9 @@ use std::time::Duration;
 #[cfg(windows)]
 use windows::Win32::Foundation::HWND;
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, PM_REMOVE, TranslateMessage, DispatchMessageW, MSG};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+};
 
 struct Job {
     payload: String,
@@ -24,7 +26,10 @@ struct UnwrapOut {
     error: Option<String>,
 }
 
-pub fn unwrap(s: Option<&str>, n: Option<&str>) -> Result<(Option<String>, Option<String>), String> {
+pub fn unwrap(
+    s: Option<&str>,
+    n: Option<&str>,
+) -> Result<(Option<String>, Option<String>), String> {
     if s.map(|v| v.is_empty()).unwrap_or(true) && n.map(|v| v.is_empty()).unwrap_or(true) {
         return Ok((None, None));
     }
@@ -64,11 +69,11 @@ pub fn boot(_hwnd: (), _origin: &str) {}
 #[cfg(windows)]
 fn hidden_parent() -> Result<HWND, String> {
     use windows::core::w;
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, RegisterClassExW, CS_HREDRAW, CS_VREDRAW, WNDCLASSEXW,
-        WS_OVERLAPPED, WINDOW_EX_STYLE,
+        CreateWindowExW, DefWindowProcW, RegisterClassExW, CS_HREDRAW, CS_VREDRAW, WINDOW_EX_STYLE,
+        WNDCLASSEXW, WS_OVERLAPPED,
     };
     unsafe extern "system" fn sig_proc(
         hwnd: HWND,
@@ -109,8 +114,9 @@ fn hidden_parent() -> Result<HWND, String> {
 
 fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     use webview2_com::{
-        CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-        ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, CoTaskMemPWSTR,
+        CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler,
+        CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
+        Microsoft::Web::WebView2::Win32::*,
     };
     use windows::Win32::Foundation::E_POINTER;
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};

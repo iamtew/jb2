@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-const ACCOUNT_URL: &str = "https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false";
+const ACCOUNT_URL: &str =
+    "https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false";
 
 #[derive(Clone, Debug, Default)]
 pub struct CookieRow {
@@ -183,9 +184,14 @@ pub fn parse_netscape(text: &str) -> Vec<CookieRow> {
 }
 
 fn write_netscape(rows: &[CookieRow]) -> String {
-    let mut out = String::from("# Netscape HTTP Cookie File\n# JB2 YouTube session. Not for git.\n");
+    let mut out =
+        String::from("# Netscape HTTP Cookie File\n# JB2 YouTube session. Not for git.\n");
     for row in rows {
-        let flag = if row.domain.starts_with('.') { "TRUE" } else { "FALSE" };
+        let flag = if row.domain.starts_with('.') {
+            "TRUE"
+        } else {
+            "FALSE"
+        };
         let secure = if row.secure { "TRUE" } else { "FALSE" };
         out.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",

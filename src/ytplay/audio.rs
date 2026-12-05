@@ -256,7 +256,11 @@ fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>, cookie: Option
                                     start = w;
                                     break;
                                 }
-                                g = state.cv.wait_timeout(g, Duration::from_millis(50)).unwrap().0;
+                                g = state
+                                    .cv
+                                    .wait_timeout(g, Duration::from_millis(50))
+                                    .unwrap()
+                                    .0;
                             }
                             break;
                         }
