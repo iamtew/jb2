@@ -10,7 +10,7 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 Levels 0–7 landed, plus a foot-gun pass. Switch lives on Control Panel **YouTube**. Login is a visible WebView2; cookies are `youtube.cookies` beside sqlite.
 
-Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek restarts the Range GET. `n` unwraps even without `s`. `lastError` is real.
+Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek interrupts the decoder read, keeps the MP4 header prefix, and does not publish position 0 while audio is off the hub. Admin seek bar ignores SSE ticks while the thumb is down. `n` unwraps even without `s`. `lastError` is real.
 
 Tray **Restart** stops HTTP, drops the single-instance mutex, spawns this exe, then quits. Internal queue is JB2’s list: play by index, previous/current/next on the panel, new rodio sink per track, `event: queue` refresh on auto-advance. Volume pill next to Chat cmds; `internalVolume` 0–100 on config, rodio `set_volume`; pear only gets existing `POST /api/v1/volume`.
 
