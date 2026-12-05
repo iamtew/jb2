@@ -2,7 +2,7 @@
 
 Open the Control Panel from the tray, then click the **Twitch** logo on the bottom row. The speech bubble next to it is Chat, the live messages. Login and connect are on the Twitch page, not in Chat.
 
-Log in as the **bot** account. Join channel and bot nick are separate so the bot can sit in someone else's chat. Most people use a second Twitch account, so chat shows the bot's name. Logging in as yourself also works: leave Join channel empty.
+Log in as the **bot** account. Join channel and bot nick are separate so the bot can sit in someone else's chat. Most people use a second Twitch account, so chat shows the bot's name. Logging in as yourself also works: leave Join channel empty. Lines you type on Twitch as that same account still show in Chat and still run commands.
 
 A Twitch login wears out after a few hours (the access token). JB2 stores a refresh token and signs in again before connecting. You do not paste tokens by hand.
 
