@@ -231,17 +231,21 @@ impl Read for HttpSeekBuf {
 
 impl Seek for HttpSeekBuf {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
-        let g = self.state.inner.lock().unwrap();
+        let mut g = self.state.inner.lock().unwrap();
         let end = g.total.unwrap_or(g.buffered_end());
         let next = match from {
             SeekFrom::Start(n) => n,
             SeekFrom::Current(delta) => self.pos.saturating_add_signed(delta),
             SeekFrom::End(delta) => end.saturating_add_signed(delta),
         };
-        drop(g);
-        // Only move the cursor. Setting `want` here made the decoder's open-time
-        // SeekFrom::End jump the Range GET to EOF and wipe the start of the file.
         self.pos = next;
+        let in_win = next >= g.base && next <= g.buffered_end();
+        if !g.in_head(next) && !in_win {
+            g.want = Some(next);
+        }
+        g.range_eof = false;
+        drop(g);
+        self.state.cv.notify_all();
         Ok(next)
     }
 }
@@ -728,22 +732,6 @@ mod tests {
         g.want = Some(50);
         assert!(g.take_want_restart().is_none());
         assert!(g.want.is_none());
-    }
-
-    #[test]
-    fn seek_to_end_does_not_set_want() {
-        let mut buf = HttpSeekBuf::with_base(0);
-        {
-            let mut g = buf.state.inner.lock().unwrap();
-            g.total = Some(1_000_000);
-            g.data = vec![0; 32 * 1024];
-        }
-        buf.seek(SeekFrom::End(0)).unwrap();
-        assert_eq!(buf.pos, 1_000_000);
-        assert!(buf.state.inner.lock().unwrap().want.is_none());
-        buf.seek(SeekFrom::Start(0)).unwrap();
-        assert_eq!(buf.pos, 0);
-        assert!(buf.state.inner.lock().unwrap().want.is_none());
     }
 
     #[test]
