@@ -1,8 +1,16 @@
 # Agent notes
 
-Work on `master`. New / empty stores default `internalPlayer` on (JB2 plays audio). Existing sqlite `false` is not migrated. Pear-desktop is an opt-in fallback when `applied` is false. Handoff: [HANDOFF.md](HANDOFF.md). Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
+Work on `master`. New / empty stores default `internalPlayer` on (JB2 plays audio). Existing sqlite `false` is not migrated. Pear-desktop is an opt-in fallback when `applied` is false until that campaign deletes it. Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 Single-developer project. Do not create feature branches or pull requests unless explicitly asked.
+
+## Todo
+
+[HANDOFF.md](HANDOFF.md) is the todo. Meat Bag **todo** / “add to the todo” means write it there with enough context for the next Clanker (what, where, why, done-when). Do not add a separate TODO.md or a second list.
+
+## Build
+
+`cargo build`, `cargo test`, and `just build` stay warning-clean. A compiler warning is a defect in the same slice. Fix it before the unit is done. Rule: [`.cursor/rules/clean-build.mdc`](.cursor/rules/clean-build.mdc).
 
 ## Shipping
 

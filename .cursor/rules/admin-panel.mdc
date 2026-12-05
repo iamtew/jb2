@@ -1,0 +1,29 @@
+---
+description: Control Panel chrome — humans first, shared rhythm, no native JS dialogs
+globs: webroot/admin/**
+alwaysApply: false
+---
+
+# Control Panel
+
+Meat Bags drive this UI. Content and behavior first. Shared chrome second. Open items: [HANDOFF.md](../../HANDOFF.md).
+
+## Copy
+
+Say what JB2 does. Do not define the product by what it is not (old YouTube Music Desktop, “we don’t use pear”).
+
+## Layout
+
+Tabs are unique. Do not fake a grid on a tab that does not need one. Do share: section headings, labels on controls, line-height, letter-spacing, and one place for status / feedback (muted line under the block — reuse the existing pattern, do not invent a second).
+
+Settings: group into logical sections, not one mixed stack.
+
+Seed: loading playlists or tracks needs an obvious busy state (animated progress bar). A tiny status sentence at the top is not enough.
+
+## Tab row
+
+When the bottom bar is tight, keep every tab and keep the label. Ellipsis overflowing text. Do not hide labels (no icon-only compact mode — `.tabs--compact` clipping `span` is the old, wrong direction).
+
+## Dialogs
+
+No `window.alert`, `confirm`, or `prompt`. One in-app dialog styled like the panel for confirmations (remove login, clear queue, and anything else that asked the browser).

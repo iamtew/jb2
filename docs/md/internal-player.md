@@ -24,7 +24,7 @@ Extract + rodio (background, no YouTube window):
 
 A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
 
-Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream. Deleting the pear fallback is a later campaign.
+Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream. Pear fallback deletion is the current campaign: [HANDOFF.md](../../HANDOFF.md).
 
 ## Search and requests
 

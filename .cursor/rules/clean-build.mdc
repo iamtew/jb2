@@ -1,0 +1,10 @@
+---
+description: Cargo builds must be warning-clean
+alwaysApply: true
+---
+
+# Clean build
+
+`cargo build`, `cargo test`, and `just build` must finish with no compiler warnings.
+
+A warning is a defect in the same slice that produced it. Fix it before calling the unit done. Do not leave “we’ll clean warnings later.” Do not `#[allow]` a real problem to green the log.
