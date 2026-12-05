@@ -384,7 +384,25 @@
         <div class="panel">
           <div class="youtube-status">
             <p id="youtubeStatusLine" class="seed-status">Speaker: …</p>
-            <p id="youtubeAccountLine" class="muted">Account: …</p>
+            <p id="youtubePlayError" class="yt-session__error" hidden></p>
+          </div>
+          <div class="settings-block">
+            <h4>Session</h4>
+            <div id="youtubeSessionCard" class="yt-session" data-state="out">
+              <div id="youtubeSessionPhoto" class="yt-session__photo" aria-hidden="true"></div>
+              <div class="yt-session__meta">
+                <p id="youtubeSessionName" class="yt-session__name">Not signed in</p>
+                <p id="youtubeSessionHandle" class="yt-session__handle muted"></p>
+                <p id="youtubeSessionEmail" class="yt-session__email muted"></p>
+                <p id="youtubeSessionState" class="yt-session__state muted">No Google session. Age-gated tracks will fail.</p>
+              </div>
+            </div>
+            <div class="url-row">
+              <button id="youtubeLoginButton" type="button" aria-label="Login with Google"><svg class="icon" data-icon="login" aria-hidden="true"></svg>Login</button>
+              <button id="youtubeLogoutButton" class="youtube-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
+            </div>
+            <p id="youtubeFormFeedback" class="muted"></p>
+            <p class="muted">Login opens a JB2 window, not this browser tab. If you have several YouTube channels, pick the one that should play music, then close the window. This card must show that channel name before the speaker uses it.</p>
           </div>
           <div class="settings-block">
             <h4>Speaker</h4>
@@ -392,15 +410,6 @@
             <p class="muted">Experimental. Off (default) keeps pear-desktop. On plays YouTube audio inside JB2. Restart JB2 after you save. Pear is untouched while this is off.</p>
             <label class="seed-checkbox"><input id="internalMusicOnly" type="checkbox" checked />YouTube Music only</label>
             <p class="muted">On (default) refuses watch URLs that are not Music songs. Off queues any YouTube video as audio. Applies immediately.</p>
-          </div>
-          <div class="settings-block">
-            <h4>Account</h4>
-            <div class="url-row">
-              <button id="youtubeLoginButton" type="button" aria-label="Login with Google"><svg class="icon" data-icon="login" aria-hidden="true"></svg>Login</button>
-              <button id="youtubeLogoutButton" class="youtube-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
-            </div>
-            <p id="youtubeFormFeedback" class="muted"></p>
-            <p class="muted">Optional Google session for age-gated tracks. Login opens a JB2 window, not this browser tab.</p>
           </div>
         </div>
       </section>

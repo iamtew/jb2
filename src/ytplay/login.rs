@@ -47,7 +47,7 @@ fn start_windows() -> Result<String, String> {
             OPEN.store(false, Ordering::SeqCst);
             format!("youtube login thread: {e}")
         })?;
-    Ok("Login window opened. Pick the account, then close the window.".into())
+    Ok("Login window opened. Pick the YouTube channel that should play music, then close the window.".into())
 }
 
 #[cfg(windows)]

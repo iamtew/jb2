@@ -1088,6 +1088,75 @@ body {
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
 }
 
+.yt-session {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+}
+
+.yt-session[data-state="in"] {
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
+}
+
+.yt-session[data-state="wait"] {
+  border-color: color-mix(in srgb, var(--orange) 55%, transparent);
+}
+
+.yt-session__photo {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--cyan) 22%, var(--panel-bg));
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yt-session__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.yt-session__meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yt-session__name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.yt-session__handle,
+.yt-session__email,
+.yt-session__state {
+  margin: 0;
+}
+
+.yt-session__error {
+  margin: 0;
+  color: var(--orange);
+}
+
+.yt-session__error[hidden] {
+  display: none;
+}
+
 #page-settings.active > .panel,
 #page-api.active > .panel {
   padding: 16px;

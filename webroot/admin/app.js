@@ -117,7 +117,13 @@ const twitchLogoutButton = document.getElementById('twitchLogoutButton');
 const twitchAccountLine = document.getElementById('twitchAccountLine');
 const twitchFormFeedback = document.getElementById('twitchFormFeedback');
 const youtubeStatusLine = document.getElementById('youtubeStatusLine');
-const youtubeAccountLine = document.getElementById('youtubeAccountLine');
+const youtubePlayError = document.getElementById('youtubePlayError');
+const youtubeSessionCard = document.getElementById('youtubeSessionCard');
+const youtubeSessionPhoto = document.getElementById('youtubeSessionPhoto');
+const youtubeSessionName = document.getElementById('youtubeSessionName');
+const youtubeSessionHandle = document.getElementById('youtubeSessionHandle');
+const youtubeSessionEmail = document.getElementById('youtubeSessionEmail');
+const youtubeSessionState = document.getElementById('youtubeSessionState');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
 const internalPlayerInput = document.getElementById('internalPlayer');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
@@ -740,6 +746,10 @@ function setYoutubeFeedback(text) {
   }
 }
 
+function youtubePhotoOk(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url);
+}
+
 function renderYoutubeStatus(data) {
   const on = Boolean(data?.internalPlayer);
   if (youtubeStatusLine) {
@@ -747,19 +757,52 @@ function renderYoutubeStatus(data) {
     if (typeof data?.applied === 'boolean' && data.applied !== on) {
       text += ' (restart to apply)';
     }
-    if (data?.lastError) {
-      text += ` (${data.lastError})`;
-    }
     youtubeStatusLine.textContent = text;
     youtubeStatusLine.classList.toggle('seed-status--active', on);
   }
-  if (youtubeAccountLine) {
-    if (data?.signedIn && data?.account) {
-      youtubeAccountLine.textContent = `Account: ${data.account}`;
-    } else if (data?.signedIn) {
-      youtubeAccountLine.textContent = 'Account: signed in';
+  if (youtubePlayError) {
+    const err = String(data?.lastError || '').trim();
+    youtubePlayError.hidden = !err;
+    youtubePlayError.textContent = err ? `Play: ${err}` : '';
+  }
+  const signedIn = Boolean(data?.signedIn);
+  const account = String(data?.account || '').trim();
+  const handle = String(data?.handle || '').trim();
+  const email = String(data?.email || '').trim();
+  const photo = String(data?.photo || '').trim();
+  let state = 'out';
+  if (signedIn && account) state = 'in';
+  else if (signedIn) state = 'wait';
+  if (youtubeSessionCard) {
+    youtubeSessionCard.dataset.state = state;
+  }
+  if (youtubeSessionName) {
+    youtubeSessionName.textContent = account || (signedIn ? 'Channel not identified yet' : 'Not signed in');
+  }
+  if (youtubeSessionHandle) {
+    youtubeSessionHandle.textContent = handle;
+    youtubeSessionHandle.hidden = !handle;
+  }
+  if (youtubeSessionEmail) {
+    youtubeSessionEmail.textContent = email;
+    youtubeSessionEmail.hidden = !email;
+  }
+  if (youtubeSessionState) {
+    if (state === 'in') {
+      youtubeSessionState.textContent = 'This channel is the session the speaker uses.';
+    } else if (state === 'wait') {
+      youtubeSessionState.textContent = 'Cookies saved. Pick a YouTube channel in the JB2 login window, then close it.';
     } else {
-      youtubeAccountLine.textContent = 'Account: not signed in';
+      youtubeSessionState.textContent = 'No Google session. Age-gated tracks will fail.';
+    }
+  }
+  if (youtubeSessionPhoto) {
+    if (youtubePhotoOk(photo)) {
+      youtubeSessionPhoto.innerHTML = `<img src="${escapeHtml(photo)}" alt="">`;
+    } else {
+      const letter = (account || '?').slice(0, 1).toUpperCase();
+      youtubeSessionPhoto.textContent = state === 'out' ? '' : letter;
+      if (state === 'out') youtubeSessionPhoto.innerHTML = '';
     }
   }
   if (internalPlayerInput && typeof data?.internalPlayer === 'boolean') {
@@ -769,9 +812,9 @@ function renderYoutubeStatus(data) {
     internalMusicOnlyInput.checked = data.internalMusicOnly;
   }
   if (youtubeLogoutButton) {
-    youtubeLogoutButton.disabled = !data?.signedIn;
+    youtubeLogoutButton.disabled = !signedIn;
   }
-  if (data?.signedIn) {
+  if (account) {
     clearInterval(youtubeSessionPoll);
   }
 }
@@ -836,7 +879,7 @@ if (youtubeLoginButton) {
       if (!response.ok || payload.exitCode !== 0) {
         throw new Error(payload.message || 'Unable to start YouTube login');
       }
-      setYoutubeFeedback(payload.message || 'Login window opened.');
+      setYoutubeFeedback(payload.message || 'Login window opened. Pick the YouTube channel, then close it.');
       watchYoutubeSession();
     } catch (err) {
       setYoutubeFeedback(err.message);
