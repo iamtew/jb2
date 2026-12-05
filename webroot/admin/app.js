@@ -2916,7 +2916,15 @@ async function seekToPosition(seconds) {
   seekHoldUntil = Date.now() + PLAYBACK_HOLD_MS;
   updateProgressBar();
   const path = `/cmd/ytmd/seek-to/post?seconds=${targetSeconds}`;
-  await sendPlayerCommand(path);
+  try {
+    const response = await fetch(path, { method: 'POST', headers: { Accept: 'application/json' } });
+    await readCommandEnvelope(response);
+  } catch (err) {
+    lastSeekSeconds = null;
+    seekHoldTarget = null;
+    seekHoldUntil = 0;
+    if (output) output.textContent = `Control request failed: ${err.message}`;
+  }
 }
 
 function setDockFolded(folded) {
@@ -3414,6 +3422,10 @@ progressBar.addEventListener('pointerdown', (event) => {
 
 progressBar.addEventListener('input', () => {
   playbackState.position = Number(progressBar.value) || 0;
+  if (!progressPointerDown) {
+    seekHoldTarget = playbackState.position;
+    seekHoldUntil = Date.now() + PLAYBACK_HOLD_MS;
+  }
   const maxDuration = Math.max(1, playbackState.duration || 100);
   progressBar.style.setProperty('--seek', `${(playbackState.position / maxDuration) * 100}%`);
   currentTime.textContent = formatTime(playbackState.position);
@@ -3426,9 +3438,9 @@ async function finishProgressScrub() {
 }
 
 progressBar.addEventListener('pointerup', finishProgressScrub);
-progressBar.addEventListener('pointercancel', () => {
-  progressPointerDown = false;
-});
+progressBar.addEventListener('pointercancel', finishProgressScrub);
+progressBar.addEventListener('lostpointercapture', finishProgressScrub);
+window.addEventListener('pointerup', finishProgressScrub, true);
 
 progressBar.addEventListener('change', async () => {
   if (progressPointerDown) return;
