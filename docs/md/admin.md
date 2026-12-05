@@ -74,7 +74,9 @@ The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
 
-Max song duration, the blacklist, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
+**Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. Control Panel **Now** still starts it right away. See [Requests](requests.md).
+
+Max song duration, the blacklist, play-when-silent, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 

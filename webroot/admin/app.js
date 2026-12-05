@@ -1318,6 +1318,7 @@ function snapshotFromConfig(data) {
   const snap = {
     maxDuration: Number.isFinite(data.maxDuration) ? data.maxDuration : 600,
     blacklist: Array.isArray(data.blacklist) ? data.blacklist.filter(Boolean) : [],
+    playWhenSilent: typeof data.playWhenSilent === 'boolean' ? data.playWhenSilent : true,
   };
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
@@ -1329,6 +1330,7 @@ function settingsDraft() {
   const draft = {
     maxDuration: Number(maxDurationInput.value) || 600,
     blacklist: getCurrentBlacklist().filter(Boolean),
+    playWhenSilent: Boolean(document.getElementById('playWhenSilent')?.checked),
   };
   for (const key of Object.keys(OPEN_ON_START)) {
     draft[key] = Boolean(document.getElementById(key)?.checked);
@@ -1338,6 +1340,7 @@ function settingsDraft() {
 
 function sameSettings(a, b) {
   if (!a || !b || a.maxDuration !== b.maxDuration) return false;
+  if (a.playWhenSilent !== b.playWhenSilent) return false;
   if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
   return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
 }
@@ -1397,6 +1400,8 @@ function applySettingsSnapshot(snap) {
   maxDurationInput.value = String(snap.maxDuration);
   renderBlacklist(snap.blacklist);
   fillOpenOnStart(snap);
+  const playWhenSilent = document.getElementById('playWhenSilent');
+  if (playWhenSilent) playWhenSilent.checked = Boolean(snap.playWhenSilent);
   syncSaveBar();
 }
 
@@ -1436,6 +1441,7 @@ for (const key of Object.keys(OPEN_ON_START)) {
 }
 
 maxDurationInput?.addEventListener('input', syncSaveBar);
+document.getElementById('playWhenSilent')?.addEventListener('change', syncSaveBar);
 
 async function saveSettingsDraft() {
   const draft = settingsDraft();

@@ -5,6 +5,7 @@
   "maxDuration": 600,
   "seedPlaylists": [],
   "clearQueueOnRequest": false,
+  "playWhenSilent": true,
   "twitchChannel": "",
   "twitchOAuth": "",
   "twitchNick": "",

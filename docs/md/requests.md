@@ -1,6 +1,6 @@
 # Requests
 
-Chat `!sr`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2 into the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)). If nothing is playing, the request starts immediately. That includes a leftover YouTube queue: tracks still listed, one selected, paused or stuck at 0:00. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
+Chat `!sr`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2 into the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)). Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
 
 `GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC.
 

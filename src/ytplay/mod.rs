@@ -156,6 +156,12 @@ impl Hub {
             .unwrap_or_default()
     }
 
+    /// Paused or no current row. Loading a track is not silent (`paused` is false then).
+    pub fn is_silent(&self) -> bool {
+        let g = self.inner.lock().expect("player");
+        g.paused || g.index.is_none()
+    }
+
     pub fn contains(&self, video_id: &str) -> bool {
         let g = self.inner.lock().expect("player");
         g.queue
@@ -298,20 +304,17 @@ impl Hub {
 
     /// Insert after current + earlier requests. `now` inserts after current and plays.
     pub fn enqueue(&self, track: Track, now: bool) -> Result<usize, String> {
-        let (at, play) = {
+        let at = {
             let mut g = self.inner.lock().expect("player");
-            if now {
-                let at = g.index.map(|i| i + 1).unwrap_or(0).min(g.queue.len());
-                g.queue.insert(at, track);
-                (at, true)
+            let at = if now {
+                g.index.map(|i| i + 1).unwrap_or(0).min(g.queue.len())
             } else {
-                let at = insert_slot(&g);
-                let idle = g.index.is_none();
-                g.queue.insert(at, track);
-                (at, idle)
-            }
+                insert_slot(&g)
+            };
+            g.queue.insert(at, track);
+            at
         };
-        if play {
+        if now {
             self.play_at(at)?;
         }
         Ok(at)
@@ -534,6 +537,24 @@ mod tests {
         let now = hub.now();
         assert_eq!(now["paused"], true);
         assert_eq!(now["videoId"], "a");
+        assert!(hub.is_silent());
+    }
+
+    #[test]
+    fn silent_when_paused_with_index() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 1));
+            g.index = Some(0);
+            g.paused = true;
+        }
+        assert!(hub.is_silent());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.paused = false;
+        }
+        assert!(!hub.is_silent());
     }
 
     #[test]

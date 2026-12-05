@@ -786,7 +786,8 @@ Transfer-Encoding: chunked\r\n\
         }
         let track =
             ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration);
-        match self.player.enqueue(track, play_now) {
+        let start = play_now || (cfg.play_when_silent && self.player.is_silent());
+        match self.player.enqueue(track, start) {
             Ok(_) => {
                 self.emit_queue();
                 let env = ytmd::build_song_request_response(&video_id, &json!({}), &lookup, None);
@@ -934,7 +935,7 @@ Transfer-Encoding: chunked\r\n\
         let idle = ytmd::playback_idle(&song_payload, &queue_payload)
             || ytmd::song_clock_at_zero(&song_payload);
 
-        if play_now || idle {
+        if play_now || (cfg.play_when_silent && idle) {
             return match self.play_song_now(&video_id, &current_video_id, queue_payload, &lookup) {
                 Ok(env) => {
                     self.emit_queue();

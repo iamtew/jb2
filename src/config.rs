@@ -855,6 +855,9 @@ pub struct Config {
     pub seed_playlists: Vec<SeedPlaylist>,
     #[serde(rename = "clearQueueOnRequest", default)]
     pub clear_queue_on_request: bool,
+    /// When nothing is playing, a song request starts immediately.
+    #[serde(rename = "playWhenSilent", default = "default_true")]
+    pub play_when_silent: bool,
     #[serde(rename = "twitchChannel", default)]
     pub twitch_channel: String,
     #[serde(rename = "twitchOAuth", default)]
@@ -906,6 +909,7 @@ impl Default for Config {
             max_duration: DEFAULT_MAX_DURATION,
             seed_playlists: Vec::new(),
             clear_queue_on_request: false,
+            play_when_silent: true,
             twitch_channel: String::new(),
             twitch_oauth: String::new(),
             twitch_nick: String::new(),
@@ -1091,6 +1095,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("clearQueueOnRequest").and_then(|v| v.as_bool()) {
         cfg.clear_queue_on_request = b;
+    }
+    if let Some(b) = parsed.get("playWhenSilent").and_then(|v| v.as_bool()) {
+        cfg.play_when_silent = b;
     }
     if let Some(b) = parsed.get("openHome").and_then(|v| v.as_bool()) {
         cfg.open_home = b;
@@ -1383,6 +1390,9 @@ mod tests {
         assert!(!bare.open_admin && !bare.open_overlay);
         assert!(!bare.internal_player);
         assert!(bare.internal_music_only);
+        assert!(bare.play_when_silent);
+        apply_patch(&mut cfg, &json!({"playWhenSilent": false}));
+        assert!(!cfg.play_when_silent);
         apply_patch(&mut cfg, &json!({"internalPlayer": true}));
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
