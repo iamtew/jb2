@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -79,6 +80,7 @@ pub struct App {
     pub player: Arc<ytplay::Hub>,
     /// Live overlay position. SQLite is updated only when Stage saves (pointer up).
     overlay_live: Mutex<OverlayLayout>,
+    overlay_seq: AtomicU64,
     /// ponytail: one lock for every queue write. Split if a long purge blocks admin drags.
     queue_lock: Mutex<()>,
     /// GitHub /releases/latest tag. Shared so home and About do not double-fetch.
@@ -108,6 +110,7 @@ impl App {
             audio,
             player,
             overlay_live: Mutex::new(overlay_live),
+            overlay_seq: AtomicU64::new(0),
             queue_lock: Mutex::new(()),
             update_cache: Mutex::new(None),
             queue_feed: Mutex::new(QueueFeed { rev: 0, body: None }),
@@ -201,7 +204,7 @@ impl App {
             return;
         };
         let mut writer = request.into_writer();
-        let overlay = self.overlay_live().to_json();
+        let overlay = self.overlay_json();
         let snapshot = events::pad_sse_frame(&format!("event: overlay\ndata: {overlay}\n\n"));
         let ok = writer
             .write_all(
@@ -782,26 +785,43 @@ Transfer-Encoding: chunked\r\n\
         self.overlay_live.lock().expect("overlay").clone()
     }
 
-    fn publish_overlay(&self, layout: OverlayLayout, save: bool) -> Result<OverlayLayout, String> {
-        let layout = {
-            let mut live = self.overlay_live.lock().expect("overlay");
-            let layout = config::normalize_overlay_layout(layout);
-            *live = layout.clone();
-            layout
-        };
-        self.finish_overlay(layout, save)
+    fn overlay_json(&self) -> Value {
+        overlay_json_with_seq(&self.overlay_live(), self.overlay_seq.load(Ordering::SeqCst))
     }
 
-    fn finish_overlay(&self, layout: OverlayLayout, save: bool) -> Result<OverlayLayout, String> {
+    fn commit_overlay(&self, layout: OverlayLayout) -> (OverlayLayout, Value) {
+        let mut live = self.overlay_live.lock().expect("overlay");
+        *live = layout.clone();
+        let seq = self.overlay_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        (layout, overlay_json_with_seq(&live, seq))
+    }
+
+    fn publish_overlay(&self, layout: OverlayLayout, save: bool) -> Result<OverlayLayout, String> {
+        let layout = config::normalize_overlay_layout(layout);
+        let (layout, payload) = self.commit_overlay(layout);
+        self.finish_overlay(layout, save, payload)
+    }
+
+    fn finish_overlay(
+        &self,
+        layout: OverlayLayout,
+        save: bool,
+        payload: Value,
+    ) -> Result<OverlayLayout, String> {
         if save {
-            let saved = self.store.update(|cfg| {
+            match self.store.update(|cfg| {
                 cfg.overlay_layout = layout.clone();
                 cfg.audio_visualizer.enabled = config::any_viz_visible(&layout);
                 Ok(())
-            })?;
-            self.sync_audio(&saved, &json!({ "audioVisualizer": {} }));
+            }) {
+                Ok(saved) => self.sync_audio(&saved, &json!({ "audioVisualizer": {} })),
+                Err(e) => {
+                    self.emit("overlay", payload);
+                    return Err(e);
+                }
+            }
         }
-        self.emit("overlay", layout.to_json());
+        self.emit("overlay", payload);
         Ok(layout)
     }
 
@@ -816,7 +836,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn overlay_get(&self) -> Dispatch {
-        Dispatch::Json(200, Envelope::ok_data(self.overlay_live().to_json()))
+        Dispatch::Json(200, Envelope::ok_data(self.overlay_json()))
     }
 
     fn overlay_put(&self, body: &[u8]) -> Dispatch {
@@ -834,17 +854,18 @@ Transfer-Encoding: chunked\r\n\
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         // Merge and store under one lock so a slower put cannot publish a stale layout.
-        let layout = {
+        let (layout, payload) = {
             let mut live = self.overlay_live.lock().expect("overlay");
             let layout = config::normalize_overlay_layout(config::overlay_layout_from_value(
                 live.clone(),
                 &parsed,
             ));
             *live = layout.clone();
-            layout
+            let seq = self.overlay_seq.fetch_add(1, Ordering::SeqCst) + 1;
+            (layout, overlay_json_with_seq(&live, seq))
         };
-        match self.finish_overlay(layout, save) {
-            Ok(layout) => Dispatch::Json(200, Envelope::ok_data(layout.to_json())),
+        match self.finish_overlay(layout, save, payload.clone()) {
+            Ok(_) => Dispatch::Json(200, Envelope::ok_data(payload)),
             Err(e) => Dispatch::Json(200, Envelope::fail(format!("failed to save overlay: {e}"))),
         }
     }
@@ -1937,6 +1958,12 @@ fn attach_link_preview(
     }
     env.data = Some(data);
     env
+}
+
+fn overlay_json_with_seq(layout: &OverlayLayout, seq: u64) -> Value {
+    let mut v = layout.to_json();
+    v["seq"] = json!(seq);
+    v
 }
 
 fn request_place_sentence(items: &[Value], now: &Value, video_id: &str) -> Option<String> {

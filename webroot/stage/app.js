@@ -110,6 +110,7 @@
   let canvasScale = 1;
   let editTarget = "overlay";
   let vizSeq = 1;
+  let hydrated = false;
 
   function refreshNow() {
     if (window.JB2NowPlaying) window.JB2NowPlaying.refresh();
@@ -530,6 +531,7 @@
   }
 
   function putLayout(save) {
+    if (!hydrated) return Promise.resolve();
     if (putFlight) {
       putAgain = putAgain === true || Boolean(save);
       return putFlight;
@@ -574,6 +576,7 @@
   }
 
   function setCanvasSize(w, h) {
+    if (!hydrated) return;
     if (w === layout.canvasW && h === layout.canvasH) return;
     const sx = w / layout.canvasW;
     const sy = h / layout.canvasH;
@@ -609,6 +612,7 @@
   }
 
   overlayBox.addEventListener("pointerdown", (ev) => {
+    if (!hydrated) return;
     if (editTarget !== "overlay") return;
     if (ev.button !== 0) return;
     ev.preventDefault();
@@ -696,6 +700,7 @@
 
   if (vizStack) {
     vizStack.addEventListener("pointerdown", (ev) => {
+      if (!hydrated) return;
       const box = ev.target.closest("[data-viz-id]");
       if (!box) return;
       const id = box.dataset.vizId;
@@ -1075,11 +1080,13 @@
   fetch("/api/overlay")
     .then((res) => res.json())
     .then((env) => {
+      if (drag || putFlight) return;
       if (!env || env.exitCode !== 0 || !env.data) return;
       readLayout(env.data);
     })
     .catch(() => {})
     .finally(() => {
+      hydrated = true;
       syncToolbar();
       applyLook();
       applyPanelBox();

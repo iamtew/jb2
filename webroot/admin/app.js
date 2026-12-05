@@ -1190,6 +1190,7 @@ if (chatCmdsPill) {
 
 let volumeBusy = false;
 let volumeQueued = null;
+let volumeConfirmed = 100;
 
 function clampVolume(n) {
   const v = Math.round(Number(n));
@@ -1227,8 +1228,9 @@ async function flushVolume() {
   volumeBusy = true;
   try {
     await saveVolume(v);
+    volumeConfirmed = v;
   } catch (_) {
-    /* keep the slider where Meat Bag left it */
+    if (volumeQueued == null) setVolumeUi(volumeConfirmed);
   }
   volumeBusy = false;
   if (volumeQueued != null) flushVolume();
@@ -1252,8 +1254,9 @@ async function initVolumePill() {
   try {
     const response = await fetch('/api/config');
     const payload = await response.json();
-    if (response.ok && payload.exitCode === 0) {
-      setVolumeUi(payload.data?.internalVolume ?? 100);
+    if (response.ok && payload.exitCode === 0 && !volumeBusy && volumeQueued == null) {
+      volumeConfirmed = clampVolume(payload.data?.internalVolume ?? 100);
+      setVolumeUi(volumeConfirmed);
     }
   } catch (_) {
     setVolumeUi(100);
@@ -1687,7 +1690,7 @@ let lastSeekAt = 0;
 const PROGRESS_STALL_MS = 1800;
 // Leftover POSITION_CHANGED / stale PLAYER_STATE_CHANGED after a click snap the glow back.
 const PLAYBACK_HOLD_MS = 2500;
-const SEEK_CATCHUP_S = 1.5;
+const SEEK_CATCHUP_S = 0.4;
 
 function mayApplyPosition(next) {
   if (progressPointerDown) return false;

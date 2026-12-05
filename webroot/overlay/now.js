@@ -21,7 +21,6 @@
     songDuration: 0,
     position: 0,
     pauseFadeTimer: null,
-    progressStallTimer: null,
     isPaused: true,
     hasSignal: false,
     fadeGeneration: 0,
@@ -33,8 +32,6 @@
   };
   // Hold last track through YTMD's between-song pause blip; retune if the desk gap feels wrong.
   const PAUSE_COPY_GRACE_MS = 2000;
-  // YTMD position ticks are often ~1s; keep headroom so we don't false-pause between ticks.
-  const PROGRESS_STALL_MS = 1800;
 
   let look = {
     playingOpacity: 1,
@@ -183,15 +180,6 @@
     applyVisual({ duration: ok ? timings.fadeInDuration : 0 });
   }
 
-  // YTMD sends POSITION_CHANGED while playing and stops when paused — that is the truth signal.
-  function notePlaybackProgress() {
-    window.clearTimeout(state.progressStallTimer);
-    state.progressStallTimer = window.setTimeout(() => {
-      if (state.isPaused) return;
-      handlePlaybackState(true);
-    }, PROGRESS_STALL_MS);
-  }
-
   function formatTime(sec) {
     const total = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
     const m = Math.floor(total / 60);
@@ -269,6 +257,8 @@
     window.requestAnimationFrame(repaintText);
   }
 
+  let songFetch = 0;
+
   function applyInternalSong(data) {
     setHasSignal(Boolean(data.hasSignal));
     if (data.hasSignal) {
@@ -282,27 +272,33 @@
       updateMarker();
       updateRemainingTime();
       handlePlaybackState(Boolean(data.paused));
-      if (!data.paused) notePlaybackProgress();
     }
   }
 
   function openInternalEvents() {
     const events = new EventSource("/api/events");
     events.addEventListener("song", (event) => {
+      songFetch += 1;
       try {
         applyInternalSong(JSON.parse(event.data || "{}"));
       } catch (_) {}
     });
     events.onopen = () => {
       emit({ status: "connected", url: "/api/events" });
+      const token = songFetch + 1;
+      songFetch = token;
       fetch("/api/internal/now")
         .then((r) => r.json())
         .then((env) => {
+          if (token !== songFetch) return;
           if (env && env.data) applyInternalSong(env.data);
         })
         .catch(() => {});
     };
-    events.onerror = () => setHasSignal(false);
+    events.onerror = () => {
+      if (events.readyState === EventSource.CONNECTING) return;
+      setHasSignal(false);
+    };
   }
 
   function connect() {

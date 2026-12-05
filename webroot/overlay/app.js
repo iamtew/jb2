@@ -39,9 +39,17 @@
   }
 
   const BASE_W = 500;
+  let layoutSeq = 0;
+  let sawOverlayEvent = false;
 
-  function applyLayout(layout) {
+  function applyLayout(layout, fromEvent) {
     if (!songInfo || !layout) return;
+    const seq = Number(layout.seq);
+    if (Number.isFinite(seq) && seq > 0) {
+      if (seq < layoutSeq) return;
+      layoutSeq = seq;
+    }
+    if (fromEvent) sawOverlayEvent = true;
     const x = Number(layout.x);
     const y = Number(layout.y);
     const panelW = Number(layout.panelW);
@@ -129,12 +137,13 @@
     fetch("/api/overlay")
       .then((res) => res.json())
       .then((env) => {
-        if (env && env.exitCode === 0) applyLayout(env.data);
+        if (sawOverlayEvent) return;
+        if (env && env.exitCode === 0) applyLayout(env.data, false);
       })
       .catch(() => {});
     window.addEventListener("jb2-overlay", (event) => {
       try {
-        applyLayout(event.detail || {});
+        applyLayout(event.detail || {}, true);
       } catch (err) {
         log({ error: "overlay layout parse", details: String(err) });
       }
