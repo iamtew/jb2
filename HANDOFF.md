@@ -1,28 +1,28 @@
 # Handoff
 
-This file is the project todo. Meat Bag **todo** means add or update items here with enough context for the next Clanker. Do not create a separate TODO.md.
+This file is the project todo. Meat Bag **todo** means add or update items here with enough context for the next Clanker (what, where, why, done-when). Do not create a separate TODO.md.
 
 Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.md](AGENTS.md). Audio: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc). Admin chrome: [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc). Clean compile: [`.cursor/rules/clean-build.mdc`](.cursor/rules/clean-build.mdc).
 
-## Campaign: internal speaker
+## Open
 
-Live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear fallback deleted **2026-12-05**. Stored `internalPlayer=false` migrates on. Catalog/search walkers live in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` stays a hub alias for Stream Deck / Streamer.bot on 42420 (`/cmd/jb/*` too).
+None.
 
-## Control Panel polish
+## Now
 
-Landed **2026-12-05**: page heading + status, Settings groups (Look / Open on start / Playback / Song limits / Import), in-app `<dialog>` for remove login and queue Clear. Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc). Docs shots **2026-12-05**: [`just screenshots`](scripts/docs-shots.ps1) starts a throwaway JB2 (temp sqlite, spare port), writes current chrome including `#youtube` and the Music menu on the queue figure.
+Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear is gone. Stored `internalPlayer=false` migrates on. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are hub aliases on 42420.
 
-## Build
+Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
-`cargo build` / `just build` / `cargo test` stay warning-clean. Fix warnings in the slice that introduced them.
+`just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts a **throwaway** JB2: temp sqlite, spare port, `-quiet`, `-bind 127.0.0.1`. Never reuse `:42420` or the Meat Bag store. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
 
-## Regression watch (speaker)
+`cargo build` / `just build` / `cargo test` stay warning-clean.
+
+## Do not
 
 Live audio is the play check. Unit tests passing is not.
 
-2026-12-05: seek-bar “robustness” set `want` on decoder `SeekFrom::End`, restarted googlevideo Range at EOF, 403, no music. Restore from the last commit that actually played.
-
-Do not stack seek-coalesce / fill-loop rewrites on a working stream.
+2026-12-05: seek-bar “robustness” set `want` on decoder `SeekFrom::End`, restarted googlevideo Range at EOF, 403, no music. Restore [`src/ytplay/audio.rs`](src/ytplay/audio.rs) from the last commit that actually played. Do not stack seek-coalesce / fill-loop rewrites on a working stream. Full list: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
 
 ## Speaker
 
@@ -55,7 +55,8 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 | [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
 | [`src/config.rs`](src/config.rs) | `internalPlayer` (always true after migrate), `internalMusicOnly`, `internalVolume` |
 | [`src/server.rs`](src/server.rs) | `/api/internal/*`; `/cmd/ytmd` mapped to the hub |
-| [`src/tray.rs`](src/tray.rs) | process Restart; boots hidden sig WebView2 |
-| [`webroot/admin/index.html`](webroot/admin/index.html) | Control Panel tabs |
+| [`src/tray.rs`](src/tray.rs) | process Restart; `-quiet`; boots hidden sig WebView2 |
+| [`scripts/docs-shots.ps1`](scripts/docs-shots.ps1) | `just screenshots` → `docs/img` |
+| [`webroot/admin/index.html`](webroot/admin/index.html) | Control Panel pages |
 | [`webroot/admin/app.js`](webroot/admin/app.js) | SSE `song` + `/api/internal/now` |
 | [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
