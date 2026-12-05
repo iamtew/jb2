@@ -1699,6 +1699,9 @@ Transfer-Encoding: chunked\r\n\
                 Envelope::fail("no seed tracks remembered for this playlist"),
             );
         }
+        if self.speaker_internal() {
+            return self.seed_remove_internal(&target);
+        }
         let _queue_edit = self.queue_lock.lock().expect("queue");
         let mut removed = 0i32;
         let mut refused: HashSet<String> = HashSet::new();
@@ -1779,6 +1782,46 @@ Transfer-Encoding: chunked\r\n\
                 "no matching seed tracks in the queue".into()
             };
             return Dispatch::Json(200, Envelope::fail(message));
+        }
+        Dispatch::Json(
+            200,
+            Envelope::ok_msg(
+                format!("Removed {removed} seed tracks from queue"),
+                json!({"removed": removed, "seedModeActive": self.seed.is_active()}),
+            ),
+        )
+    }
+
+    fn seed_remove_internal(&self, target: &HashSet<String>) -> Dispatch {
+        let current = self.player.current_video_id().to_lowercase();
+        let mut idxs: Vec<usize> = self
+            .player
+            .queue_items()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| {
+                let id = row.get("videoId")?.as_str()?.to_lowercase();
+                if target.contains(&id) && id != current {
+                    Some(i)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        idxs.reverse();
+        let mut removed = 0i32;
+        for i in idxs {
+            if self.player.remove_at(i).is_ok() {
+                removed += 1;
+            }
+        }
+        let queue = json!({"items": self.player.queue_items()});
+        self.seed
+            .sync_from_queue(&queue, &self.player.current_video_id());
+        self.emit_queue();
+        self.emit_seed();
+        if removed == 0 {
+            return Dispatch::Json(200, Envelope::fail("no matching seed tracks in the queue"));
         }
         Dispatch::Json(
             200,
@@ -2683,6 +2726,11 @@ Transfer-Encoding: chunked\r\n\
             return add.err.clone();
         }
         self.seed.register_enqueue(playlist_id, &add.landed);
+        if self.speaker_internal() {
+            self.seed
+                .sync_from_queue(&add.queue, &add.current_video_id);
+            return add.err.clone();
+        }
         let order_err = if ytmd::resolve_current_queue_index(&add.queue, &add.current_video_id) >= 0
         {
             self.reconcile_upcoming(add.queue.clone(), &add.current_video_id)
