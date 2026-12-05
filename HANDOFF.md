@@ -14,9 +14,11 @@ Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is th
 
 Tray **Restart** stops HTTP, drops the single-instance mutex, spawns this exe, then quits. Internal queue is JB2’s list: play by index, previous/current/next on the panel, new rodio sink per track, `event: queue` refresh on auto-advance. Volume pill next to Chat cmds; `internalVolume` 0–100 on config, rodio `set_volume`; pear only gets existing `POST /api/v1/volume`.
 
-**Next (code):** none from the live-check list. Wait on Meat Bag.
+Cookie-only InnerTube failed the bot-check live-check. WEB posts send **SAPISIDHASH** + Origin. Login window opens YouTube Music after SAPISID so Music cookies exist. YouTube tab shows a session card (channel, @handle, email, photo). Play errors stay off the speaker line.
 
-**Next (Meat Bag):** tray Restart, two-plus queued tracks with audio on each and the queue list moving, volume pill next to Chat cmds.
+**Next (code):** none from this slice.
+
+**Next (Meat Bag):** Login again, wait until the card shows the **channel name**, then play. Also still: tray Restart, two-plus queued tracks, volume pill.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 
@@ -31,9 +33,9 @@ Agents: update this file when a slice lands. Keep the spec in sync.
 | 4 queue / seed | done | Local queue only. Next/prev/seed. No pear queue writes. |
 | 5 overlay | done | Overlay + admin now-playing from `/api/events` `song` when internal. |
 | 6 YouTube tab | done | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox is gone. |
-| 7 session | done | Netscape cookies on InnerTube. Login window dumps SAPISID. Account line from `account/account_menu`. |
+| 7 session | done | Netscape cookies + SAPISIDHASH. Login dumps SAPISID then Music. Card from `account_menu`. |
 
-127 unit tests green at last land. Live stream check still needed for queue-after-first and Restart.
+128 unit tests green at last land. Live stream check: Login → card shows channel → play without LOGIN_REQUIRED.
 
 ## Speaker (chosen)
 
@@ -45,20 +47,20 @@ Cipher WebView2 is **not** the login window. Login (level 7) is a **visible** We
 
 ## Control Panel tab (level 6)
 
-`#youtube` mirrors Twitch. Switch is `POST /api/config` `{internalPlayer}`. Status is `GET /api/internal/status` (`internalPlayer`, `applied`, `signedIn`, `account`, `lastError`). “Restart to apply” when sqlite ≠ process snapshot. Do not scrape `/api/ytmd`.
+`#youtube` mirrors Twitch. Switch is `POST /api/config` `{internalPlayer}`. Status is `GET /api/internal/status` (`internalPlayer`, `applied`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError`). “Restart to apply” when sqlite ≠ process snapshot. Do not scrape `/api/ytmd`.
 
 ## Session (level 7)
 
 Unsigned InnerTube still works with no file. Age-gated / `LOGIN_REQUIRED` need Login.
 
-1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks account + channel, then closes the window.
-2. Poll cookies (`music.youtube.com`, `youtube.com`, `google.com`, `accounts.google.com`) until `SAPISID` / `__Secure-3PAPISID`.
+1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks the **channel that should play music**. After SAPISID, the window loads YouTube Music, then they close it.
+2. Poll cookies (`music.youtube.com`, `youtube.com`, `www.youtube.com`, `google.com`, `accounts.google.com`) until `SAPISID` / `__Secure-3PAPISID`.
 3. Write Netscape `youtube.cookies` beside `jb2.sqlite`. Never git. Never `public_json`.
-4. InnerTube sends `Cookie` when the file is present. Cipher unwrap stays the hidden `sig` view.
-5. Account name from InnerTube `account/account_menu`.
+4. InnerTube WEB posts send `Cookie` plus `Authorization: SAPISIDHASH …` and Origin. Cipher unwrap stays the hidden `sig` view.
+5. Channel name, handle, email, photo from InnerTube `account/account_menu`.
 6. **Remove login** (`POST /api/internal/logout`) deletes the file and clears the header. Does not flip `internalPlayer`.
 
-No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` string on ureq. No SAPISIDHASH unless Cookie-only fails in a live-check.
+No pasted cookies. No Google OAuth client in JB2. One cookie file. Cookie-only failed LOGIN_REQUIRED; SAPISIDHASH is required.
 
 ## Known gaps (code already landed)
 

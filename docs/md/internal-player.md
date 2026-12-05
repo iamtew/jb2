@@ -44,16 +44,16 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Music-only checkbox, Login / Remove login. Tray **Restart** relaunches the process (needed after the speaker switch). Music-only applies immediately.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then the `internalPlayer` switch and Music-only. Play errors sit under the speaker line, not inside the account name. Tray **Restart** relaunches the process (needed after the speaker switch). Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100) on that same save; it sets the internal rodio sink. Pear only if `/api/v1/volume` already exists.
+`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100) on that same save; it sets the internal rodio sink. Pear only if `/api/v1/volume` already exists.
 
 ## Session
 
 Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-quality itags.
 
-- **Login:** visible WebView2, YouTube channel switcher, operator picks account and channel, closes the window.
-- Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube calls send `Cookie` when that file exists.
+- **Login:** visible WebView2, YouTube channel switcher, then YouTube Music. Operator picks the **channel that should play music** and closes the window. The session card must show that channel.
+- Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube WEB calls send `Cookie` plus `SAPISIDHASH` (Cookie-only was not enough for the bot-check).
 - Cipher unwrap stays the hidden 1×1 WebView2. Login is a second, visible view.
 - **Remove login** deletes the cookie file. It does not turn the internal speaker off.
 - Unsigned must keep working when no file is present.
