@@ -381,6 +381,7 @@ Transfer-Encoding: chunked\r\n\
             ("GET", "/api/internal/player-script") => self.player_script(),
             ("GET", "/api/internal/now") => Dispatch::Json(200, Envelope::ok_data(self.player.now())),
             ("GET", "/api/internal/status") => Dispatch::Json(200, Envelope::ok_data(self.internal_status())),
+            ("POST", "/api/internal/login") => self.internal_login(),
             ("POST", "/api/internal/logout") => {
                 ytplay::session::logout();
                 Dispatch::Json(200, Envelope::ok_data(self.internal_status()))
@@ -436,6 +437,13 @@ Transfer-Encoding: chunked\r\n\
                 )),
             ),
             _ => Dispatch::Static,
+        }
+    }
+
+    fn internal_login(&self) -> Dispatch {
+        match ytplay::login::start() {
+            Ok(msg) => Dispatch::Json(200, Envelope::ok_msg(&msg, self.internal_status())),
+            Err(e) => Dispatch::Json(500, Envelope::fail(e)),
         }
     }
 

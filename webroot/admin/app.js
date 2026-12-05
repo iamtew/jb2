@@ -764,6 +764,9 @@ function renderYoutubeStatus(data) {
   if (youtubeLogoutButton) {
     youtubeLogoutButton.disabled = !data?.signedIn;
   }
+  if (data?.signedIn) {
+    clearInterval(youtubeSessionPoll);
+  }
 }
 
 async function loadYoutubePanel() {
@@ -802,6 +805,36 @@ if (internalPlayerInput) {
       setYoutubeFeedback(err.message);
     }
   });
+}
+
+if (youtubeLoginButton) {
+  youtubeLoginButton.addEventListener('click', async () => {
+    try {
+      const response = await fetch('/api/internal/login', { method: 'POST' });
+      const payload = await response.json();
+      if (!response.ok || payload.exitCode !== 0) {
+        throw new Error(payload.message || 'Unable to start YouTube login');
+      }
+      setYoutubeFeedback(payload.message || 'Login window opened.');
+      watchYoutubeSession();
+    } catch (err) {
+      setYoutubeFeedback(err.message);
+    }
+  });
+}
+
+let youtubeSessionPoll = 0;
+
+function watchYoutubeSession() {
+  let n = 0;
+  clearInterval(youtubeSessionPoll);
+  youtubeSessionPoll = setInterval(async () => {
+    n += 1;
+    await loadYoutubePanel();
+    if (n >= 60) {
+      clearInterval(youtubeSessionPoll);
+    }
+  }, 2000);
 }
 
 if (youtubeLogoutButton) {
