@@ -1,6 +1,8 @@
 # Agent notes
 
-Single-developer project. Work directly on `master`; do not create feature branches or pull requests unless explicitly asked.
+This branch (`internal-yt`) is the internal YouTube speaker experiment. Do not merge to `master` until Meat Bag says ship it. Pear remains the default; `internalPlayer` stays off unless the operator turns it on. Handoff: [HANDOFF.md](HANDOFF.md). Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
+
+Single-developer project. On `master`, do not create feature branches or pull requests unless explicitly asked. This experiment branch is the exception.
 
 ## Shipping
 
