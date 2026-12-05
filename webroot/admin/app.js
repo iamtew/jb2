@@ -46,7 +46,6 @@ const queueCount = document.getElementById('queueCount');
 const clearQueueButton = document.getElementById('clearQueueButton');
 const previousToggle = document.getElementById('previousToggle');
 const showPreviousInput = document.getElementById('showPrevious');
-const queuePage = document.getElementById('page-queue');
 const blacklistInput = document.getElementById('blacklistInput');
 const addBlacklistButton = document.getElementById('addBlacklistButton');
 const blacklistList = document.getElementById('blacklistList');
@@ -1565,8 +1564,6 @@ let queueRefreshToken = 0;
 let queueRev = 0;
 let nowPlayingRefreshToken = 0;
 let previousQueueExpanded = readShowPrevious();
-// Stay on the newest played song until a real scroll moves off the bottom.
-let historyFollow = true;
 let previousQueueRendered = false;
 let queueActionFeedback = null;
 let queueActionFeedbackTimer = null;
@@ -1908,15 +1905,16 @@ function writeShowPrevious(on) {
   if (showPreviousInput) showPreviousInput.checked = Boolean(on);
 }
 
-function setHistoryOpen(open) {
-  queuePage?.classList.toggle('is-history-open', Boolean(open));
-}
-
-function bindHistoryFollow(el) {
-  el.addEventListener('scroll', () => {
-    if (el.clientHeight === 0) return;
-    historyFollow = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  }, { passive: true });
+function revealCurrentSong() {
+  if (!previousQueueExpanded) return;
+  const page = document.getElementById('page-queue');
+  if (!page?.classList.contains('active')) return;
+  const row = queueList?.querySelector('#queue-now');
+  if (!row) return;
+  const r = row.getBoundingClientRect();
+  const p = page.getBoundingClientRect();
+  if (r.top >= p.top && r.bottom <= p.bottom) return;
+  row.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 function setPreviousQueueExpanded(expanded, button = null, sublist = null) {
@@ -1948,11 +1946,7 @@ function handleQueueToggle(event) {
   event.preventDefault();
   setPreviousQueueExpanded(sublist.hidden, button, sublist);
   writeShowPrevious(previousQueueExpanded);
-  setHistoryOpen(previousQueueExpanded);
-  if (previousQueueExpanded) {
-    historyFollow = true;
-    sublist.scrollTop = sublist.scrollHeight;
-  }
+  if (previousQueueExpanded) revealCurrentSong();
 }
 
 function shouldHandleQueueAction(event) {
@@ -2205,9 +2199,6 @@ if (previousToggle) {
       const sublist = queueList?.querySelector('[data-previous-list]');
       if (sublist) {
         setPreviousQueueExpanded(true, previousToggle, sublist);
-        setHistoryOpen(true);
-        historyFollow = true;
-        sublist.scrollTop = sublist.scrollHeight;
       }
     }
   });
@@ -2343,7 +2334,6 @@ function renderQueue() {
 
   if (playbackState.queueStatus === 'unavailable') {
     syncPreviousToggle(false);
-    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">pear-desktop queue unavailable. Check that the player is reachable.</div>`;
     return;
@@ -2351,7 +2341,6 @@ function renderQueue() {
 
   if (playbackState.queueStatus === 'error') {
     syncPreviousToggle(false);
-    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Unable to load queue. Retrying…</div>`;
     return;
@@ -2359,7 +2348,6 @@ function renderQueue() {
 
   if (!playbackState.queue?.length || playbackState.queueStatus === 'empty') {
     syncPreviousToggle(false);
-    setHistoryOpen(false);
     setQueueCount(0);
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue is empty.</div>`;
     return;
@@ -2374,6 +2362,7 @@ function renderQueue() {
   const buildItem = (item, kind) => {
     const displayText = escapeHtml([queueArtistName(item), item.title].filter(Boolean).join(' - '));
     const classes = [`queue-item`, kind === 'current' ? 'is-current' : '', kind === 'previous' ? 'is-previous' : ''].filter(Boolean).join(' ');
+    const currentId = kind === 'current' ? ' id="queue-now"' : '';
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
     const videoId = escapeHtml(item?.videoId || '');
     const actionsDisabled = !Number.isFinite(item?.queueIndex);
@@ -2392,7 +2381,7 @@ function renderQueue() {
       ? `<span class="queue-duration">${formatTime(duration)}</span>`
       : '';
     return `
-      <div class="${classes}"${dragAttrs}>
+      <div class="${classes}"${currentId}${dragAttrs}>
         <div class="queue-row">
           ${dragHandle}
           <div class="queue-meta">${displayText || 'Untitled'}</div>
@@ -2432,25 +2421,12 @@ function renderQueue() {
   const appendAttrs = lastQueueIndex >= 0
     ? ` data-queue-draggable="true" data-queue-index="${appendIndex}"`
     : '';
-  const nextInner = nextItems.length > 0
+  const nextMarkup = nextItems.length > 0
     ? `${nextItems.map((entry) => buildItem(entry, 'next')).join('')}<div class="queue-item queue-append"${appendAttrs} aria-label="Drop at end of queue"></div>`
     : `<div class="queue-item"${appendAttrs}><div class="queue-meta">No upcoming songs.</div></div>`;
-  const nextMarkup = `<div class="queue-upcoming" data-upcoming-list>${nextInner}</div>`;
-
-  const prevBox = queueList.querySelector('[data-previous-list]');
-  const nextBox = queueList.querySelector('[data-upcoming-list]');
-  const historyScroll = prevBox ? prevBox.scrollTop : 0;
-  const upcomingScroll = nextBox ? nextBox.scrollTop : 0;
 
   queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
-  setHistoryOpen(previousExpanded);
-  const prevNext = queueList.querySelector('[data-previous-list]');
-  const upNext = queueList.querySelector('[data-upcoming-list]');
-  if (previousExpanded && prevNext) {
-    prevNext.scrollTop = historyFollow ? prevNext.scrollHeight : historyScroll;
-    bindHistoryFollow(prevNext);
-  }
-  if (previousExpanded && upNext) upNext.scrollTop = upcomingScroll;
+  if (previousExpanded) requestAnimationFrame(revealCurrentSong);
 }
 
 function flushQueuePaint() {

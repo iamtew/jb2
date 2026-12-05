@@ -1552,49 +1552,9 @@ body.is-queue-dragging .queue-item.queue-append {
   display: none;
 }
 
-/* History open: played songs and upcoming each scroll. The current row stays between them. */
-#page-queue.active.is-history-open {
-  overflow: hidden;
-}
-
-#page-queue.active.is-history-open > .panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-#page-queue.active.is-history-open .queue-toolbar {
-  flex: 0 0 auto;
-}
-
-#page-queue.active.is-history-open .queue-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-}
-
-#page-queue.active.is-history-open .queue-sublist[data-previous-list] {
-  flex: 0 1 auto;
-  max-height: 45%;
-  min-height: 0;
-  overflow: auto;
-}
-
-#page-queue.active.is-history-open .queue-item.is-current {
-  flex: 0 0 auto;
-}
-
-.queue-upcoming {
-  display: flex;
-  flex-direction: column;
-}
-
-#page-queue.active.is-history-open .queue-upcoming {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
+/* Room so scrollIntoView can park the current song in the middle of the page. */
+#queue-now {
+  scroll-margin-block: 30vh;
 }
 
 .queue-empty-state {
