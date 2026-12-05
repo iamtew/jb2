@@ -525,21 +525,19 @@ impl NativeAudio {
         self.total = None;
     }
 
-    pub fn seek(&mut self, seconds: f64) -> Result<bool, String> {
+    pub fn seek(&mut self, seconds: f64) -> Result<(), String> {
         let mut seconds = seconds.max(0.0);
         if let Some(total) = self.total {
             seconds = seconds.min((total - 0.25).max(0.0));
         }
         if self.sink.empty() {
-            return Ok(false);
+            return Err("seek: empty".into());
         }
-        match self.sink.try_seek(Duration::from_secs_f64(seconds)) {
-            Ok(()) => {
-                self.arm_clock(seconds, self.clock_running);
-                Ok(true)
-            }
-            Err(_) => Ok(false),
-        }
+        self.sink
+            .try_seek(Duration::from_secs_f64(seconds))
+            .map_err(|err| format!("seek: {err}"))?;
+        self.arm_clock(seconds, self.clock_running);
+        Ok(())
     }
 
     pub fn pos(&self) -> f64 {

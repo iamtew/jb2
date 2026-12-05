@@ -51,6 +51,8 @@ struct Inner {
     generation: u64,
     last_error: String,
     volume: f32,
+    /// Playhead to publish while `audio` is taken out for a blocking seek.
+    seek_pos: Option<f64>,
 }
 
 pub struct Hub {
@@ -71,6 +73,7 @@ impl Hub {
                 generation: 0,
                 last_error: String::new(),
                 volume: 1.0,
+                seek_pos: None,
             }),
             events,
         });
@@ -99,7 +102,12 @@ impl Hub {
             ),
             None => (String::new(), String::new(), String::new(), 0.0),
         };
-        let pos = g.audio.as_ref().map(|a| a.pos()).unwrap_or(0.0);
+        let pos = g
+            .audio
+            .as_ref()
+            .map(|a| a.pos())
+            .or(g.seek_pos)
+            .unwrap_or(0.0);
         let total = g
             .audio
             .as_ref()
@@ -194,21 +202,30 @@ impl Hub {
     }
 
     pub fn seek(&self, seconds: f64) -> Result<(), String> {
+        let seconds = seconds.max(0.0);
         let (mut audio, gen) = {
             let mut g = self.inner.lock().expect("player");
+            g.seek_pos = Some(seconds);
             (g.audio.take(), g.generation)
         };
-        if let Some(a) = audio.as_mut() {
-            let _ = a.seek(seconds)?;
-        }
+        let seek_err = match audio.as_mut() {
+            Some(a) => a.seek(seconds).err(),
+            None => None,
+        };
         {
             let mut g = self.inner.lock().expect("player");
             if g.generation == gen && g.audio.is_none() {
                 g.audio = audio;
             }
+            if g.generation == gen {
+                g.seek_pos = None;
+            }
         }
         self.emit_song();
-        Ok(())
+        match seek_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     pub fn skip(&self, delta: i32) -> Result<(), String> {
@@ -477,6 +494,7 @@ mod tests {
             generation: 0,
             last_error: String::new(),
             volume: 1.0,
+            seek_pos: None,
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -497,6 +515,7 @@ mod tests {
             generation: 0,
             last_error: String::new(),
             volume: 1.0,
+            seek_pos: None,
         };
         assert_eq!(insert_slot(&g), 2);
     }
@@ -531,5 +550,20 @@ mod tests {
         assert_eq!(items[1]["kind"], "current");
         assert_eq!(items[0]["videoId"], items[1]["videoId"]);
         assert_eq!(items[1]["title"], "B");
+    }
+
+    #[test]
+    fn now_keeps_seek_target_without_audio() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 90));
+            g.index = Some(0);
+            g.generation = 1;
+            g.seek_pos = Some(42.0);
+        }
+        let now = hub.now();
+        assert_eq!(now["position"], 42.0);
+        assert_eq!(now["videoId"], "a");
     }
 }
