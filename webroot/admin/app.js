@@ -119,6 +119,9 @@ const seedInputFeedback = document.getElementById('seedInputFeedback');
 const clearQueueOnRequestCheckbox = document.getElementById('clearQueueOnRequestCheckbox');
 const seedPlaylistList = document.getElementById('seedPlaylistList');
 const seedBusy = document.getElementById('seedBusy');
+const confirmDialog = document.getElementById('confirmDialog');
+const confirmDialogText = document.getElementById('confirmDialogText');
+const confirmDialogOk = document.getElementById('confirmDialogOk');
 const seedPage = document.getElementById('page-seed');
 const seedPurgeInFlight = new Set();
 let seedBusyDepth = 0;
@@ -831,9 +834,20 @@ if (twitchDisconnectButton) {
   });
 }
 
+function confirmInApp(message, okLabel) {
+  if (!confirmDialog || !confirmDialogText || !confirmDialogOk) return Promise.resolve(false);
+  confirmDialogText.textContent = message;
+  confirmDialogOk.textContent = okLabel || 'OK';
+  confirmDialog.returnValue = 'cancel';
+  return new Promise((resolve) => {
+    confirmDialog.addEventListener('close', () => resolve(confirmDialog.returnValue === 'ok'), { once: true });
+    confirmDialog.showModal();
+  });
+}
+
 if (twitchLogoutButton) {
   twitchLogoutButton.addEventListener('click', async () => {
-    if (!window.confirm('Remove the Twitch login? JB2 will disconnect, revoke the token, and forget this account. The join channel stays.')) {
+    if (!await confirmInApp('Remove the Twitch login? JB2 will disconnect, revoke the token, and forget this account. The join channel stays.', 'Remove login')) {
       return;
     }
     try {
@@ -993,7 +1007,7 @@ function watchYoutubeSession() {
 
 if (youtubeLogoutButton) {
   youtubeLogoutButton.addEventListener('click', async () => {
-    if (!window.confirm('Remove the YouTube login? Age-gated tracks will fail until you sign in again. The speaker switch stays as it is.')) {
+    if (!await confirmInApp('Remove the YouTube login? Age-gated tracks will fail until you sign in again. The speaker switch stays as it is.', 'Remove login')) {
       return;
     }
     try {
@@ -2136,7 +2150,7 @@ async function handleQueueItemAction(event) {
 
 async function handleClearQueue() {
   if (!clearQueueButton) return;
-  if (!window.confirm('Clear upcoming tracks? The current song and history stay.')) {
+  if (!await confirmInApp('Clear upcoming tracks? The current song and history stay.', 'Clear')) {
     return;
   }
 

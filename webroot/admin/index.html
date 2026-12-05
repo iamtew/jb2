@@ -605,6 +605,16 @@
 
     <div id="settingsSaveScrim" class="settings-save-scrim" hidden></div>
 
+    <dialog id="confirmDialog" class="confirm-dialog">
+      <form method="dialog" class="confirm-dialog__form">
+        <p id="confirmDialogText" class="confirm-dialog__text"></p>
+        <div class="confirm-dialog__actions">
+          <button value="cancel" type="submit">Cancel</button>
+          <button id="confirmDialogOk" class="confirm-dialog__ok" value="ok" type="submit">OK</button>
+        </div>
+      </form>
+    </dialog>
+
     <script src="/admin/app.js"></script>
     <script src="/update.js"></script>
   </body>

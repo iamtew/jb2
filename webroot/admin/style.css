@@ -1813,6 +1813,43 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+.confirm-dialog {
+  margin: auto;
+  padding: 16px;
+  max-width: 28rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.confirm-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.confirm-dialog__text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-dialog__ok {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
+}
+
 input[type="checkbox"] {
   width: 18px;
   height: 18px;
