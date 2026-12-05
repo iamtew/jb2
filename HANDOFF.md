@@ -12,9 +12,13 @@ Levels 0–7 landed, plus a foot-gun pass. Switch lives on Control Panel **YouTu
 
 Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek restarts the Range GET. `n` unwraps even without `s`. `lastError` is real.
 
-**Next (code):** none until a live-check finds a hole (Cookie-only InnerTube vs SAPISIDHASH, live speaker toggle).
+**Next (code):** live-check holes + volume pill.
 
-**Next (Meat Bag):** live-check with the YouTube tab switch on **and a restart**: one Music `videoId`, skip, overlay seek, pear closed. Uncheck **YouTube Music only** to try a non-Music watch URL. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
+1. **Tray Restart is dead.** Systray Restart claims the listen port is already in use and then does nothing. The old process still holds the port; restart never actually replaces it. Fix: release the bind (or kill the old listener) before the new process starts, so Restart works.
+2. **Internal queue is broken after the first song.** One track plays. The next either never starts, or the UI looks like it is playing with no audio. Trace hub next/index + rodio sink reuse (stale generation, sink not replaced, playhead ticking without a live decoder). First song staying good is the check.
+3. **Volume pill.** Slider for speaker volume. Tabler icon, small pill next to the Twitch Cmds pill; click opens a popup slider like other apps. Persist with the rest of config. Wire to the internal rodio sink (pear path only if it already has a volume hook — do not invent one).
+
+**Next (Meat Bag):** after those land, re-check Restart from the tray, two-plus queued tracks with audio on each, volume pill next to Twitch Cmds.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 
@@ -66,7 +70,7 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` 
 - `GET /api/internal/player-script` is `204` until InnerTube has fetched player JS (`prime` on first play or first script poll).
 - `event: song` only after the internal hub has actually played (`generation > 0`) so pear mode is not spammed.
 - Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Overlay/admin still pick the feed from `/api/ytmd` (the YouTube tab does not).
-- Live check (play a real id with pear closed) has not been run in this handoff.
+- Live check (play a real id with pear closed) ran: first song works; queue after that does not. Tray Restart fails with port-in-use. See Next (code).
 
 ## Files
 
