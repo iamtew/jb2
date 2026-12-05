@@ -6,7 +6,7 @@ JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This bac
 
 ## Switch
 
-`internalPlayer` on config (sqlite). Boolean. Default `false`. Restart to apply.
+`internalPlayer` on config (sqlite). Boolean. Default `false`. Restart to apply. Search, song request, queue, overlay feed, and `/cmd/ytmd` follow the boot snapshot (`applied`), not the checkbox, until restart.
 
 - **Off:** pear-desktop path unchanged (Allow, JWT, queue slave, overlay WebSocket on 26538).
 - **On:** do not wait for Allow. Do not write pear’s queue. Play audio in-process.
@@ -30,11 +30,11 @@ Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscr
 
 InnerTube search. Reuse existing Music JSON walkers where they match.
 
-`internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist and `maxDuration` still apply. Applies immediately.
+`internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist always applies. `maxDuration` applies when a duration is known (Music search hit). Applies immediately.
 
 ## Queue
 
-When internal is on, JB2’s list is the only queue. Next, previous, seed, skip, pause, seek are local. Do not correct a pear queue.
+When internal is on, JB2’s list is the only queue. Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Do not correct a pear queue. Requests insert after earlier requests, before seed. Last track pauses.
 
 ## Now-playing
 
@@ -46,7 +46,7 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Music-only checkbox, Login / Remove login. Restart still applies the speaker. Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer`, `applied`, `internalMusicOnly`, `signedIn`, `account`, `lastError`. Flags save through `POST /api/config`.
+`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `lastError` (last play or login failure). Flags save through `POST /api/config`.
 
 ## Session
 

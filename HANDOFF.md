@@ -8,11 +8,13 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 ## Current
 
-Levels 0–7 landed. Switch lives on Control Panel **YouTube**. Login is a visible WebView2; cookies are `youtube.cookies` beside sqlite.
+Levels 0–7 landed, plus a foot-gun pass. Switch lives on Control Panel **YouTube**. Login is a visible WebView2; cookies are `youtube.cookies` beside sqlite.
 
-**Next (code):** none until a live-check finds a hole (Cookie-only InnerTube, seek Range GET, live speaker toggle).
+Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek restarts the Range GET. `n` unwraps even without `s`. `lastError` is real.
 
-**Next (Meat Bag):** live-check with the YouTube tab switch on: one Music `videoId`, skip, overlay seek, pear closed. Uncheck **YouTube Music only** to try a non-Music watch URL. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
+**Next (code):** none until a live-check finds a hole (Cookie-only InnerTube vs SAPISIDHASH, live speaker toggle).
+
+**Next (Meat Bag):** live-check with the YouTube tab switch on **and a restart**: one Music `videoId`, skip, overlay seek, pear closed. Uncheck **YouTube Music only** to try a non-Music watch URL. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 
@@ -29,7 +31,7 @@ Agents: update this file when a slice lands. Keep the spec in sync.
 | 6 YouTube tab | done | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox is gone. |
 | 7 session | done | Netscape cookies on InnerTube. Login window dumps SAPISID. Account line from `account/account_menu`. |
 
-120 unit tests green at last land. No live stream check yet.
+126 unit tests green at last land. No live stream check yet.
 
 ## Speaker (chosen)
 
@@ -58,14 +60,12 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` 
 
 ## Known gaps (code already landed)
 
-- Restart required after toggling `internalPlayer`. Live switch is YAGNI until someone hates the restart.
+- Restart required after toggling `internalPlayer`. Routing follows `applied`. Live switch is YAGNI until someone hates the restart.
 - Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play.
 - rodio/symphonia: AAC in MP4 only. Opus/WebM is skipped on purpose.
 - `GET /api/internal/player-script` is `204` until InnerTube has fetched player JS (`prime` on first play or first script poll).
 - `event: song` only after the internal hub has actually played (`generation > 0`) so pear mode is not spammed.
-- Seek is decoder seek; a miss does not yet restart the Range GET.
-- Seed enqueue on internal plays the first allowed track if idle; pear slave-correction is idle.
-- Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Do not dual-feed.
+- Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Overlay/admin still pick the feed from `/api/ytmd` (the YouTube tab does not).
 - Live check (play a real id with pear closed) has not been run in this handoff.
 
 ## Files
