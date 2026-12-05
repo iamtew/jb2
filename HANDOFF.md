@@ -8,9 +8,11 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 ## Current
 
-**Next (code):** Control Panel **YouTube** tab (Twitch-shaped) + optional Google session. Spec section *Control Panel tab* and *Session*. Do not start until Meat Bag says go.
+Levels 0–7 landed. Switch lives on Control Panel **YouTube**. Login is a visible WebView2; cookies are `youtube.cookies` beside sqlite.
 
-**Next (Meat Bag):** live-check with the Settings checkbox on: one `videoId`, a non-Music watch URL, skip, overlay seek, pear closed. WebView2 Runtime must be on the box.
+**Next (code):** none until a live-check finds a hole (Cookie-only InnerTube, seek Range GET, live speaker toggle).
+
+**Next (Meat Bag):** live-check with the YouTube tab switch on: one `videoId`, a non-Music watch URL, skip, overlay seek, pear closed. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 
@@ -24,10 +26,10 @@ Agents: update this file when a slice lands. Keep the spec in sync.
 | 3 search / !sr | done | InnerTube search + songrequest + Add/Now. Watch URLs as audio. |
 | 4 queue / seed | done | Local queue only. Next/prev/seed. No pear queue writes. |
 | 5 overlay | done | Overlay + admin now-playing from `/api/events` `song` when internal. |
-| 6 YouTube tab | **not started** | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox moves here (one place). |
-| 7 session | **not started** | Signed-in InnerTube (cookies on disk). Age-gate / `LOGIN_REQUIRED` can play. Account line shows who is signed in. |
+| 6 YouTube tab | done | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox is gone. |
+| 7 session | done | Netscape cookies on InnerTube. Login window dumps SAPISID. Account line from `account/account_menu`. |
 
-117 unit tests green at last land. No live stream check yet.
+120 unit tests green at last land. No live stream check yet.
 
 ## Speaker (chosen)
 
@@ -39,35 +41,20 @@ Cipher WebView2 is **not** the login window. Login (level 7) is a **visible** We
 
 ## Control Panel tab (level 6)
 
-Mirror **Twitch** (`#page-twitch`): own tab, own status, own buttons. Do not grow Settings.
-
-Suggested chrome:
-
-- Status: speaker `pear` / `internal`, last error, “restart to apply” if the saved flag ≠ process flag.
-- Switch: `internalPlayer` (same sqlite field). Restart still applies.
-- Account: name or “not signed in”. **Login** / **Remove login** (disabled until level 7 wires them).
-- Short muted copy: experimental; pear path untouched when off.
-
-Move the checkbox out of Settings when this tab exists. One switch, one screen.
-
-HTTP: reuse `/api/config` for the flag. Status can be a small `/api/internal/status` later (`internalPlayer`, `applied`, `signedIn`, `account`) so the tab does not scrape `/api/ytmd`.
+`#youtube` mirrors Twitch. Switch is `POST /api/config` `{internalPlayer}`. Status is `GET /api/internal/status` (`internalPlayer`, `applied`, `signedIn`, `account`, `lastError`). “Restart to apply” when sqlite ≠ process snapshot. Do not scrape `/api/ytmd`.
 
 ## Session (level 7)
 
-Unsigned InnerTube is v0. Age-gated and `LOGIN_REQUIRED` fail with a clear message. A Google session fixes a lot of that and can unlock higher itags. It is optional; anonymous must still work.
+Unsigned InnerTube still works with no file. Age-gated / `LOGIN_REQUIRED` need Login.
 
-Pattern (same idea as Twitch Login, different vendor):
+1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks account + channel, then closes the window.
+2. Poll cookies (`music.youtube.com`, `youtube.com`, `google.com`, `accounts.google.com`) until `SAPISID` / `__Secure-3PAPISID`.
+3. Write Netscape `youtube.cookies` beside `jb2.sqlite`. Never git. Never `public_json`.
+4. InnerTube sends `Cookie` when the file is present. Cipher unwrap stays the hidden `sig` view.
+5. Account name from InnerTube `account/account_menu`.
+6. **Remove login** (`POST /api/internal/logout`) deletes the file and clears the header. Does not flip `internalPlayer`.
 
-1. **Login** opens a visible WebView2 on `https://www.youtube.com/channel_switcher` (or Music home after Google). Operator picks account + channel, then closes the window.
-2. Poll cookies from that view (`music.youtube.com`, `youtube.com`, `google.com`, `accounts.google.com`) until a Music session looks ready (`SAPISID` / `__Secure-3PAPISID` class).
-3. Write Netscape cookies next to the operator store (beside `jb2.sqlite` or `%LOCALAPPDATA%\JB2\`). Never git. Never `public_json`. Mask in any API like Twitch `***`.
-4. InnerTube `player` / search / browse send `Cookie` when a file is present. Cipher unwrap stays the hidden `sig` view.
-5. Status line: account name (and optional avatar) from InnerTube `account/account_menu` when cookies work.
-6. **Remove login** deletes the cookie file, clears the in-memory header, does not flip `internalPlayer`.
-
-Do not ask the operator to paste cookies. Do not put OAuth client secrets in JB2 for Google; the window is the login.
-
-Ponytail: one cookie file, one `Cookie` string on ureq. No second auth stack.
+No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` string on ureq. No SAPISIDHASH unless Cookie-only fails in a live-check.
 
 ## Known gaps (code already landed)
 
@@ -85,12 +72,12 @@ Ponytail: one cookie file, one `Cookie` string on ureq. No second auth stack.
 
 | Path | Role |
 |------|------|
-| [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs` |
+| [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
 | [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
 | [`src/config.rs`](src/config.rs) | `internalPlayer` |
 | [`src/server.rs`](src/server.rs) | skip pear when on; `/api/internal/*`; `/cmd/ytmd` mapped locally |
 | [`src/tray.rs`](src/tray.rs) | boots hidden sig WebView2 if the flag is on at start |
-| [`webroot/admin/index.html`](webroot/admin/index.html) | Settings checkbox (moves in level 6) |
+| [`webroot/admin/index.html`](webroot/admin/index.html) | YouTube tab (`#page-youtube`) |
 | [`webroot/admin/app.js`](webroot/admin/app.js) | flag save; SSE `song` when `/api/ytmd` says internal |
 | [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
 

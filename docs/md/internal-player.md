@@ -22,7 +22,7 @@ Extract + rodio (background, no YouTube window):
 3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 
-A Google session is not required for v0. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message. Optional sign-in is specified below; it is not built yet.
+A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
 
 Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream.
 
@@ -42,16 +42,18 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 `GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet.
 
-## Control Panel tab (not built)
+## Control Panel tab
 
-YouTube integration gets its own Control Panel tab, same shape as **Twitch**: status, the `internalPlayer` switch, Login / Remove login. The Settings checkbox is a placeholder; move it when the tab exists so the flag lives in one place. Restart still applies the speaker.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Login / Remove login. Restart still applies the speaker.
 
-## Session (not built)
+`GET /api/internal/status` is `internalPlayer`, `applied`, `signedIn`, `account`, `lastError`. The flag still saves through `POST /api/config`.
+
+## Session
 
 Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-quality itags.
 
 - **Login:** visible WebView2, YouTube channel switcher, operator picks account and channel, closes the window.
-- Cookies land in a Netscape file next to the operator store (not sqlite public config, not git). InnerTube calls send `Cookie` when that file exists.
+- Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube calls send `Cookie` when that file exists.
 - Cipher unwrap stays the hidden 1×1 WebView2. Login is a second, visible view.
 - **Remove login** deletes the cookie file. It does not turn the internal speaker off.
 - Unsigned must keep working when no file is present.
