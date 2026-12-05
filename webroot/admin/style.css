@@ -630,7 +630,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 0;
+  gap: 6px;
   min-height: var(--hit);
   padding: 0 12px;
   border-radius: var(--radius);
@@ -645,7 +645,6 @@ body {
   height: 1.05rem;
 }
 
-.tab span,
 .tab-menu__item span {
   padding-left: 8px;
   margin-left: 8px;
