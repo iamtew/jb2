@@ -107,7 +107,10 @@ const addSeedPlaylistButton = document.getElementById('addSeedPlaylistButton');
 const seedInputFeedback = document.getElementById('seedInputFeedback');
 const clearQueueOnRequestCheckbox = document.getElementById('clearQueueOnRequestCheckbox');
 const seedPlaylistList = document.getElementById('seedPlaylistList');
+const seedBusy = document.getElementById('seedBusy');
+const seedPage = document.getElementById('page-seed');
 const seedPurgeInFlight = new Set();
+let seedBusyDepth = 0;
 const twitchStatusLine = document.getElementById('twitchStatusLine');
 const twitchIrcError = document.getElementById('twitchIrcError');
 const twitchChannelInput = document.getElementById('twitchChannelInput');
@@ -314,7 +317,16 @@ function openFromLocation() {
 
 openFromLocation();
 
+function setSeedBusy(on) {
+  seedBusyDepth += on ? 1 : -1;
+  if (seedBusyDepth < 0) seedBusyDepth = 0;
+  const busy = seedBusyDepth > 0;
+  if (seedBusy) seedBusy.hidden = !busy;
+  if (seedPage) seedPage.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
 async function loadSeedPanel() {
+  setSeedBusy(true);
   try {
     const response = await fetch('/api/seed/status');
     const payload = await readCommandEnvelope(response);
@@ -323,6 +335,8 @@ async function loadSeedPanel() {
     if (seedStatusLine) {
       seedStatusLine.textContent = `Seed mode: error (${err.message})`;
     }
+  } finally {
+    setSeedBusy(false);
   }
 }
 
@@ -419,6 +433,7 @@ async function addSeedPlaylist() {
   const input = seedPlaylistInput.value.trim();
   if (!input) return;
   if (seedInputFeedback) seedInputFeedback.textContent = 'Adding playlist…';
+  setSeedBusy(true);
   try {
     const response = await fetch('/api/seed/playlists', {
       method: 'POST',
@@ -432,11 +447,14 @@ async function addSeedPlaylist() {
     refreshQueueFromProxy();
   } catch (err) {
     if (seedInputFeedback) seedInputFeedback.textContent = err.message;
+  } finally {
+    setSeedBusy(false);
   }
 }
 
 async function enqueueSeedPlaylist(playlistId) {
   if (seedInputFeedback) seedInputFeedback.textContent = 'Adding tracks to queue…';
+  setSeedBusy(true);
   try {
     const response = await fetch(`/cmd/jb/seed/enqueue?playlistId=${encodeURIComponent(playlistId)}`, {
       method: 'POST',
@@ -448,12 +466,15 @@ async function enqueueSeedPlaylist(playlistId) {
     refreshQueueFromProxy();
   } catch (err) {
     if (seedInputFeedback) seedInputFeedback.textContent = err.message;
+  } finally {
+    setSeedBusy(false);
   }
 }
 
 async function removeSeedTracksFromQueue(playlistId) {
   if (!playlistId || seedPurgeInFlight.has(playlistId)) return;
   seedPurgeInFlight.add(playlistId);
+  setSeedBusy(true);
   try {
     const response = await fetch(`/cmd/jb/seed/queue?playlistId=${encodeURIComponent(playlistId)}`, {
       method: 'DELETE',
@@ -467,6 +488,7 @@ async function removeSeedTracksFromQueue(playlistId) {
     seedPurgeInFlight.delete(playlistId);
     await loadSeedPanel();
     refreshQueueFromProxy();
+    setSeedBusy(false);
   }
 }
 

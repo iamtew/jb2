@@ -37,7 +37,6 @@ Human-first. Function first; shared chrome second. Lasting rules in [`.cursor/ru
 - **About copy** — [`webroot/admin/index.html`](webroot/admin/index.html) `.about-blurb` and Player `<dd>` still talk about what we are not (pear, old YouTube Music Desktop). Same smell on Home / README / docs. Rewrite in the positive: viewers request, JB2 plays YouTube Music, overlay on stream.
 - **Tab structure** — labels and sections on every Control Panel tab. Same rhythm where it fits: heading, status in a shared place, then blocks. Do not force a unique tab into a fake grid. Shared tokens: line-height, letter-spacing, where muted status / feedback sits.
 - **Settings** — logical sections for humans (look, windows on start, playback policy, song limits / blacklist, import). Not one flat pile of mixed fields.
-- **Seed loading** — when playlists or tracks are loading, a visible animated progress bar (or equally obvious busy state). `#seedStatusLine` “loading…” at the top is too easy to miss.
 - **Tab row** — compact mode currently visually hides labels (`.tabs--compact .tab span`). Keep every tab; ellipsis the label so part of the word remains. Icon-only is too hard to read.
 - **Dialogs** — no `window.alert` / `confirm` / `prompt`. In-app dialog that matches the panel. Today: `confirm` on Twitch/YouTube remove login and queue Clear in [`webroot/admin/app.js`](webroot/admin/app.js).
 

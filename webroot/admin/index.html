@@ -281,22 +281,22 @@
       <section id="page-seed" class="page">
         <div class="panel">
           <p id="seedStatusLine" class="seed-status">Seed mode: loading…</p>
+          <progress id="seedBusy" class="seed-busy" hidden aria-label="Loading playlists"></progress>
           <div class="settings-block">
+            <h4>Playlists</h4>
             <label for="seedPlaylistInput">Add seed playlist</label>
             <div class="url-row">
               <input id="seedPlaylistInput" type="text" placeholder="Playlist URL or ID" />
               <button id="addSeedPlaylistButton" type="button"><svg class="icon" data-icon="plus" aria-hidden="true"></svg>Add</button>
             </div>
             <p id="seedInputFeedback" class="muted"></p>
+            <ul id="seedPlaylistList" class="seed-list"></ul>
           </div>
           <div class="settings-block">
             <label class="seed-checkbox">
               <input id="clearQueueOnRequestCheckbox" type="checkbox" />
               Clear queue on new request
             </label>
-          </div>
-          <div class="settings-block">
-            <ul id="seedPlaylistList" class="seed-list"></ul>
           </div>
         </div>
       </section>

@@ -6,7 +6,7 @@ Song requests go after the current track, then after earlier requests, whether o
 
 **Clear queue on request** (`clearQueueOnRequest`, default off) drops upcoming seed tracks when a request lands, so the request is not stuck behind the filler. Turn this on when viewers should not wait through a stretch of playlist.
 
-The status line reports whether seed mode is active. Removing a playlist from the list deletes it from settings.
+The status line reports whether seed mode is active. Adding a playlist, enqueue, and purge show a busy bar while YouTube looks up the playlist. Removing a playlist from the list deletes it from settings.
 
 ## HTTP
 
