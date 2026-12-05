@@ -17,7 +17,7 @@ just screenshots
 
 Flags: `-port`, `-bind`, `-webroot`, `-config`.
 
-`just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img` (starts JB2 if port 42420 is down).
+`just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img`. It starts a throwaway JB2 (temp sqlite, spare port) and does not reuse `:42420`.
 
 ## Release
 

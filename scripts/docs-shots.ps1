@@ -1,7 +1,7 @@
-# Dump Control Panel tabs, Overlay Stage, and Overlay into docs/img.
-# Reuses JB2 when :42420 already answers. Kills only the process this script started.
+# Dump Control Panel tabs and Overlay Stage into docs/img.
+# Always starts a throwaway JB2 (temp sqlite, spare port). Never reuses :42420.
 param(
-    [int]$Port = 42420,
+    [int]$Port = 0,
     # File name in docs/img, for example admin-search.png. Empty shoots every page.
     [string]$Only = ''
 )
@@ -9,8 +9,17 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $outDir = Join-Path $root 'docs\img'
-$base = "http://127.0.0.1:$Port"
+$webroot = Join-Path $root 'webroot'
 $edgeDir = Join-Path $env:TEMP 'jb2-shots-edge'
+$shotHome = Join-Path $env:TEMP ("jb2-shots-{0}" -f [guid]::NewGuid().ToString('n'))
+$configPath = Join-Path $shotHome 'jb2.sqlite'
+
+if ($Port -eq 0 -or $Port -eq 42420) {
+    do {
+        $Port = Get-Random -Minimum 20000 -Maximum 40000
+    } while ($Port -eq 42420)
+}
+$base = "http://127.0.0.1:$Port"
 
 function Test-Health {
     # curl fails fast when the port is closed. Invoke-WebRequest can sit until its timeout.
@@ -35,17 +44,30 @@ function Find-Browser {
 }
 
 function Start-Jb2 {
-    # cwd must be the repo: webroot is relative when the exe has none beside it.
+    $jbArgs = @(
+        '-port', "$Port",
+        '-bind', '127.0.0.1',
+        '-config', $configPath,
+        '-webroot', $webroot
+    )
     $exe = @(
         (Join-Path $root 'target\release\jb2.exe'),
         (Join-Path $root 'jb2.exe')
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if ($exe) {
-        return Start-Process -FilePath $exe -WorkingDirectory $root -PassThru -WindowStyle Hidden
+        return Start-Process -FilePath $exe -ArgumentList $jbArgs -WorkingDirectory $shotHome -PassThru -WindowStyle Hidden
     }
     $cargo = Get-Command cargo -ErrorAction SilentlyContinue
     if (-not $cargo) { throw 'jb2.exe not built and cargo is not on PATH' }
-    return Start-Process -FilePath $cargo.Source -ArgumentList @('run', '--release') -WorkingDirectory $root -PassThru -NoNewWindow
+    $runArgs = @('run', '--release', '--') + $jbArgs
+    return Start-Process -FilePath $cargo.Source -ArgumentList $runArgs -WorkingDirectory $root -PassThru -NoNewWindow
+}
+
+function Stop-PidTree($procId) {
+    if (-not $procId) { return }
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    & taskkill.exe /PID $procId /T /F 2>&1 | Out-Null
 }
 
 function Wait-Health {
@@ -55,31 +77,6 @@ function Wait-Health {
         Start-Sleep -Seconds 1
     }
     throw "JB2 did not answer $base/health"
-}
-
-function Wait-Queue {
-    # First shots otherwise land on "Waiting for pear-desktop" and Queue (0).
-    # ponytail: 60s then shoot anyway. Pear-desktop Allow can take longer than this.
-    $deadline = (Get-Date).AddSeconds(60)
-    while ((Get-Date) -lt $deadline) {
-        $ErrorActionPreference = 'Continue'
-        $PSNativeCommandUseErrorActionPreference = $false
-        $raw = & curl.exe -fsS -m 3 "$base/api/queue" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $raw) {
-            try {
-                $data = ($raw | ConvertFrom-Json).data
-                $n = @($data.items | Where-Object { $_ }).Count
-                if ($data.status -eq 'ok' -and $n -gt 0) {
-                    Write-Host "pear-desktop queue ready ($n)"
-                    return
-                }
-            } catch {
-                # Body was not the queue envelope yet.
-            }
-        }
-        Start-Sleep -Seconds 1
-    }
-    Write-Host 'pear-desktop queue not ready; shooting anyway'
 }
 
 function Send-Cdp($ws, $id, $method, $params, $ct) {
@@ -137,7 +134,7 @@ function Get-DevtoolsSocket($port) {
 }
 
 function Save-AdminShot($Browser, $Size, $Url, $path) {
-    # --screenshot fires on load, before /api/queue paints. Ask the page instead.
+    # --screenshot fires on load, before chrome paints. Ask the page instead.
     # Fresh port and profile. Reusing either makes the next Edge miss its page target.
     $port = 20000 + (Get-Random -Maximum 20000)
     $shotDir = Join-Path $env:TEMP "jb2-shot-$port"
@@ -165,15 +162,15 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
         $null = Wait-Cdp $ws 1 $ct
         Send-Cdp $ws 2 'Page.navigate' @{ url = $Url } $ct
         $null = Wait-Cdp $ws 2 $ct
-        # Rows plus a real track. Placeholder is "Waiting for pear-desktop" and Queue (0).
-        $ready = @'
+        $pageId = ([Uri]$Url).Fragment.TrimStart('#')
+        if (-not $pageId) { $pageId = 'queue' }
+        # HTML defaults to Queue. Wait until hashchange has shown the real page.
+        $ready = @"
 (function () {
-  var rows = document.querySelectorAll('.queue-item').length;
-  var meta = document.getElementById('currentMeta');
-  var text = meta ? meta.textContent : '';
-  return rows > 0 && text.indexOf('Waiting') === -1;
+  var el = document.getElementById('page-$pageId');
+  return !!(el && el.classList.contains('active') && document.querySelector('.tabs'));
 })()
-'@
+"@
         $painted = $false
         $until = (Get-Date).AddSeconds(15)
         $id = 3
@@ -184,7 +181,7 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
             $id++
             Start-Sleep -Milliseconds 300
         }
-        if (-not $painted) { Write-Host "queue rows not painted; shooting $([IO.Path]::GetFileName($path)) anyway" }
+        if (-not $painted) { Write-Host "chrome not painted; shooting $([IO.Path]::GetFileName($path)) anyway" }
         if ($Url -like '*/admin/#search') {
             $id++
             # Show a real lookup. Setting the value does not fire input, so call the search directly.
@@ -216,13 +213,54 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
             }
             if (-not $found) { Write-Host 'search results not painted; shooting anyway' }
         }
+        # app.js openFromLocation() closes menus. Let that finish, then open Music.
+        Start-Sleep -Milliseconds 400
+        if ($pageId -eq 'queue') {
+            $openMusic = @'
+(function () {
+  var btn = document.querySelector('.tab[data-group="music"]');
+  var menu = document.getElementById('tabmenu-music');
+  if (!btn || !menu) return false;
+  document.querySelectorAll('.tab-menu').forEach(function (el) { el.hidden = true; });
+  document.querySelectorAll('.tab[data-group]').forEach(function (el) {
+    el.setAttribute('aria-expanded', el === btn ? 'true' : 'false');
+  });
+  menu.hidden = false;
+  var box = menu.getBoundingClientRect();
+  return !menu.hidden && box.height > 0;
+})()
+'@
+            $menuOpen = $false
+            $menuUntil = (Get-Date).AddSeconds(5)
+            while ((Get-Date) -lt $menuUntil) {
+                $id++
+                Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $openMusic; returnByValue = $true } $ct
+                $reply = Wait-Cdp $ws $id $ct
+                if ($reply.result.result.value -eq $true) { $menuOpen = $true; break }
+                Start-Sleep -Milliseconds 200
+            }
+            if (-not $menuOpen) { Write-Host 'music menu not open; shooting anyway' }
+        }
+        if ($pageId -eq 'api') {
+            $id++
+            # Shot instance is not :42420. Docs still show the address Meat Bags copy.
+            $fixUrl = @'
+(function () {
+  var el = document.getElementById('commandUrl');
+  if (!el || !el.value) return;
+  el.value = el.value.replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:42420');
+})()
+'@
+            Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $fixUrl } $ct
+            $null = Wait-Cdp $ws $id $ct
+        }
         $id++
         Send-Cdp $ws $id 'Page.captureScreenshot' @{ format = 'png' } $ct
         $shot = Wait-Cdp $ws $id $ct
         [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($shot.result.data))
     } finally {
         if ($ws) { $ws.Dispose() }
-        if ($proc -and -not $proc.HasExited) { & taskkill.exe /PID $proc.Id /T /F 2>&1 | Out-Null }
+        if ($proc -and -not $proc.HasExited) { Stop-PidTree $proc.Id }
         if ($shotDir -and (Test-Path -LiteralPath $shotDir)) {
             Remove-Item -LiteralPath $shotDir -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -254,17 +292,16 @@ function Save-Shot {
 if (-not (Test-Path -LiteralPath $outDir)) {
     throw "missing $outDir"
 }
+if (-not (Test-Path -LiteralPath $webroot)) {
+    throw "missing $webroot"
+}
 
 $started = $null
 try {
-    if (Test-Health) {
-        Write-Host "JB2 already up on $base"
-    } else {
-        Write-Host "starting JB2 on $base"
-        $started = Start-Jb2
-        Wait-Health
-    }
-    Wait-Queue
+    New-Item -ItemType Directory -Path $shotHome -Force | Out-Null
+    Write-Host "starting throwaway JB2 on $base"
+    $started = Start-Jb2
+    Wait-Health
     $browser = Find-Browser
     # Half of 1440: a side dock, not a full window. Stage stays wide.
     $dock = '720,900'
@@ -276,6 +313,7 @@ try {
         @{ Name = 'admin-chat.png'; Url = "$base/admin/#chat"; Size = $dock },
         @{ Name = 'admin-commands.png'; Url = "$base/admin/#commands"; Size = $dock },
         @{ Name = 'admin-twitch.png'; Url = "$base/admin/#twitch"; Size = $dock },
+        @{ Name = 'admin-youtube.png'; Url = "$base/admin/#youtube"; Size = $dock },
         @{ Name = 'admin-settings.png'; Url = "$base/admin/#settings"; Size = $dock },
         @{ Name = 'admin-api.png'; Url = "$base/admin/#api"; Size = $dock },
         @{ Name = 'admin-about.png'; Url = "$base/admin/#about"; Size = $dock },
@@ -287,7 +325,10 @@ try {
     }
 } finally {
     if ($started) {
-        & taskkill.exe /PID $started.Id /T /F 2>&1 | Out-Null
+        Stop-PidTree $started.Id
+    }
+    if (Test-Path -LiteralPath $shotHome) {
+        Remove-Item -LiteralPath $shotHome -Recurse -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $edgeDir) {
         Remove-Item -LiteralPath $edgeDir -Recurse -Force -ErrorAction SilentlyContinue

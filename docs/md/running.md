@@ -60,7 +60,7 @@ just msi
 just screenshots
 ```
 
-`just run` is `cargo run --release`. `just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img` (starts JB2 if port 42420 is down). `just build` copies `target/release/jb2.exe` to `jb2.exe` in the repo. `just package` writes `dist/jb2.exe` and a copy of `webroot/`. `just build-dist` does that, zips `dist/jb2-<version>-win-x64.zip`, and builds `dist/jb2-<version>-win-x64.msi` using the `version` in `Cargo.toml`. `just msi` is package plus the MSI only; both need WiX 5 on PATH (`dotnet tool install -g wix`). `just icon` rebuilds `webroot/img/jukeboks.ico` from the PNG and the tray menu PNGs from `src/tray_icons/` (needs ImageMagick).
+`just run` is `cargo run --release`. `just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img`. It starts a throwaway JB2 (temp sqlite, spare port) and does not reuse `:42420`. `just build` copies `target/release/jb2.exe` to `jb2.exe` in the repo. `just package` writes `dist/jb2.exe` and a copy of `webroot/`. `just build-dist` does that, zips `dist/jb2-<version>-win-x64.zip`, and builds `dist/jb2-<version>-win-x64.msi` using the `version` in `Cargo.toml`. `just msi` is package plus the MSI only; both need WiX 5 on PATH (`dotnet tool install -g wix`). `just icon` rebuilds `webroot/img/jukeboks.ico` from the PNG and the tray menu PNGs from `src/tray_icons/` (needs ImageMagick).
 
 ### Release
 
