@@ -494,7 +494,6 @@ impl NativeAudio {
     pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
-        self.sink.stop();
         self.sink.append(decoder);
         self.arm_clock(0.0, true);
         self.sink.play();

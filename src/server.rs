@@ -2010,10 +2010,20 @@ Transfer-Encoding: chunked\r\n\
             }
         }
         if m == "PATCH" && upstream == "/api/v1/queue" {
-            let Some(video_id) = patch_queue_play_id(body) else {
-                return Envelope::fail("missing videoId");
+            let parsed = serde_json::from_slice::<Value>(body).ok();
+            let index = parsed
+                .as_ref()
+                .and_then(|v| v.get("index").or_else(|| v.get("queueIndex")))
+                .and_then(|x| x.as_u64())
+                .map(|n| n as usize);
+            let play = if let Some(i) = index {
+                self.player.play_at(i)
+            } else if let Some(video_id) = patch_queue_play_id(body) {
+                self.player.play_index_of(&video_id)
+            } else {
+                return Envelope::fail("missing queue index");
             };
-            return match self.player.play_index_of(&video_id) {
+            return match play {
                 Ok(()) => {
                     self.emit_queue();
                     Envelope::ok_only("ok")

@@ -121,12 +121,17 @@ impl Hub {
             .iter()
             .enumerate()
             .map(|(i, t)| {
+                let kind = match g.index {
+                    Some(cur) if i == cur => "current",
+                    Some(cur) if i < cur => "previous",
+                    _ => "next",
+                };
                 json!({
                     "title": t.title,
                     "artist": t.artist,
                     "videoId": t.video_id,
                     "queueIndex": i,
-                    "kind": t.kind,
+                    "kind": kind,
                     "duration": t.duration
                 })
             })
@@ -196,7 +201,7 @@ impl Hub {
     }
 
     pub fn skip(&self, delta: i32) -> Result<(), String> {
-        let next_id = {
+        let next = {
             let mut g = self.inner.lock().expect("player");
             let Some(i) = g.index else {
                 return Ok(());
@@ -207,12 +212,13 @@ impl Hub {
                     pause_end(&mut g);
                     drop(g);
                     self.emit_song();
+                    self.emit_queue_refresh();
                 }
                 return Ok(());
             }
-            g.queue[n as usize].video_id.clone()
+            n as usize
         };
-        self.play_index_of(&next_id)
+        self.play_at(next)
     }
 
     pub fn remove_at(&self, index: usize) -> Result<(), String> {
@@ -232,9 +238,9 @@ impl Hub {
         if index < current {
             g.index = Some(current - 1);
         } else if index == current {
-            let id = g.queue[index.min(g.queue.len() - 1)].video_id.clone();
+            let at = index.min(g.queue.len() - 1);
             drop(g);
-            return self.play_index_of(&id);
+            return self.play_at(at);
         }
         Ok(())
     }
@@ -264,45 +270,48 @@ impl Hub {
 
     /// Insert after current + earlier requests. `now` inserts after current and plays.
     pub fn enqueue(&self, track: Track, now: bool) -> Result<usize, String> {
-        let play_id = track.video_id.clone();
-        let idle = {
+        let (at, play) = {
             let mut g = self.inner.lock().expect("player");
             if now {
                 let at = g.index.map(|i| i + 1).unwrap_or(0).min(g.queue.len());
                 g.queue.insert(at, track);
-                true
+                (at, true)
             } else {
                 let at = insert_slot(&g);
+                let idle = g.index.is_none();
                 g.queue.insert(at, track);
-                g.index.is_none()
+                (at, idle)
             }
         };
-        if now || idle {
-            self.play_index_of(&play_id)?;
+        if play {
+            self.play_at(at)?;
         }
-        let g = self.inner.lock().expect("player");
-        Ok(g.queue
-            .iter()
-            .position(|t| t.video_id == play_id)
-            .unwrap_or(0))
+        Ok(at)
     }
 
     pub fn play_index_of(&self, video_id: &str) -> Result<(), String> {
-        let (url, ua, meta, gen) = {
-            let mut g = self.inner.lock().expect("player");
-            let idx = g
-                .queue
+        let idx = {
+            let g = self.inner.lock().expect("player");
+            g.queue
                 .iter()
                 .position(|t| t.video_id.eq_ignore_ascii_case(video_id))
-                .ok_or_else(|| "video not in queue".to_string())?;
+                .ok_or_else(|| "video not in queue".to_string())?
+        };
+        self.play_at(idx)
+    }
+
+    pub fn play_at(&self, idx: usize) -> Result<(), String> {
+        let (url, ua, meta, gen) = {
+            let mut g = self.inner.lock().expect("player");
+            if idx >= g.queue.len() {
+                return Err("bad queue index".into());
+            }
             g.index = Some(idx);
             g.paused = false;
             g.loading = true;
             g.last_error.clear();
             g.generation += 1;
-            if let Some(a) = g.audio.as_mut() {
-                a.stop();
-            }
+            g.audio = None;
             let meta = g.queue[idx].clone();
             let gen = g.generation;
             let innertube = g.innertube.clone();
@@ -333,33 +342,33 @@ impl Hub {
             if g.generation != gen {
                 return Ok(());
             }
-            if g.audio.is_none() {
-                match NativeAudio::new() {
-                    Ok(a) => g.audio = Some(a),
-                    Err(e) => {
-                        g.loading = false;
-                        g.paused = true;
-                        g.last_error = e.clone();
-                        return Err(e);
-                    }
+            let mut audio = match NativeAudio::new() {
+                Ok(a) => a,
+                Err(e) => {
+                    g.loading = false;
+                    g.paused = true;
+                    g.last_error = e.clone();
+                    return Err(e);
                 }
-            }
+            };
             let dur = if meta.duration > 0 {
                 Some(meta.duration as f64)
             } else {
                 None
             };
-            if let Err(e) = g.audio.as_mut().expect("audio").load(decoder, dur) {
+            if let Err(e) = audio.load(decoder, dur) {
                 g.loading = false;
                 g.paused = true;
                 g.last_error = e.clone();
                 return Err(e);
             }
+            g.audio = Some(audio);
             g.paused = false;
             g.loading = false;
             g.last_error.clear();
         }
         self.emit_song();
+        self.emit_queue_refresh();
         Ok(())
     }
 
@@ -396,6 +405,10 @@ impl Hub {
 
     fn emit_song(&self) {
         self.events.emit("song", &self.now());
+    }
+
+    fn emit_queue_refresh(&self) {
+        self.events.emit("queue", &json!({"refresh": true}));
     }
 }
 
@@ -489,5 +502,21 @@ mod tests {
         let now = hub.now();
         assert_eq!(now["paused"], true);
         assert_eq!(now["videoId"], "a");
+    }
+
+    #[test]
+    fn queue_kinds_follow_index_not_row_role() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("same", "A", "", 1));
+            g.queue.push(Track::from_ids("same", "B", "", 1).as_seed());
+            g.index = Some(1);
+        }
+        let items = hub.queue_items();
+        assert_eq!(items[0]["kind"], "previous");
+        assert_eq!(items[1]["kind"], "current");
+        assert_eq!(items[0]["videoId"], items[1]["videoId"]);
+        assert_eq!(items[1]["title"], "B");
     }
 }
