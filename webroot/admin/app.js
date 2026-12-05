@@ -1004,6 +1004,10 @@ const OPEN_ON_START = {
   trayToast: true,
 };
 
+const PLAYER_SWITCH = {
+  internalPlayer: false,
+};
+
 function fillOpenOnStart(data) {
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     const input = document.getElementById(key);
@@ -1023,6 +1027,9 @@ function snapshotFromConfig(data) {
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
   }
+  for (const [key, fallback] of Object.entries(PLAYER_SWITCH)) {
+    snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
+  }
   return snap;
 }
 
@@ -1034,13 +1041,17 @@ function settingsDraft() {
   for (const key of Object.keys(OPEN_ON_START)) {
     draft[key] = Boolean(document.getElementById(key)?.checked);
   }
+  for (const key of Object.keys(PLAYER_SWITCH)) {
+    draft[key] = Boolean(document.getElementById(key)?.checked);
+  }
   return draft;
 }
 
 function sameSettings(a, b) {
   if (!a || !b || a.maxDuration !== b.maxDuration) return false;
   if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
-  return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
+  if (!Object.keys(OPEN_ON_START).every((key) => a[key] === b[key])) return false;
+  return Object.keys(PLAYER_SWITCH).every((key) => a[key] === b[key]);
 }
 
 function settingsDirty() {
@@ -1098,6 +1109,10 @@ function applySettingsSnapshot(snap) {
   maxDurationInput.value = String(snap.maxDuration);
   renderBlacklist(snap.blacklist);
   fillOpenOnStart(snap);
+  for (const [key, fallback] of Object.entries(PLAYER_SWITCH)) {
+    const input = document.getElementById(key);
+    if (input) input.checked = typeof snap[key] === 'boolean' ? snap[key] : fallback;
+  }
   syncSaveBar();
 }
 
@@ -1133,6 +1148,9 @@ function holdSettingsNavigation(page) {
 }
 
 for (const key of Object.keys(OPEN_ON_START)) {
+  document.getElementById(key)?.addEventListener('change', syncSaveBar);
+}
+for (const key of Object.keys(PLAYER_SWITCH)) {
   document.getElementById(key)?.addEventListener('change', syncSaveBar);
 }
 

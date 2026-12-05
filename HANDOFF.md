@@ -8,7 +8,7 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 ## Current
 
-**Next:** level 1 — config switch + Settings checkbox.
+**Next:** level 2 — play one `videoId` (WebView2 sig, InnerTube player, rodio).
 
 Agents: mark a level `done` when its “done when” is true, name the files you touched, and set **Next**.
 
@@ -16,8 +16,8 @@ Agents: mark a level `done` when its “done when” is true, name the files you
 
 | Level | Status | Done when |
 |-------|--------|-----------|
-| 0 docs | in progress | This file, spec, AGENTS experiment note. No runtime change. |
-| 1 switch | pending | `internalPlayer` default false. Off = identical to master. On = skip pear auth. |
+| 0 docs | done | This file, spec, AGENTS experiment note. No runtime change. |
+| 1 switch | done | `internalPlayer` default false. Off = identical to master. On = skip pear auth. |
 | 2 play one | pending | Hidden WebView2 cipher unwrap, InnerTube player, rodio AAC, pause/seek, JB2 position events. |
 | 3 search / !sr | pending | Search + songrequest + Add/Now on internal. Any public `videoId` as audio. |
 | 4 queue / seed | pending | Local queue is the only list. Next/prev/seed. No pear queue writes. |

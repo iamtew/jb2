@@ -884,6 +884,9 @@ pub struct Config {
     pub open_overlay: bool,
     #[serde(rename = "trayToast", default = "default_true")]
     pub tray_toast: bool,
+    /// Experimental in-process YouTube speaker. Off keeps pear-desktop.
+    #[serde(rename = "internalPlayer", default)]
+    pub internal_player: bool,
 }
 
 impl Default for Config {
@@ -909,6 +912,7 @@ impl Default for Config {
             open_stage: false,
             open_overlay: false,
             tray_toast: true,
+            internal_player: false,
         }
     }
 }
@@ -1089,6 +1093,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("trayToast").and_then(|v| v.as_bool()) {
         cfg.tray_toast = b;
+    }
+    if let Some(b) = parsed.get("internalPlayer").and_then(|v| v.as_bool()) {
+        cfg.internal_player = b;
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1351,6 +1358,9 @@ mod tests {
         );
         assert!(bare.open_home && bare.tray_toast);
         assert!(!bare.open_admin && !bare.open_overlay);
+        assert!(!bare.internal_player);
+        apply_patch(&mut cfg, &json!({"internalPlayer": true}));
+        assert!(cfg.internal_player);
 
         let jb2 = json!({
             "twitchChannel": "other",

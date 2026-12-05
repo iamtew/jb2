@@ -94,7 +94,7 @@ impl App {
             .map(|c| c.overlay_layout.clone())
             .unwrap_or_default();
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
-        Arc::new(Self {
+        let app = Arc::new(Self {
             store,
             ytmd,
             webroot,
@@ -106,7 +106,29 @@ impl App {
             queue_lock: Mutex::new(()),
             update_cache: Mutex::new(None),
             queue_feed: Mutex::new(QueueFeed { rev: 0, body: None }),
-        })
+        });
+        if app.internal_player() {
+            crate::log("internal player: on (pear-desktop skipped)");
+        }
+        app
+    }
+
+    pub fn internal_player(&self) -> bool {
+        self.store
+            .get()
+            .map(|c| c.internal_player)
+            .unwrap_or(false)
+    }
+
+    fn skip_pear(&self) -> Option<Dispatch> {
+        if self.internal_player() {
+            Some(Dispatch::Json(
+                200,
+                Envelope::fail("internal player: pear-desktop is skipped"),
+            ))
+        } else {
+            None
+        }
     }
 
     pub fn handle(&self, mut request: Request) {
@@ -407,6 +429,9 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn song_info(&self) -> Dispatch {
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         match self
             .ytmd
             .fetch_json_retry("/api/v1/song", 3, Duration::from_millis(250))
@@ -420,6 +445,9 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn queue_info(&self) -> Dispatch {
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         let song = match self
             .ytmd
             .fetch_json_retry("/api/v1/song", 3, Duration::from_millis(250))
@@ -471,6 +499,9 @@ Transfer-Encoding: chunked\r\n\
         if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
             return Dispatch::Json(200, Envelope::fail("input too long"));
         }
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         match ytmd::search_songs(&self.ytmd, input, search_limit(query)) {
             Ok(items) => Dispatch::Json(
                 200,
@@ -484,6 +515,9 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn song_request(&self, input: &str, play_now: bool) -> Dispatch {
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         let input = input.trim();
         if input.is_empty() {
             return Dispatch::Json(200, Envelope::fail("missing input parameter"));
@@ -846,6 +880,15 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn ytmd_token(&self) -> Dispatch {
+        if self.internal_player() {
+            return Dispatch::Json(
+                200,
+                Envelope::ok_data(json!({
+                    "accessToken": "",
+                    "internalPlayer": true
+                })),
+            );
+        }
         match self.ytmd.ensure_token() {
             Ok(token) => Dispatch::Json(200, Envelope::ok_data(json!({"accessToken": token}))),
             Err(e) => Dispatch::Json(200, Envelope::fail(e)),
@@ -1481,6 +1524,9 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn alias_ytmd(&self, method: &str, endpoint: &str) -> Dispatch {
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         match self.ytmd.request_json(method, endpoint, None) {
             Ok(data) => Dispatch::Json(200, Envelope::ok_data(data)),
             Err(e) => Dispatch::Json(
@@ -1493,6 +1539,9 @@ Transfer-Encoding: chunked\r\n\
     /// Next and previous change which row is current. Hold the queue lock, then
     /// mark requests the playhead has passed so a later reconcile does not lift them.
     fn skip_player(&self, endpoint: &str) -> Dispatch {
+        if let Some(d) = self.skip_pear() {
+            return d;
+        }
         let _queue_edit = self.queue_lock.lock().expect("queue");
         let before = self
             .ytmd
@@ -1570,6 +1619,17 @@ Transfer-Encoding: chunked\r\n\
         };
         if let Err(e) = policy::enforce(&cfg, query, body) {
             respond_json(request, 200, &Envelope::fail(e), method, path, "");
+            return;
+        }
+        if cfg.internal_player {
+            respond_json(
+                request,
+                200,
+                &Envelope::fail("internal player: pear-desktop is skipped"),
+                method,
+                path,
+                "",
+            );
             return;
         }
         let req_method = method;
