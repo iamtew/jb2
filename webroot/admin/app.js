@@ -1577,11 +1577,31 @@ let progressStallTimer = null;
 let holdPaused = null;
 let holdUntil = 0;
 let holdExpireTimer = null;
+let progressPointerDown = false;
+let seekHoldTarget = null;
+let seekHoldUntil = 0;
+let lastSeekSeconds = null;
+let lastSeekAt = 0;
 
 // YTMD position ticks are often ~1s; keep headroom so we don't false-pause between ticks.
 const PROGRESS_STALL_MS = 1800;
 // Leftover POSITION_CHANGED / stale PLAYER_STATE_CHANGED after a click snap the glow back.
 const PLAYBACK_HOLD_MS = 2500;
+const SEEK_CATCHUP_S = 1.5;
+
+function mayApplyPosition(next) {
+  if (progressPointerDown) return false;
+  if (seekHoldTarget == null) return true;
+  if (Date.now() >= seekHoldUntil) {
+    seekHoldTarget = null;
+    return true;
+  }
+  if (Math.abs(next - seekHoldTarget) <= SEEK_CATCHUP_S) {
+    seekHoldTarget = null;
+    return true;
+  }
+  return false;
+}
 
 function holdPlayback(paused) {
   holdPaused = Boolean(paused);
@@ -1822,6 +1842,7 @@ function notePlaybackProgress() {
 
 function applyPositionFromWS(position) {
   const next = Math.max(0, Number(position) || 0);
+  if (!mayApplyPosition(next)) return;
   const advanced = next > playbackState.position + 0.05;
   playbackState.position = next;
   if (advanced && playbackState.hasSong) {
@@ -1858,7 +1879,9 @@ function applyPlayerStateFromWS(data) {
     }
   }
   if (data.position != null) {
-    playbackState.position = Math.max(0, Number(data.position) || 0);
+    const next = Math.max(0, Number(data.position) || 0);
+    if (!mayApplyPosition(next)) return;
+    playbackState.position = next;
     currentTime.textContent = formatTime(playbackState.position);
     updateProgressBar();
   }
@@ -2300,12 +2323,16 @@ function updatePlaybackButtons() {
 
 function updateProgressBar() {
   const maxDuration = Math.max(1, playbackState.duration || 100);
-  const position = Math.min(maxDuration, playbackState.position || 0);
-  progressBar.max = String(maxDuration);
-  progressBar.value = String(position);
-  // Range value cannot paint a partial fill. The track gradient reads --seek.
+  // Writing .value mid-drag cancels the thumb on WebKit. Paint fill from the live range.
+  const position = progressPointerDown
+    ? (Number(progressBar.value) || 0)
+    : Math.min(maxDuration, playbackState.position || 0);
+  if (!progressPointerDown) {
+    progressBar.max = String(maxDuration);
+    progressBar.value = String(position);
+  }
   progressBar.style.setProperty('--seek', `${(position / maxDuration) * 100}%`);
-  currentTime.textContent = formatTime(playbackState.position);
+  currentTime.textContent = formatTime(position);
   totalTime.textContent = formatTime(playbackState.duration);
 }
 
@@ -2525,7 +2552,9 @@ function applyNowPlaying(payload) {
 
   if (nextTitle || nextArtist || duration || position) {
     playbackState.hasSong = true;
-    playbackState.position = position || playbackState.position;
+    if (mayApplyPosition(position)) {
+      playbackState.position = position || playbackState.position;
+    }
     playbackState.duration = duration || playbackState.duration;
     playbackState.title = nextTitle || playbackState.title;
     playbackState.artist = nextArtist || playbackState.artist;
@@ -2878,7 +2907,13 @@ async function refreshShuffleFromProxy() {
 
 async function seekToPosition(seconds) {
   const targetSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  // pointerup + change both fire on a click; one POST is enough.
+  if (lastSeekSeconds === targetSeconds && Date.now() - lastSeekAt < 400) return;
+  lastSeekSeconds = targetSeconds;
+  lastSeekAt = Date.now();
   playbackState.position = targetSeconds;
+  seekHoldTarget = targetSeconds;
+  seekHoldUntil = Date.now() + PLAYBACK_HOLD_MS;
   updateProgressBar();
   const path = `/cmd/ytmd/seek-to/post?seconds=${targetSeconds}`;
   await sendPlayerCommand(path);
@@ -3368,12 +3403,35 @@ if (pageSearchList) {
   });
 }
 
+progressBar.addEventListener('pointerdown', (event) => {
+  progressPointerDown = true;
+  try {
+    progressBar.setPointerCapture(event.pointerId);
+  } catch (_) {
+    /* capture is optional */
+  }
+});
+
 progressBar.addEventListener('input', () => {
   playbackState.position = Number(progressBar.value) || 0;
-  updateProgressBar();
+  const maxDuration = Math.max(1, playbackState.duration || 100);
+  progressBar.style.setProperty('--seek', `${(playbackState.position / maxDuration) * 100}%`);
+  currentTime.textContent = formatTime(playbackState.position);
+});
+
+async function finishProgressScrub() {
+  if (!progressPointerDown) return;
+  progressPointerDown = false;
+  await seekToPosition(progressBar.value);
+}
+
+progressBar.addEventListener('pointerup', finishProgressScrub);
+progressBar.addEventListener('pointercancel', () => {
+  progressPointerDown = false;
 });
 
 progressBar.addEventListener('change', async () => {
+  if (progressPointerDown) return;
   await seekToPosition(progressBar.value);
 });
 
