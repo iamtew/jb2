@@ -1901,6 +1901,7 @@ mod tests {
         assert!(!hub.wanted());
     }
 
+    #[test]
     fn enqueue_skips_when_commands_off() {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();

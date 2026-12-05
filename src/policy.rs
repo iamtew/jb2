@@ -190,6 +190,7 @@ mod tests {
         assert!(enforce(&cfg, &duration, b"").is_err());
     }
 
+    #[test]
     fn enforce_query() {
         let cfg = Config {
             blacklist: vec!["rick astley".into(), "never gonna give you up".into()],
