@@ -13,6 +13,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_volume() -> i32 {
+    100
+}
+
 fn default_twitch_commands() -> BTreeMap<String, CommandCooldown> {
     filled_twitch_commands(BTreeMap::new())
 }
@@ -890,6 +894,9 @@ pub struct Config {
     /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
     #[serde(rename = "internalMusicOnly", default = "default_true")]
     pub internal_music_only: bool,
+    /// Speaker volume 0–100. Internal rodio; pear only if its volume endpoint is up.
+    #[serde(rename = "internalVolume", default = "default_volume")]
+    pub internal_volume: i32,
 }
 
 impl Default for Config {
@@ -917,6 +924,7 @@ impl Default for Config {
             tray_toast: true,
             internal_player: false,
             internal_music_only: true,
+            internal_volume: 100,
         }
     }
 }
@@ -961,6 +969,7 @@ pub fn normalize(mut cfg: Config) -> Config {
     if cfg.max_duration <= 0 || cfg.max_duration > MAX_DURATION_CAP {
         cfg.max_duration = DEFAULT_MAX_DURATION;
     }
+    cfg.internal_volume = cfg.internal_volume.clamp(0, 100);
     let mut seen_seed = std::collections::HashSet::new();
     let mut seeds = Vec::new();
     for playlist in cfg.seed_playlists {
@@ -1103,6 +1112,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("internalMusicOnly").and_then(|v| v.as_bool()) {
         cfg.internal_music_only = b;
+    }
+    if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
+        cfg.internal_volume = i32::try_from(n).unwrap_or(100);
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1375,6 +1387,8 @@ mod tests {
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
         assert!(!cfg.internal_music_only);
+        apply_patch(&mut cfg, &json!({"internalVolume": 40}));
+        assert_eq!(normalize(cfg.clone()).internal_volume, 40);
 
         let jb2 = json!({
             "twitchChannel": "other",

@@ -100,7 +100,9 @@ impl App {
             .map(|c| c.overlay_layout.clone())
             .unwrap_or_default();
         let applied_internal = loaded.as_ref().map(|c| c.internal_player).unwrap_or(false);
+        let volume = loaded.as_ref().map(|c| c.internal_volume).unwrap_or(100);
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
+        player.set_volume(volume);
         let app = Arc::new(Self {
             store,
             ytmd,
@@ -1239,6 +1241,15 @@ Transfer-Encoding: chunked\r\n\
             let _ = self.publish_overlay(saved.overlay_layout.clone(), false);
         }
         self.sync_audio(&saved, &parsed);
+        if parsed.get("internalVolume").is_some() {
+            self.player.set_volume(saved.internal_volume);
+            if !self.speaker_internal() {
+                let _ = self.ytmd.post_json(
+                    "/api/v1/volume",
+                    json!({ "volume": saved.internal_volume }),
+                );
+            }
+        }
         Dispatch::Json(
             200,
             Envelope::ok_msg("config saved", config::public_json(&saved)),

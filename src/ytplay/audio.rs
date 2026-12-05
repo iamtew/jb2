@@ -477,10 +477,11 @@ pub struct NativeAudio {
 }
 
 impl NativeAudio {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(volume: f32) -> Result<Self, String> {
         let stream = rodio::OutputStreamBuilder::open_default_stream()
             .map_err(|e| format!("audio output: {e}"))?;
         let sink = rodio::Sink::connect_new(stream.mixer());
+        sink.set_volume(volume.clamp(0.0, 1.0));
         Ok(Self {
             _stream: stream,
             sink,
@@ -489,6 +490,10 @@ impl NativeAudio {
             clock_offset: 0.0,
             clock_running: false,
         })
+    }
+
+    pub fn set_volume(&mut self, volume: f32) {
+        self.sink.set_volume(volume.clamp(0.0, 1.0));
     }
 
     pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {

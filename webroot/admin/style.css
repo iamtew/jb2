@@ -538,6 +538,49 @@ body {
   display: none;
 }
 
+.dock-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.volume-pill-wrap {
+  position: relative;
+}
+
+.volume-popup {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
+}
+
+.volume-popup[hidden] {
+  display: none;
+}
+
+.volume-popup__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.volume-popup input[type="range"] {
+  width: 100%;
+  margin: 0;
+}
+
 .dock--folded .cmd-pill {
   width: var(--hit);
   min-width: var(--hit);
@@ -554,7 +597,6 @@ body {
 
 .cmd-pill {
   flex: 0 0 auto;
-  margin-left: auto;
   min-height: var(--hit);
   padding: 0 10px;
   border-radius: 999px;

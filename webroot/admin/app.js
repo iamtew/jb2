@@ -127,6 +127,9 @@ const twitchChatLog = document.getElementById('twitchChatLog');
 const twitchChatForm = document.getElementById('twitchChatForm');
 const twitchChatInput = document.getElementById('twitchChatInput');
 const chatFormFeedback = document.getElementById('chatFormFeedback');
+const volumePill = document.getElementById('volumePill');
+const volumePopup = document.getElementById('volumePopup');
+const volumeSlider = document.getElementById('volumeSlider');
 const chatCmdsPill = document.getElementById('chatCmdsPill');
 const chatCmdsEnabled = document.getElementById('chatCmdsEnabled');
 const cmdCooldownRows = document.getElementById('cmdCooldownRows');
@@ -1033,6 +1036,79 @@ if (chatCmdsPill) {
     } catch (_) {
       /* keep previous pill state */
     }
+  });
+}
+
+let volumeSaveTimer = 0;
+
+function clampVolume(n) {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v)) return 100;
+  return Math.min(100, Math.max(0, v));
+}
+
+function setVolumeUi(pct) {
+  const v = clampVolume(pct);
+  if (volumeSlider) volumeSlider.value = String(v);
+  if (volumePill) {
+    const label = volumePill.querySelector('.cmd-pill__label');
+    if (label) label.textContent = `Vol ${v}`;
+    volumePill.title = `Volume ${v}`;
+    volumePill.setAttribute('aria-label', `Volume ${v}`);
+  }
+}
+
+function setVolumePopupOpen(open) {
+  if (!volumePopup || !volumePill) return;
+  volumePopup.hidden = !open;
+  volumePill.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+async function saveVolume(pct) {
+  const v = clampVolume(pct);
+  setVolumeUi(v);
+  const response = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ internalVolume: v }),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.exitCode !== 0) {
+    throw new Error(payload.message || 'Unable to save volume');
+  }
+  if (typeof payload.data?.internalVolume === 'number') {
+    setVolumeUi(payload.data.internalVolume);
+  }
+}
+
+async function initVolumePill() {
+  if (!volumePill) return;
+  try {
+    const response = await fetch('/api/config');
+    const payload = await response.json();
+    if (response.ok && payload.exitCode === 0) {
+      setVolumeUi(payload.data?.internalVolume ?? 100);
+    }
+  } catch (_) {
+    setVolumeUi(100);
+  }
+  volumePill.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setVolumePopupOpen(volumePopup?.hidden !== false);
+  });
+  if (volumeSlider) {
+    volumeSlider.addEventListener('input', () => {
+      setVolumeUi(volumeSlider.value);
+      window.clearTimeout(volumeSaveTimer);
+      volumeSaveTimer = window.setTimeout(() => {
+        saveVolume(volumeSlider.value).catch(() => {});
+      }, 150);
+    });
+  }
+  document.addEventListener('click', (event) => {
+    if (!volumePopup || volumePopup.hidden) return;
+    if (event.target.closest('.volume-pill-wrap')) return;
+    setVolumePopupOpen(false);
   });
 }
 
@@ -2778,6 +2854,7 @@ if (themeSelect) {
 
 initDockFold();
 initTheme();
+initVolumePill();
 
 Object.entries(playerButtons).forEach(([key, button]) => {
   if (!button) return;

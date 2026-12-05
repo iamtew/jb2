@@ -177,6 +177,10 @@
       <symbol id="chevron-right" viewBox="0 0 24 24">
         <path d="M9 6l6 6l-6 6" />
       </symbol>
+      <symbol id="volume" viewBox="0 0 24 24">
+        <path d="M15 8a5 5 0 0 1 0 8" />
+        <path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />
+      </symbol>
     </svg>
     <main class="admin-shell">
       <header class="dock">
@@ -196,7 +200,16 @@
                 <button id="compactPlay" class="control-btn primary" type="button" aria-label="Play"><svg class="icon" data-icon="player-play" aria-hidden="true"></svg></button>
                 <button id="compactNext" class="control-btn" type="button" aria-label="Next"><svg class="icon" data-icon="player-skip-forward" aria-hidden="true"></svg></button>
               </div>
-              <button id="chatCmdsPill" class="cmd-pill is-need" type="button" title="Twitch isn't connected, so chat commands can't run." aria-label="Twitch isn't connected, so chat commands can't run."><svg class="icon cmd-pill__icon" data-icon="message-circle" aria-hidden="true"></svg><span class="cmd-pill__label">Needs Twitch</span></button>
+              <div class="dock-pills">
+                <div class="volume-pill-wrap">
+                  <button id="volumePill" class="cmd-pill" type="button" title="Volume" aria-label="Volume" aria-expanded="false" aria-haspopup="true"><svg class="icon cmd-pill__icon" data-icon="volume" aria-hidden="true"></svg><span class="cmd-pill__label">Vol 100</span></button>
+                  <div id="volumePopup" class="volume-popup" hidden>
+                    <label class="volume-popup__label" for="volumeSlider">Volume</label>
+                    <input id="volumeSlider" type="range" min="0" max="100" step="1" value="100" aria-label="Speaker volume" />
+                  </div>
+                </div>
+                <button id="chatCmdsPill" class="cmd-pill is-need" type="button" title="Twitch isn't connected, so chat commands can't run." aria-label="Twitch isn't connected, so chat commands can't run."><svg class="icon cmd-pill__icon" data-icon="message-circle" aria-hidden="true"></svg><span class="cmd-pill__label">Needs Twitch</span></button>
+              </div>
               <button id="dockFold" class="dock-fold" type="button" aria-expanded="true" aria-label="Fold player"><svg class="icon" data-icon="chevron-down" aria-hidden="true"></svg></button>
             </div>
             <div class="now-playing__headline"><span id="currentMeta"><span class="now-playing__headline-track">Waiting for pear-desktop…</span></span></div>

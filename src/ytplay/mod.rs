@@ -50,6 +50,7 @@ struct Inner {
     loading: bool,
     generation: u64,
     last_error: String,
+    volume: f32,
 }
 
 pub struct Hub {
@@ -69,6 +70,7 @@ impl Hub {
                 loading: false,
                 generation: 0,
                 last_error: String::new(),
+                volume: 1.0,
             }),
             events,
         });
@@ -164,6 +166,15 @@ impl Hub {
 
     pub fn set_last_error(&self, err: impl Into<String>) {
         self.inner.lock().expect("player").last_error = err.into();
+    }
+
+    pub fn set_volume(&self, pct: i32) {
+        let v = (pct.clamp(0, 100) as f32) / 100.0;
+        let mut g = self.inner.lock().expect("player");
+        g.volume = v;
+        if let Some(a) = g.audio.as_mut() {
+            a.set_volume(v);
+        }
     }
 
     pub fn play_pause(&self, play: bool) -> Result<(), String> {
@@ -342,7 +353,7 @@ impl Hub {
             if g.generation != gen {
                 return Ok(());
             }
-            let mut audio = match NativeAudio::new() {
+            let mut audio = match NativeAudio::new(g.volume) {
                 Ok(a) => a,
                 Err(e) => {
                     g.loading = false;
@@ -465,6 +476,7 @@ mod tests {
             loading: false,
             generation: 0,
             last_error: String::new(),
+            volume: 1.0,
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -484,6 +496,7 @@ mod tests {
             loading: false,
             generation: 0,
             last_error: String::new(),
+            volume: 1.0,
         };
         assert_eq!(insert_slot(&g), 2);
     }
