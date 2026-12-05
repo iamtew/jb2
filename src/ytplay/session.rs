@@ -5,6 +5,7 @@ use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ struct Slot {
 }
 
 static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
+/// Next login window must wipe WebView2 cookies. The netscape file is not that store.
+static FORGET_WEBVIEW: AtomicBool = AtomicBool::new(false);
 
 pub fn bind(path: PathBuf) {
     let text = fs::read_to_string(&path).unwrap_or_default();
@@ -138,6 +141,12 @@ pub fn logout() {
         s.email.clear();
         s.photo.clear();
     }
+    FORGET_WEBVIEW.store(true, Ordering::SeqCst);
+}
+
+/// True once after Remove login. Login window deletes WebView2 cookies before navigate.
+pub fn take_forget_webview() -> bool {
+    FORGET_WEBVIEW.swap(false, Ordering::SeqCst)
 }
 
 pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
@@ -549,6 +558,8 @@ mod tests {
         logout();
         assert!(!path.exists());
         assert!(cookie_header().is_none());
+        assert!(take_forget_webview());
+        assert!(!take_forget_webview());
         let _ = fs::remove_dir_all(&dir);
     }
 }

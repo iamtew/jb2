@@ -919,13 +919,15 @@ if (youtubeLogoutButton) {
       return;
     }
     try {
+      clearInterval(youtubeSessionPoll);
       const response = await fetch('/api/internal/logout', { method: 'POST' });
       const payload = await response.json();
       if (!response.ok || payload.exitCode !== 0) {
         throw new Error(payload.message || 'Unable to remove YouTube login');
       }
       renderYoutubeStatus(payload.data || {});
-      setYoutubeFeedback('YouTube login removed.');
+      await loadYoutubePanel();
+      setYoutubeFeedback('YouTube login removed. Next Login starts signed out.');
     } catch (err) {
       setYoutubeFeedback(err.message);
     }

@@ -171,6 +171,11 @@ fn run_window() -> Result<(), String> {
         wv2.CookieManager()
             .map_err(|e| format!("WebView2 cookie manager: {e}"))?
     };
+    if session::take_forget_webview() {
+        if let Err(e) = unsafe { mgr.DeleteAllCookies() } {
+            crate::log(format!("youtube login forget: {e}"));
+        }
+    }
     let wide = CoTaskMemPWSTR::from(LOGIN_URL);
     unsafe {
         webview
