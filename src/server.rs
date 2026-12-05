@@ -99,7 +99,7 @@ impl App {
             .as_ref()
             .map(|c| c.overlay_layout.clone())
             .unwrap_or_default();
-        let applied_internal = loaded.as_ref().map(|c| c.internal_player).unwrap_or(false);
+        let applied_internal = loaded.as_ref().map(|c| c.internal_player).unwrap_or(true);
         let volume = loaded.as_ref().map(|c| c.internal_volume).unwrap_or(100);
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
         player.set_volume(volume);
@@ -126,7 +126,7 @@ impl App {
 
     /// sqlite `internalPlayer`. Speaker routing uses `speaker_internal` until restart.
     pub fn internal_player(&self) -> bool {
-        self.store.get().map(|c| c.internal_player).unwrap_or(false)
+        self.store.get().map(|c| c.internal_player).unwrap_or(true)
     }
 
     fn speaker_internal(&self) -> bool {

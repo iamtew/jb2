@@ -1,15 +1,15 @@
 # Internal YouTube player
 
-Public page: [YouTube](youtube.md). This file is the operator spec. Switch off by default.
+Public page: [YouTube](youtube.md). This file is the operator spec. New stores default on.
 
-JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is only the speaker plus search for `videoId`s.
+JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is the speaker plus search for `videoId`s. Pear-desktop is an optional fallback.
 
 ## Switch
 
-`internalPlayer` on config (sqlite). Boolean. Default `false`. Restart to apply. Search, song request, queue, overlay feed, and `/cmd/ytmd` follow the boot snapshot (`applied`), not the checkbox, until restart.
+`internalPlayer` on config (sqlite). Boolean. Default `true` for new / empty stores. A stored `false` is not migrated. Restart to apply. Search, song request, queue, overlay feed, and `/cmd/ytmd` follow the boot snapshot (`applied`), not the checkbox, until restart.
 
-- **Off:** pear-desktop path unchanged (Allow, JWT, queue slave, overlay WebSocket on 26538).
 - **On:** do not wait for Allow. Do not write pear’s queue. Play audio in-process.
+- **Off:** pear-desktop fallback (Allow, JWT, queue slave, overlay WebSocket on 26538).
 
 No plugin architecture. Two speakers, one flag.
 
@@ -24,7 +24,7 @@ Extract + rodio (background, no YouTube window):
 
 A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
 
-Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream.
+Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream. Deleting the pear fallback is a later campaign.
 
 ## Search and requests
 

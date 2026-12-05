@@ -891,8 +891,8 @@ pub struct Config {
     pub open_overlay: bool,
     #[serde(rename = "trayToast", default = "default_true")]
     pub tray_toast: bool,
-    /// Experimental in-process YouTube speaker. Off keeps pear-desktop.
-    #[serde(rename = "internalPlayer", default)]
+    /// In-process YouTube speaker. Off is pear-desktop fallback.
+    #[serde(rename = "internalPlayer", default = "default_true")]
     pub internal_player: bool,
     /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
     #[serde(rename = "internalMusicOnly", default = "default_true")]
@@ -926,7 +926,7 @@ impl Default for Config {
             open_stage: false,
             open_overlay: false,
             tray_toast: true,
-            internal_player: false,
+            internal_player: true,
             internal_music_only: true,
             internal_volume: 100,
         }
@@ -1388,11 +1388,22 @@ mod tests {
         );
         assert!(bare.open_home && bare.tray_toast);
         assert!(!bare.open_admin && !bare.open_overlay);
-        assert!(!bare.internal_player);
+        assert!(bare.internal_player);
         assert!(bare.internal_music_only);
         assert!(bare.play_when_silent);
+        let pear = normalize(
+            serde_json::from_value(json!({
+                "blacklist": ["Rick Astley"],
+                "maxDuration": 600,
+                "internalPlayer": false
+            }))
+            .expect("stored false stays off"),
+        );
+        assert!(!pear.internal_player);
         apply_patch(&mut cfg, &json!({"playWhenSilent": false}));
         assert!(!cfg.play_when_silent);
+        apply_patch(&mut cfg, &json!({"internalPlayer": false}));
+        assert!(!cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalPlayer": true}));
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
