@@ -2216,6 +2216,14 @@ function setQueueCount(count) {
 }
 
 
+function queueArtistName(item) {
+  const a = String(item?.artist || item?.artistName || '').trim();
+  if (!a || /^(song|video|music|single|ep|album|artist|playlist)$/i.test(a)) {
+    return '';
+  }
+  return a;
+}
+
 function renderQueue() {
   if (!queueList) return;
   if (queueDragActive || queueMoveInFlight) return;
@@ -2255,7 +2263,7 @@ function renderQueue() {
   }
 
   const buildItem = (item, kind) => {
-    const displayText = escapeHtml([item.artist, item.title].filter(Boolean).join(' - '));
+    const displayText = escapeHtml([queueArtistName(item), item.title].filter(Boolean).join(' - '));
     const classes = [`queue-item`, kind === 'current' ? 'is-current' : '', kind === 'previous' ? 'is-previous' : ''].filter(Boolean).join(' ');
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
     const videoId = escapeHtml(item?.videoId || '');

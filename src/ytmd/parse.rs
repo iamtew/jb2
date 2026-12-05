@@ -1018,7 +1018,7 @@ fn extract_flex_column_metadata(renderer: &Value) -> (String, String) {
         .unwrap_or_default();
     let artist = columns
         .get(1)
-        .map(|c| normalize_byline_artist(&Value::String(extract_flex_column_text(c))))
+        .map(|c| display_artist(&extract_flex_column_text(c)))
         .unwrap_or_default();
     (title, artist)
 }
@@ -1052,27 +1052,32 @@ fn extract_artist_from_search_subtitle(subtitle: &str) -> String {
     if subtitle.is_empty() {
         return String::new();
     }
-    for part in subtitle.split('•') {
-        let candidate = part.trim();
-        if candidate.is_empty() {
+    for sep in [" • ", "•", " · "] {
+        if !subtitle.contains(sep) {
             continue;
         }
-        let lower = candidate.to_lowercase();
-        if matches!(
-            lower.as_str(),
-            "video" | "song" | "music" | "single" | "ep" | "album"
-        ) {
-            continue;
+        for part in subtitle.split(sep) {
+            if let Some(artist) = artist_token(part) {
+                return artist;
+            }
         }
-        if lower.contains(" view") {
-            continue;
-        }
-        if parse_duration_seconds(candidate) > 0 {
-            continue;
-        }
-        return candidate.to_string();
+        return String::new();
     }
-    normalize_byline_artist(&Value::String(subtitle.to_string()))
+    artist_token(subtitle).unwrap_or_default()
+}
+
+fn artist_token(part: &str) -> Option<String> {
+    let candidate = part.trim();
+    if candidate.is_empty() || is_result_type_word(candidate) {
+        return None;
+    }
+    if candidate.to_ascii_lowercase().contains(" view") {
+        return None;
+    }
+    if parse_duration_seconds(candidate) > 0 {
+        return None;
+    }
+    Some(candidate.to_string())
 }
 
 fn extract_duration_token_from_subtitle(subtitle: &str) -> String {
@@ -1779,21 +1784,7 @@ fn extract_text_from_runs(value: &Value) -> String {
 }
 
 fn normalize_byline_artist(value: &Value) -> String {
-    let text = extract_text_from_runs(value).trim().to_string();
-    if text.is_empty() {
-        return String::new();
-    }
-    for sep in [" • ", "•", " - ", " – ", " / ", " | ", " — "] {
-        if text.contains(sep) {
-            for part in text.split(sep) {
-                let trimmed = part.trim();
-                if !trimmed.is_empty() {
-                    return trimmed.to_string();
-                }
-            }
-        }
-    }
-    text
+    display_artist(&extract_text_from_runs(value))
 }
 
 fn parse_duration_seconds(value: &str) -> i32 {
@@ -2102,6 +2093,7 @@ mod tests {
         });
         let hit = lookup_song_in_search_payload(&payload, "dQw4w9WgXcQ").expect("hit");
         assert_eq!(hit.title, "Never Gonna");
+        assert_eq!(hit.artist, "Rick Astley");
         assert!(lookup_song_in_search_payload(&payload, "xxxxxxxxxxx").is_none());
     }
 
