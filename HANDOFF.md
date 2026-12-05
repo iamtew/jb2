@@ -16,9 +16,11 @@ Tray **Restart** stops HTTP, drops the single-instance mutex, spawns this exe, t
 
 Cookie-only InnerTube failed the bot-check live-check. WEB posts send **SAPISIDHASH** + Origin. Login window opens YouTube Music after SAPISID so Music cookies exist. YouTube tab shows a session card (channel, @handle, email, photo). Play errors stay off the speaker line.
 
+**Stream rejected** was the googlevideo Range probe plus Music Origin on ANDROID/TV (player 400). Play now takes plaintext AAC from IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first, WEB_REMIX last. No preflight GET. googlevideo always sends Range.
+
 **Next (code):** none from this slice.
 
-**Next (Meat Bag):** Login again, wait until the card shows the **channel name**, then play. Also still: tray Restart, two-plus queued tracks, volume pill.
+**Next (Meat Bag):** Restart JB2, play a few queued tracks. Also still: tray Restart, volume pill.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 

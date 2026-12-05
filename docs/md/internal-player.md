@@ -17,9 +17,9 @@ No plugin architecture. Two speakers, one flag.
 
 Extract + rodio (background, no YouTube window):
 
-1. InnerTube `player` for the current `videoId`.
-2. Prefer a plaintext AAC-in-MP4 URL. Ciphered 141-class AAC is unwrapped by a 1×1 hidden WebView2 that runs YouTube player JS (`s` / `n` only). That view is not the music player.
-3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread. Opus/WebM is out (decoder cannot).
+1. InnerTube `player` for the current `videoId`. IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first (plaintext AAC). WEB_REMIX last, with session headers. Do not send Music Origin or SAPISIDHASH on the mobile clients (that 400s the player).
+2. Prefer a plaintext AAC-in-MP4 URL. Ciphered 141-class AAC is unwrapped by a 1×1 hidden WebView2 that runs YouTube player JS (`s` / `n` only). That view is not the music player. Do not Range-probe googlevideo before play (that was `Stream rejected`).
+3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread, always with a Range header. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 
 A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
