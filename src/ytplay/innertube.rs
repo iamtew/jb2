@@ -325,10 +325,16 @@ fn resolve_stream(stream: &PickedStream) -> Result<String, String> {
     let Some(need) = &stream.sig else {
         return Ok(stream.url.clone());
     };
-    if need.s.is_empty() {
+    let s = if need.s.is_empty() {
+        None
+    } else {
+        Some(need.s.as_str())
+    };
+    let n = need.n.as_deref().filter(|v| !v.is_empty());
+    if s.is_none() && n.is_none() {
         return Ok(stream.url.clone());
     }
-    let (sig, n) = sig::unwrap(Some(need.s.as_str()), need.n.as_deref())?;
+    let (sig, n) = sig::unwrap(s, n)?;
     Ok(stitch_url(
         &stream.url,
         &need.sp,
@@ -532,7 +538,15 @@ fn stream_from_fmt(fmt: &Value) -> Option<PickedStream> {
         (format_url(fmt)?, None, "signature".to_string())
     };
     let n = query_param(&url, "n");
-    let sig = s.map(|s| SigNeed { s, sp, n });
+    let sig = if s.is_some() || n.as_ref().is_some_and(|v| !v.is_empty()) {
+        Some(SigNeed {
+            s: s.unwrap_or_default(),
+            sp,
+            n,
+        })
+    } else {
+        None
+    };
     Some(PickedStream {
         bitrate,
         url,
@@ -698,6 +712,21 @@ mod tests {
         let picked = ranked_audio_streams(&v).into_iter().next().expect("stream");
         assert_eq!(picked.url, "http://aac");
         assert!(picked.sig.is_none());
+    }
+
+    #[test]
+    fn plaintext_n_param_still_needs_unwrap() {
+        let v = json!({
+            "streamingData": {
+                "adaptiveFormats": [
+                    {"mimeType": "audio/mp4", "bitrate": 128_000, "url": "http://aac?n=xyz&id=1"}
+                ]
+            }
+        });
+        let picked = ranked_audio_streams(&v).into_iter().next().expect("stream");
+        let sig = picked.sig.expect("n-sig");
+        assert!(sig.s.is_empty());
+        assert_eq!(sig.n.as_deref(), Some("xyz"));
     }
 
     #[test]

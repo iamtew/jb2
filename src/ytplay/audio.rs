@@ -44,6 +44,13 @@ impl Inner {
             .unwrap_or(false)
     }
 
+    fn take_want_restart(&mut self) -> Option<u64> {
+        match self.want {
+            Some(w) if w < self.base || w > self.buffered_end() => self.want.take(),
+            _ => None,
+        }
+    }
+
     fn begin_get(&mut self, start: u64, byte_len: Option<u64>, duration: Option<f64>) {
         if let Some(n) = byte_len {
             self.total = Some(n);
@@ -149,7 +156,7 @@ impl Read for HttpSeekBuf {
             if g.total.map(|t| pos >= t).unwrap_or(false) {
                 return Ok(0);
             }
-            if pos < g.base {
+            if pos < g.base || pos > end {
                 g.want = Some(pos);
                 g.range_eof = false;
                 self.state.cv.notify_all();
@@ -223,22 +230,29 @@ fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>) {
                     }
                     {
                         let mut g = state.inner.lock().unwrap();
-                        if g.want.map(|w| w < g.base).unwrap_or(false) {
-                            start = g.want.take().unwrap_or(start);
+                        if let Some(w) = g.take_want_restart() {
+                            start = w;
                             break;
                         }
                     }
                     match reader.read(&mut chunk) {
                         Ok(0) => {
                             let mut g = state.inner.lock().unwrap();
+                            if !g.is_complete() && stalls < 8 {
+                                stalls += 1;
+                                start = g.buffered_end();
+                                g.range_eof = false;
+                                state.cv.notify_all();
+                                break;
+                            }
                             g.range_eof = true;
                             state.cv.notify_all();
                             loop {
                                 if state.cancel.load(Ordering::SeqCst) {
                                     return;
                                 }
-                                if g.want.map(|w| w < g.base).unwrap_or(false) {
-                                    start = g.want.take().unwrap_or(start);
+                                if let Some(w) = g.take_want_restart() {
+                                    start = w;
                                     break;
                                 }
                                 g = state.cv.wait_timeout(g, Duration::from_millis(50)).unwrap().0;
@@ -503,7 +517,10 @@ impl NativeAudio {
     }
 
     pub fn seek(&mut self, seconds: f64) -> Result<bool, String> {
-        let seconds = seconds.max(0.0);
+        let mut seconds = seconds.max(0.0);
+        if let Some(total) = self.total {
+            seconds = seconds.min((total - 0.25).max(0.0));
+        }
         if self.sink.empty() {
             return Ok(false);
         }

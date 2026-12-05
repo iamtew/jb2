@@ -447,8 +447,14 @@ Transfer-Encoding: chunked\r\n\
 
     fn internal_login(&self) -> Dispatch {
         match ytplay::login::start() {
-            Ok(msg) => Dispatch::Json(200, Envelope::ok_msg(&msg, self.internal_status())),
-            Err(e) => Dispatch::Json(500, Envelope::fail(e)),
+            Ok(msg) => {
+                self.player.set_last_error("");
+                Dispatch::Json(200, Envelope::ok_msg(&msg, self.internal_status()))
+            }
+            Err(e) => {
+                self.player.set_last_error(&e);
+                Dispatch::Json(500, Envelope::fail(e))
+            }
         }
     }
 
@@ -479,7 +485,7 @@ Transfer-Encoding: chunked\r\n\
                 .unwrap_or(true),
             "signedIn": session.signed_in,
             "account": session.account,
-            "lastError": "",
+            "lastError": self.player.last_error(),
         })
     }
 

@@ -47,7 +47,9 @@ struct Inner {
     queue: Vec<Track>,
     index: Option<usize>,
     paused: bool,
+    loading: bool,
     generation: u64,
+    last_error: String,
 }
 
 pub struct Hub {
@@ -64,7 +66,9 @@ impl Hub {
                 queue: Vec::new(),
                 index: None,
                 paused: true,
+                loading: false,
                 generation: 0,
+                last_error: String::new(),
             }),
             events,
         });
@@ -144,7 +148,16 @@ impl Hub {
     }
 
     pub fn search(&self, query: &str) -> Result<Value, String> {
-        self.inner.lock().expect("player").innertube.search(query)
+        let innertube = self.inner.lock().expect("player").innertube.clone();
+        innertube.search(query)
+    }
+
+    pub fn last_error(&self) -> String {
+        self.inner.lock().expect("player").last_error.clone()
+    }
+
+    pub fn set_last_error(&self, err: impl Into<String>) {
+        self.inner.lock().expect("player").last_error = err.into();
     }
 
     pub fn play_pause(&self, play: bool) -> Result<(), String> {
@@ -164,23 +177,36 @@ impl Hub {
     }
 
     pub fn seek(&self, seconds: f64) -> Result<(), String> {
-        let mut g = self.inner.lock().expect("player");
-        if let Some(a) = g.audio.as_mut() {
+        let (mut audio, gen) = {
+            let mut g = self.inner.lock().expect("player");
+            (g.audio.take(), g.generation)
+        };
+        if let Some(a) = audio.as_mut() {
             let _ = a.seek(seconds)?;
         }
-        drop(g);
+        {
+            let mut g = self.inner.lock().expect("player");
+            if g.generation == gen && g.audio.is_none() {
+                g.audio = audio;
+            }
+        }
         self.emit_song();
         Ok(())
     }
 
     pub fn skip(&self, delta: i32) -> Result<(), String> {
         let next_id = {
-            let g = self.inner.lock().expect("player");
+            let mut g = self.inner.lock().expect("player");
             let Some(i) = g.index else {
                 return Ok(());
             };
             let n = i as i32 + delta;
             if n < 0 || n as usize >= g.queue.len() {
+                if delta > 0 {
+                    pause_end(&mut g);
+                    drop(g);
+                    self.emit_song();
+                }
                 return Ok(());
             }
             g.queue[n as usize].video_id.clone()
@@ -197,10 +223,7 @@ impl Hub {
         g.queue.remove(index);
         if g.queue.is_empty() {
             g.index = None;
-            if let Some(a) = g.audio.as_mut() {
-                a.stop();
-            }
-            g.paused = true;
+            pause_end(&mut g);
             drop(g);
             self.emit_song();
             return Ok(());
@@ -284,12 +307,23 @@ impl Hub {
                 .ok_or_else(|| "video not in queue".to_string())?;
             g.index = Some(idx);
             g.paused = false;
+            g.loading = true;
+            g.last_error.clear();
             g.generation += 1;
+            if let Some(a) = g.audio.as_mut() {
+                a.stop();
+            }
             let meta = g.queue[idx].clone();
             let gen = g.generation;
             let innertube = g.innertube.clone();
             drop(g);
-            let (url, ua) = innertube.audio_url(&meta.video_id)?;
+            let (url, ua) = match innertube.audio_url(&meta.video_id) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.fail_play(gen, &e);
+                    return Err(e);
+                }
+            };
             let g = self.inner.lock().expect("player");
             if g.generation != gen {
                 return Ok(());
@@ -297,25 +331,55 @@ impl Hub {
             (url, ua, meta, gen)
         };
         let buf = audio::HttpSeekBuf::start(url, ua, 0);
-        let decoder = audio::live_decode(buf)?;
+        let decoder = match audio::live_decode(buf) {
+            Ok(d) => d,
+            Err(e) => {
+                self.fail_play(gen, &e);
+                return Err(e);
+            }
+        };
         {
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
                 return Ok(());
             }
             if g.audio.is_none() {
-                g.audio = Some(NativeAudio::new()?);
+                match NativeAudio::new() {
+                    Ok(a) => g.audio = Some(a),
+                    Err(e) => {
+                        g.loading = false;
+                        g.paused = true;
+                        g.last_error = e.clone();
+                        return Err(e);
+                    }
+                }
             }
             let dur = if meta.duration > 0 {
                 Some(meta.duration as f64)
             } else {
                 None
             };
-            g.audio.as_mut().expect("audio").load(decoder, dur)?;
+            if let Err(e) = g.audio.as_mut().expect("audio").load(decoder, dur) {
+                g.loading = false;
+                g.paused = true;
+                g.last_error = e.clone();
+                return Err(e);
+            }
             g.paused = false;
+            g.loading = false;
+            g.last_error.clear();
         }
         self.emit_song();
         Ok(())
+    }
+
+    fn fail_play(&self, gen: u64, err: &str) {
+        let mut g = self.inner.lock().expect("player");
+        if g.generation == gen {
+            g.loading = false;
+            g.paused = true;
+            g.last_error = err.to_string();
+        }
     }
 
     fn run_clock(&self) {
@@ -326,6 +390,7 @@ impl Hub {
                 let live = g.generation > 0;
                 let ended = live
                     && !g.paused
+                    && !g.loading
                     && g.audio.as_ref().map(|a| a.empty()).unwrap_or(false)
                     && g.index.is_some();
                 (ended, live)
@@ -341,6 +406,14 @@ impl Hub {
 
     fn emit_song(&self) {
         self.events.emit("song", &self.now());
+    }
+}
+
+fn pause_end(g: &mut Inner) {
+    g.paused = true;
+    g.loading = false;
+    if let Some(a) = g.audio.as_mut() {
+        a.stop();
     }
 }
 
@@ -382,11 +455,13 @@ mod tests {
             audio: None,
             queue: vec![
                 Track::from_ids("a", "A", "", 1),
-                Track::from_ids("b", "B", "", 1),
+                Track::from_ids("b", "B", "", 1).as_seed(),
             ],
             index: Some(0),
             paused: true,
+            loading: false,
             generation: 0,
+            last_error: String::new(),
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -403,8 +478,26 @@ mod tests {
             ],
             index: Some(0),
             paused: true,
+            loading: false,
             generation: 0,
+            last_error: String::new(),
         };
         assert_eq!(insert_slot(&g), 2);
+    }
+
+    #[test]
+    fn skip_past_last_pauses() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 1));
+            g.index = Some(0);
+            g.paused = false;
+            g.generation = 1;
+        }
+        hub.skip(1).expect("skip");
+        let now = hub.now();
+        assert_eq!(now["paused"], true);
+        assert_eq!(now["videoId"], "a");
     }
 }
