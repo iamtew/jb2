@@ -566,8 +566,6 @@ body {
   top: calc(100% + 6px);
   z-index: 40;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-width: 180px;
   padding: 10px 12px;
   border-radius: var(--radius);
@@ -578,12 +576,6 @@ body {
 
 .volume-popup[hidden] {
   display: none;
-}
-
-.volume-popup__label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--muted);
 }
 
 .volume-popup input[type="range"] {

@@ -1082,7 +1082,8 @@ if (chatCmdsPill) {
   });
 }
 
-let volumeSaveTimer = 0;
+let volumeBusy = false;
+let volumeQueued = null;
 
 function clampVolume(n) {
   const v = Math.round(Number(n));
@@ -1107,9 +1108,28 @@ function setVolumePopupOpen(open) {
   volumePill.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
+function queueVolume(pct) {
+  volumeQueued = clampVolume(pct);
+  setVolumeUi(volumeQueued);
+  flushVolume();
+}
+
+async function flushVolume() {
+  if (volumeBusy || volumeQueued == null) return;
+  const v = volumeQueued;
+  volumeQueued = null;
+  volumeBusy = true;
+  try {
+    await saveVolume(v);
+  } catch (_) {
+    /* keep the slider where Meat Bag left it */
+  }
+  volumeBusy = false;
+  if (volumeQueued != null) flushVolume();
+}
+
 async function saveVolume(pct) {
   const v = clampVolume(pct);
-  setVolumeUi(v);
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1118,9 +1138,6 @@ async function saveVolume(pct) {
   const payload = await response.json();
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save volume');
-  }
-  if (typeof payload.data?.internalVolume === 'number') {
-    setVolumeUi(payload.data.internalVolume);
   }
 }
 
@@ -1141,11 +1158,7 @@ async function initVolumePill() {
   });
   if (volumeSlider) {
     volumeSlider.addEventListener('input', () => {
-      setVolumeUi(volumeSlider.value);
-      window.clearTimeout(volumeSaveTimer);
-      volumeSaveTimer = window.setTimeout(() => {
-        saveVolume(volumeSlider.value).catch(() => {});
-      }, 150);
+      queueVolume(volumeSlider.value);
     });
   }
   document.addEventListener('click', (event) => {

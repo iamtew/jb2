@@ -46,7 +46,7 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then the `internalPlayer` switch and Music-only. Play errors sit under the speaker line, not inside the account name. Tray **Restart** relaunches the process (needed after the speaker switch). Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100) on that same save; it sets the internal rodio sink. Pear only if `/api/v1/volume` already exists.
+`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes. Pear only if `/api/v1/volume` already exists.
 
 ## Session
 

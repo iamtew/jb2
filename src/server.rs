@@ -1220,6 +1220,9 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail(format!("failed to decode config: {e}")))
             }
         };
+        if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
+            self.player.set_volume(n.clamp(0, 100) as i32);
+        }
         let saved = match self.store.update(|cfg| {
             config::apply_patch(cfg, &parsed);
             Ok(())
@@ -1245,7 +1248,6 @@ Transfer-Encoding: chunked\r\n\
         }
         self.sync_audio(&saved, &parsed);
         if parsed.get("internalVolume").is_some() {
-            self.player.set_volume(saved.internal_volume);
             if !self.speaker_internal() {
                 let _ = self.ytmd.post_json(
                     "/api/v1/volume",
