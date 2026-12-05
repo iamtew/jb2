@@ -129,6 +129,7 @@ const internalPlayerInput = document.getElementById('internalPlayer');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
+const youtubePage = document.getElementById('page-youtube');
 const twitchChatLog = document.getElementById('twitchChatLog');
 const twitchChatForm = document.getElementById('twitchChatForm');
 const twitchChatInput = document.getElementById('twitchChatInput');
@@ -750,6 +751,14 @@ function youtubePhotoOk(url) {
   return typeof url === 'string' && /^https:\/\//i.test(url);
 }
 
+function syncYoutubeDependents(signedIn) {
+  const on = Boolean(internalPlayerInput?.checked);
+  youtubePage?.classList.toggle('is-speaker-off', !on);
+  if (internalMusicOnlyInput) internalMusicOnlyInput.disabled = !on;
+  if (youtubeLoginButton) youtubeLoginButton.disabled = !on;
+  if (youtubeLogoutButton) youtubeLogoutButton.disabled = !on || !signedIn;
+}
+
 function renderYoutubeStatus(data) {
   const on = Boolean(data?.internalPlayer);
   if (youtubeStatusLine) {
@@ -811,9 +820,7 @@ function renderYoutubeStatus(data) {
   if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
     internalMusicOnlyInput.checked = data.internalMusicOnly;
   }
-  if (youtubeLogoutButton) {
-    youtubeLogoutButton.disabled = !signedIn;
-  }
+  syncYoutubeDependents(signedIn);
   if (account) {
     clearInterval(youtubeSessionPoll);
   }
@@ -851,6 +858,9 @@ async function saveYoutubeSwitch() {
 
 if (internalPlayerInput) {
   internalPlayerInput.addEventListener('change', async () => {
+    const signedIn =
+      youtubeSessionCard?.dataset.state === 'in' || youtubeSessionCard?.dataset.state === 'wait';
+    syncYoutubeDependents(signedIn);
     try {
       await saveYoutubeSwitch();
       setYoutubeFeedback('Saved. Restart JB2 to apply the speaker.');
