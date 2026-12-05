@@ -26,12 +26,18 @@ pub struct CookieRow {
 pub struct Snapshot {
     pub signed_in: bool,
     pub account: String,
+    pub handle: String,
+    pub email: String,
+    pub photo: String,
 }
 
 struct Slot {
     path: PathBuf,
     cookie: String,
     account: String,
+    handle: String,
+    email: String,
+    photo: String,
 }
 
 static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
@@ -45,6 +51,9 @@ pub fn bind(path: PathBuf) {
         path,
         cookie: cookie.clone(),
         account: String::new(),
+        handle: String::new(),
+        email: String::new(),
+        photo: String::new(),
     });
     drop(slot);
     if looks_ready(&rows) {
@@ -58,6 +67,9 @@ pub fn snapshot() -> Snapshot {
         Some(s) if looks_ready_header(&s.cookie) => Snapshot {
             signed_in: true,
             account: s.account.clone(),
+            handle: s.handle.clone(),
+            email: s.email.clone(),
+            photo: s.photo.clone(),
         },
         _ => Snapshot::default(),
     }
@@ -122,6 +134,9 @@ pub fn logout() {
         let _ = fs::remove_file(&s.path);
         s.cookie.clear();
         s.account.clear();
+        s.handle.clear();
+        s.email.clear();
+        s.photo.clear();
     }
 }
 
@@ -139,6 +154,9 @@ pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
         fs::write(&s.path, text).map_err(|e| format!("youtube cookies: {e}"))?;
         s.cookie = cookie;
         s.account.clear();
+        s.handle.clear();
+        s.email.clear();
+        s.photo.clear();
     }
     refresh_account();
     Ok(())
@@ -275,50 +293,122 @@ fn refresh_account() {
     let Ok(v) = resp.into_json::<Value>() else {
         return;
     };
-    if let Some(name) = account_name_from(&v) {
-        if let Ok(mut slot) = SLOT.lock() {
-            if let Some(s) = slot.as_mut() {
-                s.account = name;
-            }
+    let id = identity_from(&v);
+    if id.name.is_empty() && id.handle.is_empty() && id.email.is_empty() {
+        return;
+    }
+    if let Ok(mut slot) = SLOT.lock() {
+        if let Some(s) = slot.as_mut() {
+            s.account = id.name;
+            s.handle = id.handle;
+            s.email = id.email;
+            s.photo = id.photo;
         }
     }
 }
 
+#[derive(Default)]
+struct Identity {
+    name: String,
+    handle: String,
+    email: String,
+    photo: String,
+}
+
 pub fn account_name_from(v: &Value) -> Option<String> {
-    if let Some(obj) = v.as_object() {
-        if let Some(name) = obj.get("accountName") {
-            if let Some(s) = name.get("simpleText").and_then(Value::as_str) {
-                let s = s.trim();
-                if !s.is_empty() {
-                    return Some(s.to_string());
+    let name = identity_from(v).name;
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+fn identity_from(v: &Value) -> Identity {
+    let mut out = Identity::default();
+    fill_identity(v, &mut out);
+    if !out.handle.is_empty() && !out.handle.starts_with('@') {
+        out.handle = format!("@{}", out.handle);
+    }
+    out
+}
+
+fn fill_identity(v: &Value, out: &mut Identity) {
+    match v {
+        Value::Object(obj) => {
+            if out.name.is_empty() {
+                if let Some(s) = innertube_text(obj.get("accountName")) {
+                    out.name = s;
                 }
             }
-            if let Some(s) = name
-                .get("runs")
-                .and_then(Value::as_array)
-                .and_then(|a| a.first())
-                .and_then(|r| r.get("text"))
-                .and_then(Value::as_str)
-            {
-                let s = s.trim();
-                if !s.is_empty() {
-                    return Some(s.to_string());
+            if out.email.is_empty() {
+                if let Some(s) = innertube_text(obj.get("email")) {
+                    out.email = s;
                 }
             }
-        }
-        for child in obj.values() {
-            if let Some(s) = account_name_from(child) {
-                return Some(s);
+            if out.handle.is_empty() {
+                if let Some(s) = innertube_text(obj.get("channelHandle"))
+                    .or_else(|| innertube_text(obj.get("handle")))
+                {
+                    out.handle = s;
+                }
+            }
+            if out.photo.is_empty() {
+                if let Some(url) = photo_url(obj.get("accountPhoto")) {
+                    out.photo = url;
+                }
+            }
+            for child in obj.values() {
+                fill_identity(child, out);
             }
         }
-    } else if let Some(arr) = v.as_array() {
-        for child in arr {
-            if let Some(s) = account_name_from(child) {
-                return Some(s);
+        Value::Array(arr) => {
+            for child in arr {
+                fill_identity(child, out);
             }
+        }
+        _ => {}
+    }
+}
+
+fn innertube_text(v: Option<&Value>) -> Option<String> {
+    let v = v?;
+    if let Some(s) = v.get("simpleText").and_then(Value::as_str) {
+        let s = s.trim();
+        if !s.is_empty() {
+            return Some(s.to_string());
+        }
+    }
+    if let Some(s) = v
+        .get("runs")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(|r| r.get("text"))
+        .and_then(Value::as_str)
+    {
+        let s = s.trim();
+        if !s.is_empty() {
+            return Some(s.to_string());
+        }
+    }
+    if let Some(s) = v.as_str() {
+        let s = s.trim();
+        if !s.is_empty() {
+            return Some(s.to_string());
         }
     }
     None
+}
+
+fn photo_url(v: Option<&Value>) -> Option<String> {
+    let thumbs = v?.get("thumbnails")?.as_array()?;
+    thumbs
+        .last()
+        .or_else(|| thumbs.first())
+        .and_then(|t| t.get("url"))
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 pub fn cookie_path_for(store_path: &Path) -> PathBuf {
@@ -420,7 +510,12 @@ mod tests {
                         "multiPageMenuRenderer": {
                             "header": {
                                 "activeAccountHeaderRenderer": {
-                                    "accountName": { "simpleText": "Mikael" }
+                                    "accountName": { "simpleText": "Mikael" },
+                                    "email": { "simpleText": "mikael@example.com" },
+                                    "channelHandle": { "simpleText": "mikaelch" },
+                                    "accountPhoto": {
+                                        "thumbnails": [{ "url": "https://yt.example/p.jpg" }]
+                                    }
                                 }
                             }
                         }
@@ -429,6 +524,10 @@ mod tests {
             }]
         });
         assert_eq!(account_name_from(&v).as_deref(), Some("Mikael"));
+        let id = identity_from(&v);
+        assert_eq!(id.handle, "@mikaelch");
+        assert_eq!(id.email, "mikael@example.com");
+        assert_eq!(id.photo, "https://yt.example/p.jpg");
     }
 
     #[test]

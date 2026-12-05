@@ -488,6 +488,9 @@ Transfer-Encoding: chunked\r\n\
                 .unwrap_or(true),
             "signedIn": session.signed_in,
             "account": session.account,
+            "handle": session.handle,
+            "email": session.email,
+            "photo": session.photo,
             "lastError": self.player.last_error(),
         })
     }
