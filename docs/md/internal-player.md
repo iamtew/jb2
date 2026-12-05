@@ -51,4 +51,4 @@ Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-qu
 - **Remove login** deletes the cookie file and wipes the login WebView cookies so the next Login starts signed out.
 - Unsigned must keep working when no file is present.
 
-See [HANDOFF.md](../../HANDOFF.md) for leftover polish and the `src/ytmd/` rename.
+See [HANDOFF.md](../../HANDOFF.md) for leftover Control Panel polish. Catalog walkers: [`src/ytm/`](../../src/ytm/).

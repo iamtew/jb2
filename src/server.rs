@@ -7,7 +7,7 @@ use crate::policy;
 use crate::seed::State;
 use crate::twitch;
 use crate::videoid::{self, MAX_SONG_REQUEST_INPUT_LEN};
-use crate::ytmd::{self, SongLookup};
+use crate::ytm::{self, SongLookup};
 use crate::ytplay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -437,7 +437,7 @@ Transfer-Encoding: chunked\r\n\
         ];
         for query in queries {
             if let Ok(payload) = self.player.search(&query) {
-                if let Some(lookup) = ytmd::lookup_song_in_search_payload(&payload, video_id) {
+                if let Some(lookup) = ytm::lookup_song_in_search_payload(&payload, video_id) {
                     return Some(lookup);
                 }
             }
@@ -534,7 +534,7 @@ Transfer-Encoding: chunked\r\n\
             if browse.is_empty() {
                 return Dispatch::Json(200, Envelope::fail("missing browse parameter"));
             }
-            return match ytmd::search_browse(browse) {
+            return match ytm::search_browse(browse) {
                 Ok((title, items)) => Dispatch::Json(
                     200,
                     Envelope::ok_msg(
@@ -554,7 +554,7 @@ Transfer-Encoding: chunked\r\n\
         }
         match self.player.search(input) {
             Ok(payload) => {
-                let items = ytmd::list_search_results(&payload, search_limit(query));
+                let items = ytm::list_search_results(&payload, search_limit(query));
                 Dispatch::Json(
                     200,
                     Envelope::ok_msg(
@@ -588,14 +588,14 @@ Transfer-Encoding: chunked\r\n\
         let (video_id, lookup) = if let Some(track_url) =
             videoid::canonical_spotify_track_url(input)
         {
-            match ytmd::lookup_spotify_track_query(&track_url) {
+            match ytm::lookup_spotify_track_query(&track_url) {
                 Ok(sp) => {
                     link_thumb = sp.thumbnail;
                     link_title = sp.title;
                     link_artist = sp.artist;
                     match self.player.search(&sp.query) {
                         Ok(payload) => {
-                            match ytmd::lookup_from_search_payload(&payload, &sp.query) {
+                            match ytm::lookup_from_search_payload(&payload, &sp.query) {
                                 Ok(v) => v,
                                 Err(_) => {
                                     let msg = if link_title.is_empty() {
@@ -629,7 +629,7 @@ Transfer-Encoding: chunked\r\n\
             let (video_id, url_like) = videoid::classify_song_request_input(input);
             if !video_id.is_empty() {
                 youtube_url = true;
-                if let Some((title, channel, thumb)) = ytmd::lookup_youtube_oembed(&video_id) {
+                if let Some((title, channel, thumb)) = ytm::lookup_youtube_oembed(&video_id) {
                     link_title = title;
                     link_artist = channel;
                     if !thumb.is_empty() {
@@ -673,7 +673,7 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
                 match self.player.search(input) {
-                    Ok(payload) => match ytmd::lookup_from_search_payload(&payload, input) {
+                    Ok(payload) => match ytm::lookup_from_search_payload(&payload, input) {
                         Ok(v) => v,
                         Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
                     },
@@ -707,7 +707,7 @@ Transfer-Encoding: chunked\r\n\
         match self.player.enqueue(track, start) {
             Ok(_) => {
                 self.emit_queue();
-                let env = ytmd::build_song_request_response(&video_id, &json!({}), &lookup, None);
+                let env = ytm::build_song_request_response(&video_id, &json!({}), &lookup, None);
                 Dispatch::Json(
                     200,
                     attach_link_preview(env, &link_thumb, &link_title, &link_artist),
@@ -1149,7 +1149,7 @@ Transfer-Encoding: chunked\r\n\
             Ok(v) => v,
             Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
         };
-        match ytmd::lookup_playlist_by_id(&playlist_id) {
+        match ytm::lookup_playlist_by_id(&playlist_id) {
             Ok(lookup) => Dispatch::Json(
                 200,
                 Envelope::ok_msg(
@@ -1173,7 +1173,7 @@ Transfer-Encoding: chunked\r\n\
             Ok(v) => v,
             Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
         };
-        let lookup = match ytmd::lookup_playlist_by_id(&playlist_id) {
+        let lookup = match ytm::lookup_playlist_by_id(&playlist_id) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(
@@ -1264,7 +1264,7 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}")))
             }
         };
-        let lookup = match ytmd::lookup_playlist_by_id(playlist_id) {
+        let lookup = match ytm::lookup_playlist_by_id(playlist_id) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(
@@ -1325,7 +1325,7 @@ Transfer-Encoding: chunked\r\n\
             return Dispatch::Json(200, Envelope::fail("missing playlistId parameter"));
         }
         let mut target = self.seed.video_ids_for_playlist(playlist_id);
-        match ytmd::lookup_playlist_by_id(playlist_id) {
+        match ytm::lookup_playlist_by_id(playlist_id) {
             Ok(lookup) => {
                 for track in &lookup.tracks {
                     let id = track.video_id.trim().to_lowercase();
@@ -1607,7 +1607,7 @@ Transfer-Encoding: chunked\r\n\
             respond_json(request, 200, &Envelope::fail(e), method, path, "");
             return;
         }
-        let mut method_u = ytmd::resolve_upstream_method(method, path);
+        let mut method_u = ytm::resolve_upstream_method(method, path);
         if method_u.eq_ignore_ascii_case("GET") {
             if let Some(m) = query_get(query, "_method") {
                 if !m.is_empty() {
@@ -1615,7 +1615,7 @@ Transfer-Encoding: chunked\r\n\
                 }
             }
         }
-        let upstream = ytmd::route_for_path(path);
+        let upstream = ytm::route_for_path(path);
         let envelope = self.handle_internal_cmd(&method_u, &upstream, query, body);
         respond_json(request, 200, &envelope, method, path, "");
     }
@@ -1667,7 +1667,7 @@ Transfer-Encoding: chunked\r\n\
     fn enqueue_seed_tracks(
         &self,
         cfg: &Config,
-        lookup: &ytmd::PlaylistLookup,
+        lookup: &ytm::PlaylistLookup,
     ) -> Result<SeedAdd, String> {
         let mut skipped = 0;
         let mut landed = Vec::new();
@@ -1768,7 +1768,7 @@ Transfer-Encoding: chunked\r\n\
             if !(name.is_empty() || name.eq_ignore_ascii_case(id) || name.starts_with("map[")) {
                 continue;
             }
-            if let Ok(lookup) = ytmd::lookup_playlist_by_id(&playlist.id) {
+            if let Ok(lookup) = ytm::lookup_playlist_by_id(&playlist.id) {
                 if lookup.name.trim().is_empty()
                     || lookup.name.trim().eq_ignore_ascii_case(&playlist.id)
                 {

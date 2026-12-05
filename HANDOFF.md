@@ -6,21 +6,15 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Campaign: internal speaker
 
-Live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear fallback deleted **2026-12-05**. Stored `internalPlayer=false` migrates on. `/cmd/ytmd/*` stays a hub alias.
-
-### Next
-
-1. **`src/ytmd/` name.** Pear HTTP client is gone. Rename or fold InnerTube walkers. Split only if a rename is not enough.
-
-Stream Deck / Streamer.bot keep talking to JB2 on port 42420 (`/cmd/jb/*` and `/cmd/ytmd/*`).
+Live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear fallback deleted **2026-12-05**. Stored `internalPlayer=false` migrates on. Catalog/search walkers live in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` stays a hub alias for Stream Deck / Streamer.bot on 42420 (`/cmd/jb/*` too).
 
 ## Control Panel polish
 
 Human-first. Function first; shared chrome second. Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
+- **Tab row** (next) — compact mode currently visually hides labels (`.tabs--compact .tab span`). Keep every tab; ellipsis the label so part of the word remains. Icon-only is too hard to read.
 - **Tab structure** — labels and sections on every Control Panel tab. Same rhythm where it fits: heading, status in a shared place, then blocks. Do not force a unique tab into a fake grid. Shared tokens: line-height, letter-spacing, where muted status / feedback sits.
 - **Settings** — logical sections for humans (look, windows on start, playback policy, song limits / blacklist, import). Not one flat pile of mixed fields.
-- **Tab row** — compact mode currently visually hides labels (`.tabs--compact .tab span`). Keep every tab; ellipsis the label so part of the word remains. Icon-only is too hard to read.
 - **Dialogs** — no `window.alert` / `confirm` / `prompt`. In-app dialog that matches the panel. Today: `confirm` on Twitch/YouTube remove login and queue Clear in [`webroot/admin/app.js`](webroot/admin/app.js).
 
 ## Build
@@ -62,6 +56,7 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 | Path | Role |
 |------|------|
 | [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
+| [`src/ytm/`](src/ytm/) | catalog: InnerTube browse/search/playlist walkers, `/cmd/ytmd` path map |
 | [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
 | [`src/config.rs`](src/config.rs) | `internalPlayer` (always true after migrate), `internalMusicOnly`, `internalVolume` |
 | [`src/server.rs`](src/server.rs) | `/api/internal/*`; `/cmd/ytmd` mapped to the hub |

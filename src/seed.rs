@@ -1,4 +1,4 @@
-use crate::ytmd;
+use crate::ytm;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -118,7 +118,7 @@ impl State {
     ) -> bool {
         let mut s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
-        let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+        let current = ytm::resolve_current_queue_index(queue_payload, current_video_id);
         let Some(next) = splice_queue_ids(&ids, from, to) else {
             return false;
         };
@@ -231,7 +231,7 @@ impl State {
     pub fn first_move(&self, queue_payload: &Value, current_video_id: &str) -> Option<(i32, i32)> {
         let s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
-        let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+        let current = ytm::resolve_current_queue_index(queue_payload, current_video_id);
         first_misplaced(&ids, current, &s.order)
     }
 
@@ -253,7 +253,7 @@ impl State {
     pub fn note_passed(&self, queue_payload: &Value, current_video_id: &str) {
         let mut s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
-        let current = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+        let current = ytm::resolve_current_queue_index(queue_payload, current_video_id);
         if current < 0 {
             return;
         }
@@ -442,7 +442,7 @@ pub fn first_order_move(live: &[String], want: &[String]) -> Option<(i32, i32)> 
 }
 
 pub fn ordered_queue_ids(payload: &Value) -> Vec<String> {
-    let items = ytmd::queue_video_ids_by_index(payload);
+    let items = ytm::queue_video_ids_by_index(payload);
     if items.is_empty() {
         return Vec::new();
     }
@@ -453,7 +453,7 @@ pub fn ordered_queue_ids(payload: &Value) -> Vec<String> {
 }
 
 fn sync_from_queue_locked(s: &mut Inner, queue_payload: &Value, current_video_id: &str) {
-    let items = ytmd::queue_video_ids_by_index(queue_payload);
+    let items = ytm::queue_video_ids_by_index(queue_payload);
     // No usable video ids: keep the book. A bad read must not forget the queue JB2 owns.
     if items.is_empty() {
         if s.seed_ids.is_empty() && !s.order.iter().any(|row| row.kind == RowKind::Request) {
@@ -468,7 +468,7 @@ fn sync_from_queue_locked(s: &mut Inner, queue_payload: &Value, current_video_id
             present.insert(id.clone());
         }
     }
-    let current_index = ytmd::resolve_current_queue_index(queue_payload, current_video_id);
+    let current_index = ytm::resolve_current_queue_index(queue_payload, current_video_id);
     let current_id = if current_index >= 0 {
         ids.get(current_index as usize).cloned().unwrap_or_default()
     } else {

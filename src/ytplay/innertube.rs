@@ -11,7 +11,7 @@ const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPri
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_VER: &str = "1.20250409.01.00";
-pub const UA_WEB: &str = crate::ytmd::INNERTUBE_UA;
+pub const UA_WEB: &str = crate::ytm::INNERTUBE_UA;
 const UA_ANDROID_YT: &str = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip";
 const UA_ANDROID_VR: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 const UA_IOS_PROD: &str =

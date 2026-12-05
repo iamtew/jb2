@@ -292,7 +292,7 @@ fn refresh_account() {
     let Ok(resp) = attach_innertube(
         ureq::post(ACCOUNT_URL)
             .set("Content-Type", "application/json")
-            .set("User-Agent", crate::ytmd::INNERTUBE_UA)
+            .set("User-Agent", crate::ytm::INNERTUBE_UA)
             .set("X-Goog-Api-Format-Version", "2")
             .timeout(Duration::from_secs(15)),
     )

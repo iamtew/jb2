@@ -11,7 +11,7 @@ mod seed;
 mod server;
 mod twitch;
 mod videoid;
-mod ytmd;
+mod ytm;
 mod ytplay;
 
 #[cfg(windows)]
