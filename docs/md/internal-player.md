@@ -55,7 +55,7 @@ Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-qu
 - **Login:** visible WebView2, YouTube channel switcher, then YouTube Music. Operator picks the **channel that should play music** and closes the window. The session card must show that channel.
 - Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube WEB calls send `Cookie` plus `SAPISIDHASH` (Cookie-only was not enough for the bot-check).
 - Cipher unwrap stays the hidden 1×1 WebView2. Login is a second, visible view.
-- **Remove login** deletes the cookie file. It does not turn the internal speaker off.
+- **Remove login** deletes the cookie file and wipes the login WebView cookies so the next Login starts signed out. It does not turn the internal speaker off.
 - Unsigned must keep working when no file is present.
 
 See [HANDOFF.md](../../HANDOFF.md) for the agent slice list and gaps.

@@ -60,7 +60,7 @@ Unsigned InnerTube still works with no file. Age-gated / `LOGIN_REQUIRED` need L
 3. Write Netscape `youtube.cookies` beside `jb2.sqlite`. Never git. Never `public_json`.
 4. InnerTube WEB posts send `Cookie` plus `Authorization: SAPISIDHASH …` and Origin. Cipher unwrap stays the hidden `sig` view.
 5. Channel name, handle, email, photo from InnerTube `account/account_menu`.
-6. **Remove login** (`POST /api/internal/logout`) deletes the file and clears the header. Does not flip `internalPlayer`.
+6. **Remove login** (`POST /api/internal/logout`) deletes the file, clears the in-memory header, and flags the next login window to `DeleteAllCookies` on the WebView2 profile. The netscape file is not the login WebView store; without that wipe, Login opens already signed in. Does not flip `internalPlayer`.
 
 No pasted cookies. No Google OAuth client in JB2. One cookie file. Cookie-only failed LOGIN_REQUIRED; SAPISIDHASH is required.
 
@@ -73,6 +73,7 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file. Cookie-only f
 - `event: song` only after the internal hub has actually played (`generation > 0`) so pear mode is not spammed.
 - Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Overlay/admin still pick the feed from `/api/ytmd` (the YouTube tab does not).
 - Live check still needed: Restart from the tray, two-plus queued tracks with audio, volume pill.
+- **Do not "harden" googlevideo Range / rodio seek** without a live play. 2026-12-05: seek-bar robustness set `want` on `SeekFrom::End`, restarted Range at EOF, 403, no audio. Restore is `git checkout <last-playing> -- src/ytplay/audio.rs`. Rule: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
 
 ## Files
 

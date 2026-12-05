@@ -1,0 +1,28 @@
+---
+description: Internal YouTube speaker. Do not "harden" googlevideo/rodio. Logout must wipe WebView cookies.
+alwaysApply: true
+---
+
+# Internal speaker
+
+Live audio is the test. Unit tests passing is not a play check.
+
+## Do not
+
+- Do not "robustness pass" [`src/ytplay/audio.rs`](src/ytplay/audio.rs): no interrupt-on-read, no `want` on `Seek`, no header prefix window, no `share()` decoder, no extra Range GET on decoder open.
+- Decoder `SeekFrom::End` during open is a size probe. Treating that as a Range jump restarts googlevideo at EOF, 403s itag 141, and there is no music.
+- Do not stack seek-coalesce / fill-loop rewrites on a working stream to make the admin bar nicer.
+
+## Restore
+
+If play dies after a seek/buffer change, restore `src/ytplay/audio.rs` from the last commit that actually played (`git checkout <rev> -- src/ytplay/audio.rs`). Do not invent a third buffer.
+
+Admin scrub lock stays in `webroot/admin/app.js`. Do not "fix" 403 by rewriting Range fill.
+
+## Session
+
+**Remove login** must forget Google in the login WebView too, not only `youtube.cookies`. Next Login must start signed out. Flag `take_forget_webview` + `DeleteAllCookies` on the login window.
+
+## Landed regression (2026-12-05)
+
+Seek-bar work + three "robustness" passes jumped Range on decoder open. Meat Bag got `stream: … status code 403` and silence. Reverted `audio.rs` to the playing tree. Do not repeat.
