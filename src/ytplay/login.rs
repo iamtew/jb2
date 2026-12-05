@@ -9,9 +9,11 @@ use super::session::{self, CookieRow};
 static OPEN: AtomicBool = AtomicBool::new(false);
 
 const LOGIN_URL: &str = "https://www.youtube.com/channel_switcher";
-const HOSTS: [&str; 4] = [
+const MUSIC_URL: &str = "https://music.youtube.com/";
+const HOSTS: [&str; 5] = [
     "https://music.youtube.com/",
     "https://www.youtube.com/",
+    "https://youtube.com/",
     "https://www.google.com/",
     "https://accounts.google.com/",
 ];
@@ -179,6 +181,7 @@ fn run_window() -> Result<(), String> {
 
     let mut last = Instant::now() - Duration::from_secs(2);
     let mut saved = false;
+    let mut opened_music = false;
     loop {
         unsafe {
             let mut msg = MSG::default();
@@ -199,6 +202,15 @@ fn run_window() -> Result<(), String> {
                     } else if !saved {
                         crate::log("youtube login: cookies saved");
                         saved = true;
+                    }
+                    if !opened_music {
+                        opened_music = true;
+                        let music = CoTaskMemPWSTR::from(MUSIC_URL);
+                        if let Err(e) = unsafe { webview.Navigate(*music.as_ref().as_pcwstr()) } {
+                            crate::log(format!("youtube login music: {e}"));
+                        } else {
+                            crate::log("youtube login: opening YouTube Music");
+                        }
                     }
                 }
                 Ok(_) => {}
