@@ -34,7 +34,7 @@ InnerTube search. Reuse existing Music JSON walkers where they match.
 
 ## Queue
 
-When internal is on, JB2’s list is the only queue. Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Do not correct a pear queue. Requests insert after earlier requests, before seed. Last track pauses.
+When internal is on, JB2’s list is the only queue (same jukebox as pear: previous / current / upcoming, play-from-row, last track pauses). Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Play by queue index, not the first matching `videoId`. Auto-advance emits `event: queue`. Do not correct a pear queue. Requests insert after earlier requests, before seed. Each track gets a fresh rodio sink.
 
 ## Now-playing
 
@@ -44,9 +44,9 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Music-only checkbox, Login / Remove login. Restart still applies the speaker. Music-only applies immediately.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Music-only checkbox, Login / Remove login. Tray **Restart** relaunches the process (needed after the speaker switch). Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `lastError` (last play or login failure). Flags save through `POST /api/config`.
+`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100) on that same save; it sets the internal rodio sink. Pear only if `/api/v1/volume` already exists.
 
 ## Session
 

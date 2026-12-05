@@ -12,13 +12,11 @@ Levels 0–7 landed, plus a foot-gun pass. Switch lives on Control Panel **YouTu
 
 Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek restarts the Range GET. `n` unwraps even without `s`. `lastError` is real.
 
-**Next (code):** live-check holes + volume pill.
+Tray **Restart** stops HTTP, drops the single-instance mutex, spawns this exe, then quits. Internal queue is JB2’s list: play by index, previous/current/next on the panel, new rodio sink per track, `event: queue` refresh on auto-advance. Volume pill next to Chat cmds; `internalVolume` 0–100 on config, rodio `set_volume`; pear only gets existing `POST /api/v1/volume`.
 
-1. **Tray Restart is dead.** Systray Restart claims the listen port is already in use and then does nothing. The old process still holds the port; restart never actually replaces it. Fix: release the bind (or kill the old listener) before the new process starts, so Restart works.
-2. **Internal queue is broken after the first song.** One track plays. The next either never starts, or the UI looks like it is playing with no audio. Trace hub next/index + rodio sink reuse (stale generation, sink not replaced, playhead ticking without a live decoder). First song staying good is the check.
-3. **Volume pill.** Slider for speaker volume. Tabler icon, small pill next to the Twitch Cmds pill; click opens a popup slider like other apps. Persist with the rest of config. Wire to the internal rodio sink (pear path only if it already has a volume hook — do not invent one).
+**Next (code):** none from the live-check list. Wait on Meat Bag.
 
-**Next (Meat Bag):** after those land, re-check Restart from the tray, two-plus queued tracks with audio on each, volume pill next to Twitch Cmds.
+**Next (Meat Bag):** tray Restart, two-plus queued tracks with audio on each and the queue list moving, volume pill next to Chat cmds.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 
@@ -35,7 +33,7 @@ Agents: update this file when a slice lands. Keep the spec in sync.
 | 6 YouTube tab | done | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox is gone. |
 | 7 session | done | Netscape cookies on InnerTube. Login window dumps SAPISID. Account line from `account/account_menu`. |
 
-126 unit tests green at last land. No live stream check yet.
+127 unit tests green at last land. Live stream check still needed for queue-after-first and Restart.
 
 ## Speaker (chosen)
 
@@ -70,7 +68,7 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` 
 - `GET /api/internal/player-script` is `204` until InnerTube has fetched player JS (`prime` on first play or first script poll).
 - `event: song` only after the internal hub has actually played (`generation > 0`) so pear mode is not spammed.
 - Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Overlay/admin still pick the feed from `/api/ytmd` (the YouTube tab does not).
-- Live check (play a real id with pear closed) ran: first song works; queue after that does not. Tray Restart fails with port-in-use. See Next (code).
+- Live check still needed: Restart from the tray, two-plus queued tracks with audio, volume pill.
 
 ## Files
 
@@ -78,9 +76,9 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file, one `Cookie` 
 |------|------|
 | [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
 | [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
-| [`src/config.rs`](src/config.rs) | `internalPlayer` |
+| [`src/config.rs`](src/config.rs) | `internalPlayer`, `internalMusicOnly`, `internalVolume` |
 | [`src/server.rs`](src/server.rs) | skip pear when on; `/api/internal/*`; `/cmd/ytmd` mapped locally |
-| [`src/tray.rs`](src/tray.rs) | boots hidden sig WebView2 if the flag is on at start |
+| [`src/tray.rs`](src/tray.rs) | process Restart; boots hidden sig WebView2 if the flag is on at start |
 | [`webroot/admin/index.html`](webroot/admin/index.html) | YouTube tab (`#page-youtube`) |
 | [`webroot/admin/app.js`](webroot/admin/app.js) | flag save; SSE `song` when `/api/ytmd` says internal |
 | [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
