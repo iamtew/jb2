@@ -8,6 +8,7 @@ use crate::seed::State;
 use crate::twitch;
 use crate::videoid::{self, MAX_SONG_REQUEST_INPUT_LEN};
 use crate::ytmd::{self, Client, SongLookup};
+use crate::ytplay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -76,6 +77,7 @@ pub struct App {
     pub twitch: twitch::Hub,
     pub events: EventBus,
     pub audio: audio::Hub,
+    pub player: Arc<ytplay::Hub>,
     /// Live overlay position. SQLite is updated only when Stage saves (pointer up).
     overlay_live: Mutex<OverlayLayout>,
     /// ponytail: one lock for every queue write. Split if a long purge blocks admin drags.
@@ -88,6 +90,7 @@ pub struct App {
 impl App {
     pub fn new(store: Store, ytmd: Client, webroot: PathBuf) -> Arc<Self> {
         let events = EventBus::new();
+        let player = ytplay::Hub::new(events.clone());
         let loaded = store.get().ok();
         let overlay_live = loaded
             .as_ref()
@@ -102,6 +105,7 @@ impl App {
             twitch: twitch::Hub::with_events(events.clone()),
             events,
             audio,
+            player,
             overlay_live: Mutex::new(overlay_live),
             queue_lock: Mutex::new(()),
             update_cache: Mutex::new(None),
@@ -118,17 +122,6 @@ impl App {
             .get()
             .map(|c| c.internal_player)
             .unwrap_or(false)
-    }
-
-    fn skip_pear(&self) -> Option<Dispatch> {
-        if self.internal_player() {
-            Some(Dispatch::Json(
-                200,
-                Envelope::fail("internal player: pear-desktop is skipped"),
-            ))
-        } else {
-            None
-        }
     }
 
     pub fn handle(&self, mut request: Request) {
@@ -311,6 +304,12 @@ Transfer-Encoding: chunked\r\n\
     /// Read pear-desktop and publish `{rev, items, status}` when the list changed.
     /// Callers that already hold `queue_lock` must not lock it again.
     fn read_queue_view(&self) -> Result<Value, String> {
+        if self.internal_player() {
+            let items = self.player.queue_items();
+            let status = if items.is_empty() { "idle" } else { "ok" };
+            let body = json!({"items": items, "status": status});
+            return Ok(self.publish_queue_body(&body));
+        }
         let song = self
             .ytmd
             .fetch_json_retry("/api/v1/song", 2, Duration::from_millis(100))
@@ -374,6 +373,8 @@ Transfer-Encoding: chunked\r\n\
             ("POST" | "PUT", "/api/config") => self.config_save(body),
             ("POST", "/api/config/import") => self.config_import(body),
             ("GET", "/api/ytmd") => self.ytmd_token(),
+            ("GET", "/api/internal/player-script") => self.player_script(),
+            ("GET", "/api/internal/now") => Dispatch::Json(200, Envelope::ok_data(self.player.now())),
             ("GET", "/api/overlay") => self.overlay_get(),
             ("GET", "/api/audio") => Dispatch::Json(200, Envelope::ok_data(self.audio.snapshot())),
             ("GET", "/api/audio/devices") => {
@@ -428,9 +429,18 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    fn player_script(&self) -> Dispatch {
+        match self.player.player_script() {
+            Some(js) if js.len() > 1000 => {
+                Dispatch::Json(200, Envelope::ok_data(json!({ "script": js })))
+            }
+            _ => Dispatch::Json(204, Envelope::ok_only("warming")),
+        }
+    }
+
     pub fn song_info(&self) -> Dispatch {
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            return self.internal_song_info();
         }
         match self
             .ytmd
@@ -444,9 +454,36 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    fn internal_song_info(&self) -> Dispatch {
+        let now = self.player.now();
+        let title = now.get("title").and_then(|v| v.as_str()).unwrap_or("");
+        let artist = now.get("artist").and_then(|v| v.as_str()).unwrap_or("");
+        if title.is_empty() && artist.is_empty() {
+            return Dispatch::Json(
+                200,
+                Envelope::fail_data(
+                    "Song unavailable. No current track information was returned by the player.",
+                    json!({"reason": "no_song"}),
+                ),
+            );
+        }
+        Dispatch::Json(
+            200,
+            Envelope::ok_data(json!({
+                "title": title,
+                "artist": artist,
+                "state": if now.get("paused").and_then(|v| v.as_bool()).unwrap_or(true) {
+                    "paused"
+                } else {
+                    "playing"
+                }
+            })),
+        )
+    }
+
     pub fn queue_info(&self) -> Dispatch {
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            return self.internal_queue_info();
         }
         let song = match self
             .ytmd
@@ -475,6 +512,26 @@ Transfer-Encoding: chunked\r\n\
         Dispatch::Json(200, ytmd::build_queue_info_response(&song, &queue))
     }
 
+    fn internal_queue_info(&self) -> Dispatch {
+        let items = self.player.queue_items();
+        if items.is_empty() {
+            return Dispatch::Json(
+                200,
+                Envelope::fail_data(
+                    "Queue unavailable. No queue items were returned by the player.",
+                    json!({"reason": "empty_queue"}),
+                ),
+            );
+        }
+        Dispatch::Json(
+            200,
+            Envelope::ok_msg(
+                format!("{} in queue", items.len()),
+                json!({"items": items, "count": items.len()}),
+            ),
+        )
+    }
+
     fn search(&self, query: &[(String, String)]) -> Dispatch {
         if let Some(browse) = query_get(query, "browse") {
             let browse = browse.trim();
@@ -499,8 +556,20 @@ Transfer-Encoding: chunked\r\n\
         if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
             return Dispatch::Json(200, Envelope::fail("input too long"));
         }
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            return match self.player.search(input) {
+                Ok(payload) => {
+                    let items = ytmd::list_search_results(&payload, search_limit(query));
+                    Dispatch::Json(
+                        200,
+                        Envelope::ok_msg(
+                            format!("{} search results", items.len()),
+                            json!({"items": items}),
+                        ),
+                    )
+                }
+                Err(e) => Dispatch::Json(200, Envelope::fail(format!("failed to search: {e}"))),
+            };
         }
         match ytmd::search_songs(&self.ytmd, input, search_limit(query)) {
             Ok(items) => Dispatch::Json(
@@ -514,9 +583,143 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    fn song_request_internal(&self, input: &str, play_now: bool) -> Dispatch {
+        let input = input.trim();
+        if input.is_empty() {
+            return Dispatch::Json(200, Envelope::fail("missing input parameter"));
+        }
+        if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
+            return Dispatch::Json(200, Envelope::fail("input too long"));
+        }
+        let mut link_thumb = String::new();
+        let mut link_title = String::new();
+        let mut link_artist = String::new();
+        let mut youtube_url = false;
+        let (video_id, lookup) = if let Some(track_url) = videoid::canonical_spotify_track_url(input)
+        {
+            match ytmd::lookup_spotify_track_query(&track_url) {
+                Ok(sp) => {
+                    link_thumb = sp.thumbnail;
+                    link_title = sp.title;
+                    link_artist = sp.artist;
+                    match self.player.search(&sp.query) {
+                        Ok(payload) => match ytmd::lookup_from_search_payload(&payload, &sp.query) {
+                            Ok(v) => v,
+                            Err(_) => {
+                                let msg = if link_title.is_empty() {
+                                    "sound wasn't found on YouTube Music".to_string()
+                                } else if link_artist.is_empty() {
+                                    format!("sound wasn't found on YouTube Music: {link_title}")
+                                } else {
+                                    format!(
+                                        "sound wasn't found on YouTube Music: {link_title} — {link_artist}"
+                                    )
+                                };
+                                return fail_link(&msg, &link_thumb, &link_title, &link_artist);
+                            }
+                        },
+                        Err(_) => {
+                            return fail_link(
+                                "sound wasn't found on YouTube Music",
+                                &link_thumb,
+                                &link_title,
+                                &link_artist,
+                            )
+                        }
+                    }
+                }
+                Err(e) => {
+                    return fail_link(&format!("failed to resolve Spotify track: {e}"), "", "", "")
+                }
+            }
+        } else {
+            let (video_id, url_like) = videoid::classify_song_request_input(input);
+            if !video_id.is_empty() {
+                youtube_url = true;
+                if let Some((title, channel, thumb)) = ytmd::lookup_youtube_oembed(&video_id) {
+                    link_title = title;
+                    link_artist = channel;
+                    if !thumb.is_empty() {
+                        link_thumb = thumb;
+                    }
+                }
+                (
+                    video_id.clone(),
+                    SongLookup {
+                        title: if link_title.is_empty() {
+                            video_id
+                        } else {
+                            link_title.clone()
+                        },
+                        artist: link_artist.clone(),
+                        duration: 0,
+                    },
+                )
+            } else if url_like {
+                return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
+            } else {
+                match self.player.search(input) {
+                    Ok(payload) => match ytmd::lookup_from_search_payload(&payload, input) {
+                        Ok(v) => v,
+                        Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
+                    },
+                    Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
+                }
+            }
+        };
+        let cfg = match self.store.get() {
+            Ok(c) => c,
+            Err(e) => {
+                return Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}")))
+            }
+        };
+        let require_duration = lookup.duration > 0 && !youtube_url;
+        if let Err(e) = policy::check_content(
+            &cfg,
+            lookup.duration,
+            require_duration,
+            &[input, &lookup.title, &lookup.artist],
+        ) {
+            return fail_link(&e, &link_thumb, &link_title, &link_artist);
+        }
+        if self.player.contains(&video_id) && !play_now {
+            return Dispatch::Json(
+                200,
+                attach_link_preview(
+                    duplicate_song(&video_id, &lookup),
+                    &link_thumb,
+                    &link_title,
+                    &link_artist,
+                ),
+            );
+        }
+        let track = ytplay::Track::from_ids(
+            &video_id,
+            &lookup.title,
+            &lookup.artist,
+            lookup.duration,
+        );
+        match self.player.enqueue(track, play_now) {
+            Ok(_) => {
+                self.emit_queue();
+                let env = ytmd::build_song_request_response(
+                    &video_id,
+                    &json!({}),
+                    &lookup,
+                    None,
+                );
+                Dispatch::Json(
+                    200,
+                    attach_link_preview(env, &link_thumb, &link_title, &link_artist),
+                )
+            }
+            Err(e) => Dispatch::Json(200, Envelope::fail(e)),
+        }
+    }
+
     pub fn song_request(&self, input: &str, play_now: bool) -> Dispatch {
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            return self.song_request_internal(input, play_now);
         }
         let input = input.trim();
         if input.is_empty() {
@@ -1524,8 +1727,20 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn alias_ytmd(&self, method: &str, endpoint: &str) -> Dispatch {
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            let play = endpoint.contains("/play") && !endpoint.contains("/pause");
+            let pause = endpoint.contains("/pause");
+            let r = if play {
+                self.player.play_pause(true)
+            } else if pause {
+                self.player.play_pause(false)
+            } else {
+                Ok(())
+            };
+            return match r {
+                Ok(()) => Dispatch::Json(200, Envelope::ok_only("ok")),
+                Err(e) => Dispatch::Json(200, Envelope::fail(e)),
+            };
         }
         match self.ytmd.request_json(method, endpoint, None) {
             Ok(data) => Dispatch::Json(200, Envelope::ok_data(data)),
@@ -1539,8 +1754,15 @@ Transfer-Encoding: chunked\r\n\
     /// Next and previous change which row is current. Hold the queue lock, then
     /// mark requests the playhead has passed so a later reconcile does not lift them.
     fn skip_player(&self, endpoint: &str) -> Dispatch {
-        if let Some(d) = self.skip_pear() {
-            return d;
+        if self.internal_player() {
+            let delta = if endpoint.contains("previous") { -1 } else { 1 };
+            return match self.player.skip(delta) {
+                Ok(()) => {
+                    self.emit_queue();
+                    Dispatch::Json(200, Envelope::ok_only("ok"))
+                }
+                Err(e) => Dispatch::Json(200, Envelope::fail(e)),
+            };
         }
         let _queue_edit = self.queue_lock.lock().expect("queue");
         let before = self
@@ -1594,6 +1816,92 @@ Transfer-Encoding: chunked\r\n\
         self.emit_seed();
     }
 
+    fn handle_internal_cmd(
+        &self,
+        method: &str,
+        upstream: &str,
+        query: &[(String, String)],
+        body: &[u8],
+    ) -> Envelope {
+        let m = method.to_ascii_uppercase();
+        if m == "POST" && upstream == "/api/v1/play" {
+            return match self.player.play_pause(true) {
+                Ok(()) => Envelope::ok_only("ok"),
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        if m == "POST" && upstream == "/api/v1/pause" {
+            return match self.player.play_pause(false) {
+                Ok(()) => Envelope::ok_only("ok"),
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        if m == "POST" && (upstream == "/api/v1/next" || upstream == "/api/v1/previous") {
+            let d = if upstream.ends_with("previous") { -1 } else { 1 };
+            return match self.player.skip(d) {
+                Ok(()) => {
+                    self.emit_queue();
+                    Envelope::ok_only("ok")
+                }
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        if m == "POST" && upstream == "/api/v1/seek-to" {
+            let seconds = query_get(query, "seconds")
+                .and_then(|s| s.parse::<f64>().ok())
+                .or_else(|| {
+                    serde_json::from_slice::<Value>(body)
+                        .ok()
+                        .and_then(|v| v.get("seconds").and_then(|x| x.as_f64()))
+                })
+                .unwrap_or(0.0);
+            return match self.player.seek(seconds) {
+                Ok(()) => Envelope::ok_only("ok"),
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        if m == "GET" && upstream == "/api/v1/song" {
+            return Envelope::ok_data(self.player.now());
+        }
+        if m == "GET" && upstream == "/api/v1/queue" {
+            return Envelope::ok_data(json!({"items": self.player.queue_items()}));
+        }
+        if m == "DELETE" && upstream == "/api/v1/queue" {
+            self.player.clear_upcoming();
+            self.emit_queue();
+            return Envelope::ok_only("ok");
+        }
+        if m == "DELETE" && upstream.starts_with("/api/v1/queue/") {
+            if let Ok(i) = upstream.trim_start_matches("/api/v1/queue/").parse::<usize>() {
+                return match self.player.remove_at(i) {
+                    Ok(()) => {
+                        self.emit_queue();
+                        Envelope::ok_only("ok")
+                    }
+                    Err(e) => Envelope::fail(e),
+                };
+            }
+        }
+        if m == "PATCH" && upstream.starts_with("/api/v1/queue/") {
+            let from = upstream
+                .trim_start_matches("/api/v1/queue/")
+                .parse::<usize>()
+                .unwrap_or(0);
+            let to = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("toIndex").or_else(|| v.get("index")).and_then(|x| x.as_u64()))
+                .unwrap_or(0) as usize;
+            return match self.player.move_item(from, to) {
+                Ok(()) => {
+                    self.emit_queue();
+                    Envelope::ok_only("ok")
+                }
+                Err(e) => Envelope::fail(e),
+            };
+        }
+        Envelope::fail("internal player: command not used")
+    }
+
     fn proxy_ytmd(
         &self,
         request: Request,
@@ -1622,14 +1930,17 @@ Transfer-Encoding: chunked\r\n\
             return;
         }
         if cfg.internal_player {
-            respond_json(
-                request,
-                200,
-                &Envelope::fail("internal player: pear-desktop is skipped"),
-                method,
-                path,
-                "",
-            );
+            let mut method_u = ytmd::resolve_upstream_method(method, path);
+            if method_u.eq_ignore_ascii_case("GET") {
+                if let Some(m) = query_get(query, "_method") {
+                    if !m.is_empty() {
+                        method_u = m.to_ascii_uppercase();
+                    }
+                }
+            }
+            let upstream = ytmd::route_for_path(path);
+            let envelope = self.handle_internal_cmd(&method_u, &upstream, query, body);
+            respond_json(request, 200, &envelope, method, path, "");
             return;
         }
         let req_method = method;
@@ -2136,11 +2447,62 @@ Transfer-Encoding: chunked\r\n\
         Ok(queue)
     }
 
+    fn enqueue_seed_internal(
+        &self,
+        cfg: &Config,
+        lookup: &ytmd::PlaylistLookup,
+    ) -> Result<SeedAdd, String> {
+        let mut skipped = 0;
+        let mut landed = Vec::new();
+        let idle = self.player.current_video_id().is_empty();
+        for (i, track) in lookup.tracks.iter().enumerate() {
+            let id = track.video_id.trim();
+            if id.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            if policy::check_content(
+                cfg,
+                track.duration,
+                track.duration > 0,
+                &[track.title.as_str(), track.artist.as_str(), id],
+            )
+            .is_err()
+            {
+                skipped += 1;
+                continue;
+            }
+            if self.player.contains(id) {
+                skipped += 1;
+                continue;
+            }
+            let row = ytplay::Track::from_ids(id, &track.title, &track.artist, track.duration)
+                .as_seed();
+            let now = idle && i == 0;
+            if self.player.enqueue(row, now).is_err() {
+                skipped += 1;
+                continue;
+            }
+            landed.push(id.to_lowercase());
+        }
+        self.emit_queue();
+        Ok(SeedAdd {
+            skipped,
+            landed,
+            queue: json!({"items": self.player.queue_items()}),
+            current_video_id: self.player.current_video_id(),
+            err: None,
+        })
+    }
+
     fn enqueue_seed_tracks(
         &self,
         cfg: &Config,
         lookup: &ytmd::PlaylistLookup,
     ) -> Result<SeedAdd, String> {
+        if self.internal_player() {
+            return self.enqueue_seed_internal(cfg, lookup);
+        }
         let queue_payload = self
             .ytmd
             .fetch_json_retry("/api/v1/queue", 2, Duration::from_millis(250))

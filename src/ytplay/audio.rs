@@ -1,0 +1,552 @@
+//! googlevideo Range buffer + rodio AAC decode.
+
+use std::collections::VecDeque;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use rodio::Source;
+
+use super::innertube;
+
+pub struct HttpSeekBuf {
+    state: Arc<BufState>,
+    pos: u64,
+    owner: bool,
+}
+
+struct BufState {
+    inner: Mutex<Inner>,
+    cv: Condvar,
+    cancel: Arc<AtomicBool>,
+}
+
+struct Inner {
+    data: Vec<u8>,
+    base: u64,
+    total: Option<u64>,
+    duration: Option<f64>,
+    want: Option<u64>,
+    range_eof: bool,
+    opened: bool,
+    err: Option<String>,
+}
+
+impl Inner {
+    fn buffered_end(&self) -> u64 {
+        self.base + self.data.len() as u64
+    }
+
+    fn is_complete(&self) -> bool {
+        self.total
+            .map(|t| self.buffered_end() >= t)
+            .unwrap_or(false)
+    }
+
+    fn begin_get(&mut self, start: u64, byte_len: Option<u64>, duration: Option<f64>) {
+        if let Some(n) = byte_len {
+            self.total = Some(n);
+        }
+        if duration.is_some() {
+            self.duration = duration;
+        }
+        let cont = start == self.buffered_end();
+        if !cont {
+            self.base = start;
+            self.data.clear();
+        }
+        self.range_eof = false;
+        self.opened = true;
+        self.want = None;
+    }
+}
+
+impl HttpSeekBuf {
+    pub fn start(url: String, ua: &'static str, start: u64) -> Self {
+        let buf = Self::with_base(start);
+        let state = buf.state.clone();
+        let _ = std::thread::Builder::new()
+            .name("jb2-http".into())
+            .spawn(move || fill_loop(url, ua, state));
+        buf
+    }
+
+    fn with_base(base: u64) -> Self {
+        Self {
+            state: Arc::new(BufState {
+                inner: Mutex::new(Inner {
+                    data: Vec::new(),
+                    base,
+                    total: None,
+                    duration: None,
+                    want: None,
+                    range_eof: false,
+                    opened: false,
+                    err: None,
+                }),
+                cv: Condvar::new(),
+                cancel: Arc::new(AtomicBool::new(false)),
+            }),
+            pos: base,
+            owner: true,
+        }
+    }
+
+    pub fn wait_buffered(&self, min: usize) -> Result<(Option<u64>, Option<f64>), String> {
+        let mut g = self.state.inner.lock().unwrap();
+        while !g.opened && g.err.is_none() && !self.state.cancel.load(Ordering::SeqCst) {
+            g = self.state.cv.wait(g).unwrap();
+        }
+        if let Some(err) = &g.err {
+            return Err(err.clone());
+        }
+        while g.data.len() < min
+            && !g.range_eof
+            && g.err.is_none()
+            && !self.state.cancel.load(Ordering::SeqCst)
+        {
+            g = self.state.cv.wait(g).unwrap();
+        }
+        if let Some(err) = &g.err {
+            return Err(err.clone());
+        }
+        Ok((g.total, g.duration))
+    }
+}
+
+impl Drop for HttpSeekBuf {
+    fn drop(&mut self) {
+        if self.owner {
+            self.state.cancel.store(true, Ordering::SeqCst);
+            self.state.cv.notify_all();
+        }
+    }
+}
+
+impl Read for HttpSeekBuf {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        let mut g = self.state.inner.lock().unwrap();
+        loop {
+            if self.state.cancel.load(Ordering::SeqCst) {
+                return Ok(0);
+            }
+            if let Some(err) = &g.err {
+                return Err(io::Error::other(err.clone()));
+            }
+            let pos = self.pos;
+            let end = g.base + g.data.len() as u64;
+            if pos >= g.base && pos < end {
+                let off = (pos - g.base) as usize;
+                let n = (end - pos).min(out.len() as u64) as usize;
+                out[..n].copy_from_slice(&g.data[off..off + n]);
+                self.pos += n as u64;
+                return Ok(n);
+            }
+            if g.total.map(|t| pos >= t).unwrap_or(false) {
+                return Ok(0);
+            }
+            if pos < g.base {
+                g.want = Some(pos);
+                g.range_eof = false;
+                self.state.cv.notify_all();
+            } else if g.range_eof {
+                return Ok(0);
+            }
+            g = self.state.cv.wait(g).unwrap();
+        }
+    }
+}
+
+impl Seek for HttpSeekBuf {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        let g = self.state.inner.lock().unwrap();
+        let end = g.total.unwrap_or(g.base + g.data.len() as u64);
+        let next = match from {
+            SeekFrom::Start(n) => n,
+            SeekFrom::Current(delta) => self.pos.saturating_add_signed(delta),
+            SeekFrom::End(delta) => end.saturating_add_signed(delta),
+        };
+        drop(g);
+        self.pos = next;
+        Ok(next)
+    }
+}
+
+fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>) {
+    let mut start = {
+        let g = state.inner.lock().unwrap();
+        g.base
+    };
+    let mut stalls = 0u8;
+    loop {
+        if state.cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        match innertube::audio_get(&url, ua, start) {
+            Err(err) => {
+                let retry = {
+                    let mut g = state.inner.lock().unwrap();
+                    let next = g.buffered_end();
+                    if !g.is_complete() && stalls < 8 && next > 0 {
+                        stalls += 1;
+                        Some(next)
+                    } else {
+                        g.err = Some(err);
+                        g.opened = true;
+                        state.cv.notify_all();
+                        None
+                    }
+                };
+                match retry {
+                    Some(next) => {
+                        start = next;
+                        std::thread::sleep(Duration::from_millis(200));
+                        continue;
+                    }
+                    None => return,
+                }
+            }
+            Ok((mut reader, byte_len, duration)) => {
+                {
+                    let mut g = state.inner.lock().unwrap();
+                    g.begin_get(start, byte_len, duration);
+                    state.cv.notify_all();
+                }
+                let mut chunk = [0u8; 16 * 1024];
+                loop {
+                    if state.cancel.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    {
+                        let mut g = state.inner.lock().unwrap();
+                        if g.want.map(|w| w < g.base).unwrap_or(false) {
+                            start = g.want.take().unwrap_or(start);
+                            break;
+                        }
+                    }
+                    match reader.read(&mut chunk) {
+                        Ok(0) => {
+                            let mut g = state.inner.lock().unwrap();
+                            g.range_eof = true;
+                            state.cv.notify_all();
+                            loop {
+                                if state.cancel.load(Ordering::SeqCst) {
+                                    return;
+                                }
+                                if g.want.map(|w| w < g.base).unwrap_or(false) {
+                                    start = g.want.take().unwrap_or(start);
+                                    break;
+                                }
+                                g = state.cv.wait_timeout(g, Duration::from_millis(50)).unwrap().0;
+                            }
+                            break;
+                        }
+                        Ok(n) => {
+                            stalls = 0;
+                            let mut g = state.inner.lock().unwrap();
+                            g.data.extend_from_slice(&chunk[..n]);
+                            state.cv.notify_all();
+                        }
+                        Err(_) => {
+                            let mut g = state.inner.lock().unwrap();
+                            if g.is_complete() || stalls >= 8 {
+                                g.err = Some("stream body".into());
+                                g.opened = true;
+                                state.cv.notify_all();
+                                return;
+                            }
+                            stalls += 1;
+                            start = g.buffered_end();
+                            state.cv.notify_all();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SeekCmd {
+    pos: Duration,
+    done: std::sync::mpsc::SyncSender<Result<(), String>>,
+}
+
+pub struct LiveStream {
+    q: Arc<Mutex<VecDeque<f32>>>,
+    eof: Arc<AtomicBool>,
+    state: Arc<BufState>,
+    seek: Arc<Mutex<Option<SeekCmd>>>,
+    channels: u16,
+    sample_rate: u32,
+    total: Option<Duration>,
+}
+
+impl Drop for LiveStream {
+    fn drop(&mut self) {
+        self.state.cancel.store(true, Ordering::SeqCst);
+        self.state.cv.notify_all();
+    }
+}
+
+impl Iterator for LiveStream {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Ok(mut q) = self.q.lock() {
+            if let Some(s) = q.pop_front() {
+                return Some(s);
+            }
+        }
+        if self.eof.load(Ordering::SeqCst) || self.state.cancel.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(0.0)
+    }
+}
+
+impl Source for LiveStream {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+
+    fn channels(&self) -> u16 {
+        self.channels
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.total
+    }
+
+    fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
+        let (done, rx) = std::sync::mpsc::sync_channel(1);
+        *self.seek.lock().unwrap() = Some(SeekCmd { pos, done });
+        self.q.lock().unwrap().clear();
+        match rx.recv_timeout(Duration::from_secs(8)) {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(rodio::source::SeekError::NotSupported {
+                underlying_source: "LiveStream",
+            }),
+        }
+    }
+}
+
+fn open_decoder(
+    buf: HttpSeekBuf,
+    byte_len: Option<u64>,
+) -> Result<rodio::Decoder<HttpSeekBuf>, String> {
+    let mut b = rodio::Decoder::builder().with_data(buf);
+    if let Some(n) = byte_len.filter(|n| *n > 0) {
+        b = b.with_byte_len(n).with_seekable(true);
+    }
+    b.build().map_err(|err| format!("audio decode: {err}"))
+}
+
+pub fn live_decode(buf: HttpSeekBuf) -> Result<LiveStream, String> {
+    let (byte_len, _) = buf.wait_buffered(32 * 1024)?;
+    let state = buf.state.clone();
+    let decoder = open_decoder(buf, byte_len)?;
+    let channels = decoder.channels();
+    let sample_rate = decoder.sample_rate();
+    if channels == 0 || sample_rate == 0 {
+        return Err("audio decode: empty format".into());
+    }
+    let total = decoder.total_duration();
+    let q = Arc::new(Mutex::new(VecDeque::new()));
+    let eof = Arc::new(AtomicBool::new(false));
+    let seek = Arc::new(Mutex::new(Option::<SeekCmd>::None));
+    let cap = (sample_rate as usize)
+        .saturating_mul(channels as usize)
+        .max(1);
+    let q_pump = q.clone();
+    let eof_pump = eof.clone();
+    let seek_pump = seek.clone();
+    let cancel_pump = state.cancel.clone();
+    std::thread::Builder::new()
+        .name("jb2-decode".into())
+        .spawn(move || {
+            let mut decoder = decoder;
+            loop {
+                if cancel_pump.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Some(cmd) = seek_pump.lock().unwrap().take() {
+                    q_pump.lock().unwrap().clear();
+                    eof_pump.store(false, Ordering::SeqCst);
+                    let r = decoder
+                        .try_seek(cmd.pos)
+                        .map_err(|err| format!("seek: {err}"));
+                    let _ = cmd.done.send(r);
+                }
+                let Some(s) = decoder.next() else {
+                    if cancel_pump.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    eof_pump.store(true, Ordering::SeqCst);
+                    loop {
+                        if cancel_pump.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        if seek_pump.lock().unwrap().is_some() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    continue;
+                };
+                loop {
+                    if cancel_pump.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if seek_pump.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let n = q_pump.lock().unwrap().len();
+                    if n < cap {
+                        q_pump.lock().unwrap().push_back(s);
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        })
+        .map_err(|err| format!("decode thread: {err}"))?;
+    let t0 = Instant::now();
+    loop {
+        if state.cancel.load(Ordering::SeqCst) {
+            return Err("stream cancelled".into());
+        }
+        if q.lock().unwrap().front().is_some() {
+            break;
+        }
+        if eof.load(Ordering::SeqCst) {
+            return Err("audio decode: no samples".into());
+        }
+        if t0.elapsed() > Duration::from_secs(20) {
+            state.cancel.store(true, Ordering::SeqCst);
+            state.cv.notify_all();
+            return Err("audio decode: timeout".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(LiveStream {
+        q,
+        eof,
+        state,
+        seek,
+        channels,
+        sample_rate,
+        total,
+    })
+}
+
+pub struct NativeAudio {
+    _stream: rodio::OutputStream,
+    sink: rodio::Sink,
+    total: Option<f64>,
+    clock_at: Instant,
+    clock_offset: f64,
+    clock_running: bool,
+}
+
+impl NativeAudio {
+    pub fn new() -> Result<Self, String> {
+        let stream = rodio::OutputStreamBuilder::open_default_stream()
+            .map_err(|e| format!("audio output: {e}"))?;
+        let sink = rodio::Sink::connect_new(stream.mixer());
+        Ok(Self {
+            _stream: stream,
+            sink,
+            total: None,
+            clock_at: Instant::now(),
+            clock_offset: 0.0,
+            clock_running: false,
+        })
+    }
+
+    pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {
+        let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
+        self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
+        self.sink.stop();
+        self.sink.append(decoder);
+        self.arm_clock(0.0, true);
+        self.sink.play();
+        Ok(())
+    }
+
+    pub fn play(&mut self) {
+        if !self.clock_running {
+            self.arm_clock(self.playhead(), true);
+        }
+        self.sink.play();
+    }
+
+    pub fn pause(&mut self) {
+        if self.clock_running {
+            self.arm_clock(self.playhead(), false);
+        }
+        self.sink.pause();
+    }
+
+    pub fn stop(&mut self) {
+        self.arm_clock(0.0, false);
+        self.sink.stop();
+        self.total = None;
+    }
+
+    pub fn seek(&mut self, seconds: f64) -> Result<bool, String> {
+        let seconds = seconds.max(0.0);
+        if self.sink.empty() {
+            return Ok(false);
+        }
+        match self.sink.try_seek(Duration::from_secs_f64(seconds)) {
+            Ok(()) => {
+                self.arm_clock(seconds, self.clock_running);
+                Ok(true)
+            }
+            Err(_) => Ok(false),
+        }
+    }
+
+    pub fn pos(&self) -> f64 {
+        self.playhead()
+    }
+
+    pub fn total(&self) -> f64 {
+        self.total.unwrap_or(0.0)
+    }
+
+    pub fn empty(&self) -> bool {
+        self.sink.empty()
+    }
+
+    pub fn paused(&self) -> bool {
+        self.sink.is_paused()
+    }
+
+    fn arm_clock(&mut self, offset: f64, running: bool) {
+        self.clock_offset = offset.max(0.0);
+        self.clock_at = Instant::now();
+        self.clock_running = running;
+    }
+
+    fn playhead(&self) -> f64 {
+        let mut t = self.clock_offset;
+        if self.clock_running {
+            t += self.clock_at.elapsed().as_secs_f64();
+        }
+        if let Some(total) = self.total {
+            t.min(total)
+        } else {
+            t
+        }
+    }
+}

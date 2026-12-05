@@ -280,10 +280,49 @@
     window.requestAnimationFrame(repaintText);
   }
 
+  function applyInternalSong(data) {
+    setHasSignal(Boolean(data.hasSignal));
+    if (data.hasSignal) {
+      setOverlayField(ui.artist, ui.artistWrap, data.artist || "");
+      setOverlayField(ui.title, ui.titleWrap, data.title || "");
+      state.songDuration = Number(data.duration) || 0;
+      state.position = Number(data.position) || 0;
+      ui.currentTime.textContent = formatTime(state.position);
+      ui.totalTime.textContent = formatTime(state.songDuration);
+      updateMarker();
+      updateRemainingTime();
+      handlePlaybackState(Boolean(data.paused));
+      if (!data.paused) notePlaybackProgress();
+    }
+  }
+
+  function openInternalEvents() {
+    const events = new EventSource("/api/events");
+    events.addEventListener("song", (event) => {
+      try {
+        applyInternalSong(JSON.parse(event.data || "{}"));
+      } catch (_) {}
+    });
+    events.onopen = () => {
+      emit({ status: "connected", url: "/api/events" });
+      fetch("/api/internal/now")
+        .then((r) => r.json())
+        .then((env) => {
+          if (env && env.data) applyInternalSong(env.data);
+        })
+        .catch(() => {});
+    };
+    events.onerror = () => setHasSignal(false);
+  }
+
   function connect() {
     fetch("/api/ytmd")
       .then((res) => res.json())
       .then((env) => {
+        if (env && env.exitCode === 0 && env.data && env.data.internalPlayer) {
+          openInternalEvents();
+          return;
+        }
         const token = env && env.exitCode === 0 ? env.data && env.data.accessToken : "";
         if (!token) {
           setHasSignal(false);

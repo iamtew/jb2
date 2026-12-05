@@ -12,6 +12,7 @@ mod server;
 mod twitch;
 mod videoid;
 mod ytmd;
+mod ytplay;
 
 #[cfg(windows)]
 mod tray;

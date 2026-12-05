@@ -1497,6 +1497,15 @@ function startAdminEvents() {
     }
     applyAdminQueue(data);
   });
+  onAdminEvent('song', (data) => {
+    applyNowPlaying(data);
+    applyPositionFromWS(data.position);
+    applyPlayerStateFromWS({
+      isPaused: Boolean(data.paused),
+      isPlaying: !data.paused,
+      position: data.position,
+    });
+  });
 }
 
 function resumeAdminLive() {
@@ -2259,6 +2268,11 @@ function connectNowPlaying() {
   fetch('/api/ytmd')
     .then((res) => res.json())
     .then((env) => {
+      if (env && env.exitCode === 0 && env.data && env.data.internalPlayer) {
+        setCurrentMetaText('Internal player');
+        currentMeta.classList.remove('is-marquee');
+        return;
+      }
       const token = env && env.exitCode === 0 ? env.data && env.data.accessToken : '';
       if (!token) {
         setCurrentMetaText('pear-desktop socket unavailable');

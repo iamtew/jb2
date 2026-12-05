@@ -684,9 +684,11 @@ fn is_albums_shelf(shelf: &Value) -> bool {
     shelf_title(shelf).trim().eq_ignore_ascii_case("albums")
 }
 
-pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, SongLookup), String> {
-    let payload = client.post_json("/api/v1/search", json!({"query": query}))?;
-    let entry = find_best_search_result(&payload, query)
+pub fn lookup_from_search_payload(
+    payload: &Value,
+    query: &str,
+) -> Result<(String, SongLookup), String> {
+    let entry = find_best_search_result(payload, query)
         .ok_or_else(|| format!("no close enough match on YouTube Music for \"{query}\""))?;
     if entry.video_id.is_empty() {
         return Err(format!(
@@ -701,6 +703,11 @@ pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, Son
             duration: entry.duration_seconds,
         },
     ))
+}
+
+pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, SongLookup), String> {
+    let payload = client.post_json("/api/v1/search", json!({"query": query}))?;
+    lookup_from_search_payload(&payload, query)
 }
 
 /// `Ok(None)` is a search payload that did not contain the id. `Err` means every search post failed.

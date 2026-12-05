@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>JB2 sig</title>
+  </head>
+  <body>
+    <script>
+      // Hidden WebView2 page. Loads YouTube player JS from JB2 and
+      // calls its signature / n-throttling functions. Not a music player.
+      let playerSource = null;
+      let primed = false;
+
+      async function loadPlayerJs() {
+        if (playerSource) return playerSource;
+        for (let i = 0; i < 40; i++) {
+          const res = await fetch("/api/internal/player-script");
+          if (res.ok && res.status !== 204) {
+            const payload = await res.json();
+            const text = (payload && payload.data && payload.data.script) || "";
+            if (text.length > 1000) {
+              playerSource = text;
+              return text;
+            }
+          }
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        throw new Error("no player script");
+      }
+
+      function extractFn(js, name) {
+        const pats = [
+          new RegExp("function\\s+" + name + "\\s*\\("),
+          new RegExp(
+            "(?:var|let|const|,|;)\\s*" + name + "\\s*=\\s*function\\s*\\("
+          ),
+        ];
+        let start = -1;
+        for (const re of pats) {
+          const m = re.exec(js);
+          if (m) {
+            start = m.index;
+            break;
+          }
+        }
+        if (start < 0) return null;
+        const brace = js.indexOf("{", start);
+        if (brace < 0) return null;
+        let depth = 0;
+        let quote = null;
+        let escape = false;
+        for (let i = brace; i < js.length; i++) {
+          const c = js[i];
+          if (quote) {
+            if (escape) escape = false;
+            else if (c === "\\") escape = true;
+            else if (c === quote) quote = null;
+            continue;
+          }
+          if (c === "'" || c === '"' || c === "`") {
+            quote = c;
+            continue;
+          }
+          if (c === "{") depth++;
+          else if (c === "}") {
+            depth--;
+            if (depth === 0) return js.slice(start, i + 1);
+          }
+        }
+        return null;
+      }
+
+      function findSigName(js) {
+        const pats = [
+          /([$\w]+)=function\(a\)\{a=a\.split\(""\)/,
+          /([$\w]+)=function\(([$\w]+)\)\{\2=\2\.split\(""\)/,
+          /function ([$\w]+)\(a\)\{a=a\.split\(""\)/,
+        ];
+        for (const re of pats) {
+          const m = js.match(re);
+          if (m) return m[1];
+        }
+        return null;
+      }
+
+      function findNsig(js) {
+        const m = js.match(
+          /\.get\("n"\)\)&&\(([$\w]+)=([$\w]+)(?:\[(\d+)\])?\(/
+        );
+        if (m) return { name: m[2], idx: m[3] ? +m[3] : null };
+        const m2 = js.match(/([$\w]+)=\[index\.m3u8\]/);
+        if (m2) return { name: m2[1], idx: null };
+        return null;
+      }
+
+      function resolveFn(js, name, idx) {
+        let fn = globalThis[name];
+        if (idx != null && Array.isArray(fn)) fn = fn[idx];
+        if (typeof fn === "function") return fn;
+        const code = extractFn(js, name);
+        if (!code) return null;
+        try {
+          const made = new Function(code + "; return " + name + ";")();
+          if (idx != null && Array.isArray(made)) return made[idx];
+          if (typeof made === "function") return made;
+        } catch (_) {}
+        return null;
+      }
+
+      async function prime() {
+        if (primed) return playerSource;
+        const js = await loadPlayerJs();
+        try {
+          (0, eval)(js);
+        } catch (_) {}
+        primed = true;
+        return js;
+      }
+
+      function run(fn, arg) {
+        if (typeof fn !== "function" || arg == null || arg === "") return arg;
+        const out = fn(arg);
+        if (typeof out !== "string" || !out) return arg;
+        if (out.indexOf("enhanced_except_") === 0) return arg;
+        return out;
+      }
+
+      window.jb2Unwrap = async function (payload) {
+        const js = await prime();
+        const sName = findSigName(js);
+        const nInfo = findNsig(js);
+        const sigFn = sName ? resolveFn(js, sName, null) : null;
+        const nFn = nInfo ? resolveFn(js, nInfo.name, nInfo.idx) : null;
+        const sIn = payload && payload.s ? String(payload.s) : "";
+        const nIn = payload && payload.n ? String(payload.n) : "";
+        if (sIn && !sigFn) throw new Error("no sig function");
+        return {
+          s: sIn ? run(sigFn, sIn) : "",
+          n: nIn ? run(nFn, nIn) : "",
+        };
+      };
+    </script>
+  </body>
+</html>

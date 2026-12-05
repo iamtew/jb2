@@ -25,9 +25,11 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | rustfft | 6.4.1 | MIT OR Apache-2.0 | spectrum FFT |
 | windows | 0.58.0 | MIT OR Apache-2.0 | tray and console on Windows builds |
 | cpal | 0.15.3 | Apache-2.0 | Windows loopback capture |
+| rodio | 0.21.1 | MIT OR Apache-2.0 | in-process AAC playback (experimental internal player) |
+| webview2-com | 0.33.0 | MIT OR Apache-2.0 | hidden WebView2 cipher unwrap (experimental internal player) |
 | winres | 0.1.12 | MIT | Windows exe icon at build time |
 
-`windows` and `cpal` are Windows-only dependencies. `winres` is a build dependency.
+`windows`, `cpal`, and `webview2-com` are Windows-only dependencies. `winres` is a build dependency. `rodio` is used by the experimental internal player.
 
 ## Icons
 
