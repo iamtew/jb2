@@ -765,10 +765,10 @@ function renderYoutubeStatus(data) {
 
 async function loadYoutubePanel() {
   try {
-    const response = await fetch('/api/config');
+    const response = await fetch('/api/internal/status');
     const payload = await response.json();
     if (!response.ok || payload.exitCode !== 0) {
-      throw new Error(payload.message || 'Unable to load YouTube settings');
+      throw new Error(payload.message || 'Unable to load YouTube status');
     }
     renderYoutubeStatus(payload.data || {});
   } catch (err) {
@@ -787,7 +787,7 @@ async function saveYoutubeSwitch() {
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save YouTube settings');
   }
-  renderYoutubeStatus(payload.data || body);
+  await loadYoutubePanel();
 }
 
 if (internalPlayerInput) {

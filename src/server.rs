@@ -78,6 +78,8 @@ pub struct App {
     pub events: EventBus,
     pub audio: audio::Hub,
     pub player: Arc<ytplay::Hub>,
+    /// Speaker chosen at process start. sqlite `internalPlayer` can differ until restart.
+    applied_internal: bool,
     /// Live overlay position. SQLite is updated only when Stage saves (pointer up).
     overlay_live: Mutex<OverlayLayout>,
     /// ponytail: one lock for every queue write. Split if a long purge blocks admin drags.
@@ -96,6 +98,7 @@ impl App {
             .as_ref()
             .map(|c| c.overlay_layout.clone())
             .unwrap_or_default();
+        let applied_internal = loaded.as_ref().map(|c| c.internal_player).unwrap_or(false);
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
         let app = Arc::new(Self {
             store,
@@ -106,6 +109,7 @@ impl App {
             events,
             audio,
             player,
+            applied_internal,
             overlay_live: Mutex::new(overlay_live),
             queue_lock: Mutex::new(()),
             update_cache: Mutex::new(None),
@@ -375,6 +379,7 @@ Transfer-Encoding: chunked\r\n\
             ("GET", "/api/ytmd") => self.ytmd_token(),
             ("GET", "/api/internal/player-script") => self.player_script(),
             ("GET", "/api/internal/now") => Dispatch::Json(200, Envelope::ok_data(self.player.now())),
+            ("GET", "/api/internal/status") => Dispatch::Json(200, Envelope::ok_data(self.internal_status())),
             ("GET", "/api/overlay") => self.overlay_get(),
             ("GET", "/api/audio") => Dispatch::Json(200, Envelope::ok_data(self.audio.snapshot())),
             ("GET", "/api/audio/devices") => {
@@ -427,6 +432,16 @@ Transfer-Encoding: chunked\r\n\
             ),
             _ => Dispatch::Static,
         }
+    }
+
+    fn internal_status(&self) -> Value {
+        json!({
+            "internalPlayer": self.internal_player(),
+            "applied": self.applied_internal,
+            "signedIn": false,
+            "account": "",
+            "lastError": "",
+        })
     }
 
     fn player_script(&self) -> Dispatch {
@@ -2959,6 +2974,7 @@ fn is_quiet_poll_get(method: &str, path: &str) -> bool {
             path,
             "/api/queue"
                 | "/api/ytmd"
+                | "/api/internal/status"
                 | "/api/twitch"
                 | "/api/twitch/chat"
                 | "/api/twitch/history"
@@ -3157,6 +3173,7 @@ mod tests {
     fn admin_poll_gets_are_quiet() {
         assert!(is_quiet_poll_get("GET", "/api/queue"));
         assert!(is_quiet_poll_get("GET", "/api/ytmd"));
+        assert!(is_quiet_poll_get("GET", "/api/internal/status"));
         assert!(is_quiet_poll_get("GET", "/api/twitch"));
         assert!(is_quiet_poll_get("GET", "/api/twitch/chat"));
         assert!(is_quiet_poll_get("GET", "/api/twitch/history"));
