@@ -6,13 +6,13 @@ This is where you see the queue, connect Twitch chat, and change settings. Open 
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, Settings, API, and About. Twitch is the Twitch logo. The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
+The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, YouTube, Settings, API, and About. Twitch is the Twitch logo. YouTube is the YouTube logo (in-process speaker, off by default; see [YouTube](youtube.md)). The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
 This is the Queue page. The bar across the top stays up while you switch pages. It shows the time, the current track, a seek bar, play and skip, and a box to request a song. The list under it is the songs still to come. The pill in the corner reads **Needs Twitch** until chat is connected.
 
-The address, if the tray will not open it, is in [Overview](overview.md). `localhost` in that address means this PC. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#settings`, `#api`, `#about`.
+The address, if the tray will not open it, is in [Overview](overview.md). `localhost` in that address means this PC. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#youtube`, `#settings`, `#api`, `#about`.
 
 The current song still comes from the music player ([pear-desktop](https://github.com/pear-devs/pear-desktop)) over a live connection (a WebSocket). JB2 pushes its own changes over a live update stream, `GET /api/events` (Server-Sent Events): `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
@@ -63,6 +63,12 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**. Join channel is the chat to sit in, your Twitch name with no `#`. After login the card shows the bot's name, `@login`, and profile picture. The highlighted icon on the bottom row is the Twitch logo.
 
 Join channel and the bot account are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
+
+## YouTube
+
+Control Panel → YouTube is the in-process speaker. It is a new feature in development and **off by default**. Pear-desktop remains the normal player.
+
+The page matches Twitch: speaker line, session card, Login / Remove login, then the speaker switch and Music-only. Session and Music-only stay grayed while the speaker is off. Tray **Restart** applies the speaker. Details are in [YouTube](youtube.md).
 
 ## Settings
 

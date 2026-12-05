@@ -7,6 +7,7 @@
     { id: "overlay", title: "Overlay", icon: "device-tv", group: "Surfaces" },
     { id: "stage", title: "Overlay Stage", icon: "artboard", group: "Surfaces" },
     { id: "twitch", title: "Twitch", icon: "brand-twitch", group: "Requests" },
+    { id: "youtube", title: "YouTube", icon: "brand-youtube", group: "Requests" },
     { id: "requests", title: "Requests", icon: "music", group: "Requests" },
     { id: "seed", title: "Seed", icon: "plant", group: "Requests" },
     { id: "http", title: "HTTP", icon: "api", group: "Build" },
