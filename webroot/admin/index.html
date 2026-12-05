@@ -80,6 +80,10 @@
         <path d="M16 8l0 4" />
         <path d="M12 8l0 4" />
       </symbol>
+      <symbol id="brand-youtube" viewBox="0 0 24 24">
+        <path d="M2 8a4 4 0 0 1 4 -4h12a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-12a4 4 0 0 1 -4 -4v-8z" />
+        <path d="M10 9l5 3l-5 3z" />
+      </symbol>
       <symbol id="settings" viewBox="0 0 24 24">
         <path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" />
         <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
@@ -362,6 +366,29 @@
         </div>
       </section>
 
+      <section id="page-youtube" class="page">
+        <div class="panel">
+          <div class="youtube-status">
+            <p id="youtubeStatusLine" class="seed-status">Speaker: …</p>
+            <p id="youtubeAccountLine" class="muted">Account: …</p>
+          </div>
+          <div class="settings-block">
+            <h4>Speaker</h4>
+            <label class="seed-checkbox"><input id="internalPlayer" type="checkbox" />Use internal YouTube player</label>
+            <p class="muted">Experimental. Off (default) keeps pear-desktop. On plays YouTube audio inside JB2. Restart JB2 after you save. Pear is untouched while this is off.</p>
+          </div>
+          <div class="settings-block">
+            <h4>Account</h4>
+            <div class="url-row">
+              <button id="youtubeLoginButton" type="button" disabled aria-label="Login with Google"><svg class="icon" data-icon="login" aria-hidden="true"></svg>Login</button>
+              <button id="youtubeLogoutButton" class="youtube-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
+            </div>
+            <p id="youtubeFormFeedback" class="muted"></p>
+            <p class="muted">Optional Google session for age-gated tracks. Login opens a JB2 window, not this browser tab.</p>
+          </div>
+        </div>
+      </section>
+
       <section id="page-settings" class="page">
         <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
           <p id="settingsSaveText">You have unsaved changes.</p>
@@ -392,11 +419,6 @@
             <label class="seed-checkbox"><input id="openStage" type="checkbox" />Overlay Stage</label>
             <label class="seed-checkbox"><input id="openOverlay" type="checkbox" />Overlay</label>
             <label class="seed-checkbox"><input id="trayToast" type="checkbox" checked />Tray notification</label>
-          </div>
-          <div class="settings-block">
-            <h4>Player</h4>
-            <label class="seed-checkbox"><input id="internalPlayer" type="checkbox" />Experimental internal YouTube player</label>
-            <p class="muted">Off (default) keeps pear-desktop. On plays YouTube audio inside JB2. Restart JB2 after you save.</p>
           </div>
           <div class="settings-block song-limits">
             <div class="settings-field">
@@ -492,6 +514,7 @@
         <button class="tab" data-page="chat" type="button"><svg class="icon" data-icon="message-circle" aria-hidden="true"></svg><span>Chat</span></button>
         <button class="tab" data-page="commands" type="button"><svg class="icon" data-icon="terminal-2" aria-hidden="true"></svg><span>Commands</span></button>
         <button class="tab" data-page="twitch" type="button"><svg class="icon" data-icon="brand-twitch" aria-hidden="true"></svg><span>Twitch</span></button>
+        <button class="tab" data-page="youtube" type="button"><svg class="icon" data-icon="brand-youtube" aria-hidden="true"></svg><span>YouTube</span></button>
         <button class="tab" data-page="settings" type="button"><svg class="icon" data-icon="settings" aria-hidden="true"></svg><span>Settings</span></button>
         <button class="tab" data-page="api" type="button"><svg class="icon" data-icon="api" aria-hidden="true"></svg><span>API</span></button>
         <button class="tab" data-page="about" type="button"><svg class="icon" data-icon="info-circle" aria-hidden="true"></svg><span>About</span></button>

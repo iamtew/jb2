@@ -1001,6 +1001,41 @@ body {
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
 }
 
+#page-youtube.active > .panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+#page-youtube .youtube-status,
+#page-youtube .settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-youtube .settings-block > h4,
+#page-youtube .seed-status,
+#page-youtube .muted {
+  margin: 0;
+}
+
+#page-youtube .url-row {
+  gap: 8px;
+}
+
+#page-youtube button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#page-youtube .youtube-logout {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
+}
+
 #page-settings.active > .panel,
 #page-api.active > .panel {
   padding: 16px;

@@ -116,6 +116,12 @@ const twitchDisconnectButton = document.getElementById('twitchDisconnectButton')
 const twitchLogoutButton = document.getElementById('twitchLogoutButton');
 const twitchAccountLine = document.getElementById('twitchAccountLine');
 const twitchFormFeedback = document.getElementById('twitchFormFeedback');
+const youtubeStatusLine = document.getElementById('youtubeStatusLine');
+const youtubeAccountLine = document.getElementById('youtubeAccountLine');
+const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
+const internalPlayerInput = document.getElementById('internalPlayer');
+const youtubeLoginButton = document.getElementById('youtubeLoginButton');
+const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
 const twitchChatLog = document.getElementById('twitchChatLog');
 const twitchChatForm = document.getElementById('twitchChatForm');
 const twitchChatInput = document.getElementById('twitchChatInput');
@@ -238,6 +244,9 @@ function showAdminPage(page) {
     loadTwitchPanel();
   } else if (page === 'chat') {
     loadTwitchLive();
+  }
+  if (page === 'youtube') {
+    loadYoutubePanel();
   }
   if (page === 'commands') {
     loadCommandsPanel();
@@ -721,6 +730,77 @@ if (twitchLogoutButton) {
   });
 }
 
+function setYoutubeFeedback(text) {
+  if (youtubeFormFeedback) {
+    youtubeFormFeedback.textContent = text;
+  }
+}
+
+function renderYoutubeStatus(data) {
+  const on = Boolean(data?.internalPlayer);
+  if (youtubeStatusLine) {
+    let text = `Speaker: ${on ? 'internal' : 'pear'}`;
+    if (typeof data?.applied === 'boolean' && data.applied !== on) {
+      text += ' (restart to apply)';
+    }
+    if (data?.lastError) {
+      text += ` (${data.lastError})`;
+    }
+    youtubeStatusLine.textContent = text;
+    youtubeStatusLine.classList.toggle('seed-status--active', on);
+  }
+  if (youtubeAccountLine) {
+    if (data?.signedIn && data?.account) {
+      youtubeAccountLine.textContent = `Account: ${data.account}`;
+    } else if (data?.signedIn) {
+      youtubeAccountLine.textContent = 'Account: signed in';
+    } else {
+      youtubeAccountLine.textContent = 'Account: not signed in';
+    }
+  }
+  if (internalPlayerInput && typeof data?.internalPlayer === 'boolean') {
+    internalPlayerInput.checked = data.internalPlayer;
+  }
+}
+
+async function loadYoutubePanel() {
+  try {
+    const response = await fetch('/api/config');
+    const payload = await response.json();
+    if (!response.ok || payload.exitCode !== 0) {
+      throw new Error(payload.message || 'Unable to load YouTube settings');
+    }
+    renderYoutubeStatus(payload.data || {});
+  } catch (err) {
+    setYoutubeFeedback(`Failed to load: ${err.message}`);
+  }
+}
+
+async function saveYoutubeSwitch() {
+  const body = { internalPlayer: Boolean(internalPlayerInput?.checked) };
+  const response = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.exitCode !== 0) {
+    throw new Error(payload.message || 'Unable to save YouTube settings');
+  }
+  renderYoutubeStatus(payload.data || body);
+}
+
+if (internalPlayerInput) {
+  internalPlayerInput.addEventListener('change', async () => {
+    try {
+      await saveYoutubeSwitch();
+      setYoutubeFeedback('Saved. Restart JB2 to apply the speaker.');
+    } catch (err) {
+      setYoutubeFeedback(err.message);
+    }
+  });
+}
+
 function setChatCmdsUi(enabled) {
   if (arguments.length) chatCmdsWanted = Boolean(enabled);
   const on = chatCmdsWanted;
@@ -1004,10 +1084,6 @@ const OPEN_ON_START = {
   trayToast: true,
 };
 
-const PLAYER_SWITCH = {
-  internalPlayer: false,
-};
-
 function fillOpenOnStart(data) {
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     const input = document.getElementById(key);
@@ -1027,9 +1103,6 @@ function snapshotFromConfig(data) {
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
   }
-  for (const [key, fallback] of Object.entries(PLAYER_SWITCH)) {
-    snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
-  }
   return snap;
 }
 
@@ -1041,17 +1114,13 @@ function settingsDraft() {
   for (const key of Object.keys(OPEN_ON_START)) {
     draft[key] = Boolean(document.getElementById(key)?.checked);
   }
-  for (const key of Object.keys(PLAYER_SWITCH)) {
-    draft[key] = Boolean(document.getElementById(key)?.checked);
-  }
   return draft;
 }
 
 function sameSettings(a, b) {
   if (!a || !b || a.maxDuration !== b.maxDuration) return false;
   if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
-  if (!Object.keys(OPEN_ON_START).every((key) => a[key] === b[key])) return false;
-  return Object.keys(PLAYER_SWITCH).every((key) => a[key] === b[key]);
+  return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
 }
 
 function settingsDirty() {
@@ -1109,10 +1178,6 @@ function applySettingsSnapshot(snap) {
   maxDurationInput.value = String(snap.maxDuration);
   renderBlacklist(snap.blacklist);
   fillOpenOnStart(snap);
-  for (const [key, fallback] of Object.entries(PLAYER_SWITCH)) {
-    const input = document.getElementById(key);
-    if (input) input.checked = typeof snap[key] === 'boolean' ? snap[key] : fallback;
-  }
   syncSaveBar();
 }
 
@@ -1148,9 +1213,6 @@ function holdSettingsNavigation(page) {
 }
 
 for (const key of Object.keys(OPEN_ON_START)) {
-  document.getElementById(key)?.addEventListener('change', syncSaveBar);
-}
-for (const key of Object.keys(PLAYER_SWITCH)) {
   document.getElementById(key)?.addEventListener('change', syncSaveBar);
 }
 
