@@ -326,7 +326,6 @@ function setSeedBusy(on) {
 }
 
 async function loadSeedPanel() {
-  setSeedBusy(true);
   try {
     const response = await fetch('/api/seed/status');
     const payload = await readCommandEnvelope(response);
@@ -335,8 +334,6 @@ async function loadSeedPanel() {
     if (seedStatusLine) {
       seedStatusLine.textContent = `Seed mode: error (${err.message})`;
     }
-  } finally {
-    setSeedBusy(false);
   }
 }
 
