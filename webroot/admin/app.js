@@ -1096,7 +1096,7 @@ function setVolumeUi(pct) {
   if (volumeSlider) volumeSlider.value = String(v);
   if (volumePill) {
     const label = volumePill.querySelector('.cmd-pill__label');
-    if (label) label.textContent = `Vol ${v}`;
+    if (label) label.textContent = String(v);
     volumePill.title = `Volume ${v}`;
     volumePill.setAttribute('aria-label', `Volume ${v}`);
   }
