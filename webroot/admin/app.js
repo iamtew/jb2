@@ -15,7 +15,7 @@ const commands = [
   { name: 'switch-repeat', path: '/cmd/ytmd/switch-repeat', methods: ['POST'], description: 'Switch repeat (unused)' },
   { name: 'volume', path: '/cmd/ytmd/volume', methods: ['GET', 'POST'], description: 'Get or set volume' },
   { name: 'fullscreen', path: '/cmd/ytmd/fullscreen', methods: ['GET', 'POST'], description: 'Fullscreen (unused)' },
-  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Mute (unused)' },
+  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Mute or restore the last volume' },
   { name: 'song', path: '/cmd/ytmd/song', methods: ['GET'], description: 'Get the current song details' },
   { name: 'queue', path: '/cmd/ytmd/queue', methods: ['GET', 'POST', 'PATCH', 'DELETE'], description: 'Get queue info or modify the queue' },
   { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Next queue row (unused)' },

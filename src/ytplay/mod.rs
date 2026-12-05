@@ -51,6 +51,8 @@ struct Inner {
     generation: u64,
     last_error: String,
     volume: f32,
+    /// Last non-zero percent. Mute applies 0; unmute restores this.
+    last_unmuted: i32,
     /// Playhead to publish while `audio` is taken out for a blocking seek.
     seek_pos: Option<f64>,
 }
@@ -73,6 +75,7 @@ impl Hub {
                 generation: 0,
                 last_error: String::new(),
                 volume: 1.0,
+                last_unmuted: 100,
                 seek_pos: None,
             }),
             events,
@@ -183,12 +186,27 @@ impl Hub {
     }
 
     pub fn set_volume(&self, pct: i32) {
-        let v = (pct.clamp(0, 100) as f32) / 100.0;
+        let pct = pct.clamp(0, 100);
+        let v = pct as f32 / 100.0;
         let mut g = self.inner.lock().expect("player");
+        if pct > 0 {
+            g.last_unmuted = pct;
+        }
         g.volume = v;
         if let Some(a) = g.audio.as_mut() {
             a.set_volume(v);
         }
+    }
+
+    /// Silence at 0, or restore the last non-zero percent. Returns the applied percent.
+    pub fn toggle_mute(&self) -> i32 {
+        let (current, last) = {
+            let g = self.inner.lock().expect("player");
+            ((g.volume * 100.0).round() as i32, g.last_unmuted)
+        };
+        let next = if current == 0 { last } else { 0 };
+        self.set_volume(next);
+        next
     }
 
     pub fn play_pause(&self, play: bool) -> Result<(), String> {
@@ -497,6 +515,7 @@ mod tests {
             generation: 0,
             last_error: String::new(),
             volume: 1.0,
+            last_unmuted: 100,
             seek_pos: None,
         };
         assert_eq!(insert_slot(&g), 1);
@@ -518,6 +537,7 @@ mod tests {
             generation: 0,
             last_error: String::new(),
             volume: 1.0,
+            last_unmuted: 100,
             seek_pos: None,
         };
         assert_eq!(insert_slot(&g), 2);
@@ -586,5 +606,15 @@ mod tests {
         let now = hub.now();
         assert_eq!(now["position"], 42.0);
         assert_eq!(now["videoId"], "a");
+    }
+
+    #[test]
+    fn toggle_mute_restores_last_nonzero() {
+        let hub = Hub::new(EventBus::new());
+        hub.set_volume(40);
+        assert_eq!(hub.toggle_mute(), 0);
+        assert_eq!(hub.toggle_mute(), 40);
+        hub.set_volume(0);
+        assert_eq!(hub.toggle_mute(), 40);
     }
 }

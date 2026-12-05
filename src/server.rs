@@ -1495,6 +1495,16 @@ Transfer-Encoding: chunked\r\n\
                 Err(e) => Envelope::fail(e),
             };
         }
+        if m == "POST" && upstream == "/api/v1/toggle-mute" {
+            let pct = self.player.toggle_mute();
+            if let Err(e) = self.store.update(|cfg| {
+                cfg.internal_volume = pct;
+                Ok(())
+            }) {
+                return Envelope::fail(format!("failed to save volume: {e}"));
+            }
+            return Envelope::ok_data(json!({"volume": pct, "state": pct, "muted": pct == 0}));
+        }
         if upstream == "/api/v1/volume" {
             if let Some(n) = query_or_body_number(query, body, &["volume", "state"]) {
                 let pct = n.round().clamp(0.0, 100.0) as i32;

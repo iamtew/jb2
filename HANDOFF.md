@@ -44,7 +44,7 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 
 - Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play.
 - rodio/symphonia: AAC in MP4 only. Opus/WebM skipped on purpose.
-- like / dislike / shuffle / repeat / fullscreen / mute stay `"command not used"`.
+- like / dislike / shuffle / repeat / fullscreen stay `"command not used"`.
 
 ## Files
 
