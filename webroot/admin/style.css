@@ -651,9 +651,8 @@ body {
 }
 
 .tab span {
-  min-width: 2ch;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tab.active {

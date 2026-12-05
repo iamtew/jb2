@@ -22,7 +22,7 @@ Seed: loading playlists or tracks needs an obvious busy state (animated progress
 
 ## Tab row
 
-When the bottom bar is tight, keep every tab and keep the label. Ellipsis overflowing text. Do not hide labels.
+When the bottom bar is tight, keep every tab and keep the label. Clip overflowing text; do not ellipsis. Do not hide labels.
 
 ## Dialogs
 
