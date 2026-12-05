@@ -379,7 +379,7 @@ function renderSeedPlaylists(playlists) {
 
     const count = document.createElement('span');
     count.className = 'seed-list__count';
-    count.textContent = String(trackCount);
+    count.textContent = trackCount === 1 ? '1 track' : `${trackCount} tracks`;
 
     const addButton = document.createElement('button');
     addButton.type = 'button';
