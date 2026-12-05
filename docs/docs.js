@@ -6,11 +6,11 @@
     { id: "admin", title: "Control Panel", icon: "settings", group: "Surfaces" },
     { id: "overlay", title: "Overlay", icon: "device-tv", group: "Surfaces" },
     { id: "stage", title: "Overlay Stage", icon: "artboard", group: "Surfaces" },
-    { id: "typography", title: "Typography", icon: "typography", group: "Surfaces" },
     { id: "twitch", title: "Twitch", icon: "brand-twitch", group: "Requests" },
     { id: "requests", title: "Requests", icon: "music", group: "Requests" },
     { id: "seed", title: "Seed", icon: "plant", group: "Requests" },
     { id: "http", title: "HTTP", icon: "api", group: "Build" },
+    { id: "typography", title: "Typography", icon: "typography", group: "About" },
     { id: "credits", title: "Credits", icon: "certificate", group: "About" },
   ];
 
