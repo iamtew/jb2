@@ -550,10 +550,6 @@ impl NativeAudio {
         self.sink.empty()
     }
 
-    pub fn paused(&self) -> bool {
-        self.sink.is_paused()
-    }
-
     fn arm_clock(&mut self, offset: f64, running: bool) {
         self.clock_offset = offset.max(0.0);
         self.clock_at = Instant::now();

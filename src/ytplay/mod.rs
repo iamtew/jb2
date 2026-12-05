@@ -133,10 +133,6 @@ impl Hub {
             .collect()
     }
 
-    pub fn queue_len(&self) -> usize {
-        self.inner.lock().expect("player").queue.len()
-    }
-
     pub fn current_video_id(&self) -> String {
         let g = self.inner.lock().expect("player");
         g.index
@@ -289,17 +285,6 @@ impl Hub {
             .iter()
             .position(|t| t.video_id == play_id)
             .unwrap_or(0))
-    }
-
-    pub fn play_video(
-        &self,
-        video_id: &str,
-        title: &str,
-        artist: &str,
-        duration: i32,
-    ) -> Result<(), String> {
-        self.enqueue(Track::from_ids(video_id, title, artist, duration), true)?;
-        Ok(())
     }
 
     pub fn play_index_of(&self, video_id: &str) -> Result<(), String> {
