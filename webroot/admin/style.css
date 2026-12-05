@@ -629,7 +629,8 @@ body {
 .tab {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 0;
   min-height: var(--hit);
   padding: 0 12px;
   border-radius: var(--radius);
@@ -637,6 +638,18 @@ body {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.tab .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.tab span,
+.tab-menu__item span {
+  padding-left: 8px;
+  margin-left: 8px;
+  border-left: 1px solid color-mix(in srgb, currentColor 28%, transparent);
 }
 
 .tab.active {
@@ -666,7 +679,8 @@ body {
 .tab-menu__item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 0;
   width: 100%;
   min-height: var(--hit);
   padding: 0 8px;
@@ -677,6 +691,7 @@ body {
   color: var(--text);
   font-weight: 600;
   white-space: nowrap;
+  text-align: left;
   cursor: pointer;
 }
 

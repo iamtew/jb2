@@ -61,6 +61,17 @@
         <path d="M3 9l10 0" />
         <path d="M9 13h-6" />
       </symbol>
+      <symbol id="music" viewBox="0 0 24 24">
+        <path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+        <path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+        <path d="M9 17v-13h10v13" />
+        <path d="M9 8h10" />
+      </symbol>
+      <symbol id="device-speaker" viewBox="0 0 24 24">
+        <path d="M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z" />
+        <path d="M12 14m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+        <path d="M12 7l0 .01" />
+      </symbol>
       <symbol id="plant" viewBox="0 0 24 24">
         <path d="M7 15h10v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-4" />
         <path d="M12 9a6 6 0 0 0 -6 -6h-3v2a6 6 0 0 0 6 6h3" />
@@ -542,7 +553,7 @@
 
       <nav class="tabs" aria-label="Control Panel sections">
         <div class="tab-group">
-          <button class="tab active" type="button" data-group="music" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-music"><span>Music</span></button>
+          <button class="tab active" type="button" data-group="music" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-music"><svg class="icon" data-icon="music" aria-hidden="true"></svg><span>Music</span></button>
           <div id="tabmenu-music" class="tab-menu" role="menu" hidden>
             <button class="tab-menu__item is-active" type="button" role="menuitem" data-page="queue"><svg class="icon" data-icon="playlist" aria-hidden="true"></svg><span>Queue</span></button>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="search"><svg class="icon" data-icon="search" aria-hidden="true"></svg><span>Search</span></button>
@@ -550,7 +561,7 @@
           </div>
         </div>
         <div class="tab-group">
-          <button class="tab" type="button" data-group="twitch" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-twitch"><span>Twitch</span></button>
+          <button class="tab" type="button" data-group="twitch" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-twitch"><svg class="icon" data-icon="brand-twitch" aria-hidden="true"></svg><span>Twitch</span></button>
           <div id="tabmenu-twitch" class="tab-menu" role="menu" hidden>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="chat"><svg class="icon" data-icon="message-circle" aria-hidden="true"></svg><span>Chat</span></button>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="commands"><svg class="icon" data-icon="terminal-2" aria-hidden="true"></svg><span>Commands</span></button>
@@ -558,10 +569,10 @@
           </div>
         </div>
         <div class="tab-group">
-          <button class="tab" type="button" data-group="jb2" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-jb2"><span>JB2</span></button>
+          <button class="tab" type="button" data-group="jb2" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-jb2"><svg class="icon" data-icon="device-speaker" aria-hidden="true"></svg><span>JB2</span></button>
           <div id="tabmenu-jb2" class="tab-menu" role="menu" hidden>
-            <button class="tab-menu__item" type="button" role="menuitem" data-page="youtube"><svg class="icon" data-icon="brand-youtube" aria-hidden="true"></svg><span>YouTube</span></button>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="settings"><svg class="icon" data-icon="settings" aria-hidden="true"></svg><span>Settings</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="youtube"><svg class="icon" data-icon="brand-youtube" aria-hidden="true"></svg><span>YouTube</span></button>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="api"><svg class="icon" data-icon="api" aria-hidden="true"></svg><span>API</span></button>
             <button class="tab-menu__item" type="button" role="menuitem" data-page="about"><svg class="icon" data-icon="info-circle" aria-hidden="true"></svg><span>About</span></button>
           </div>
