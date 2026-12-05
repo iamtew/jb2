@@ -238,7 +238,7 @@ impl Hub {
         }
     }
 
-    /// Insert after current + earlier requests. `now` replaces current.
+    /// Insert after current + earlier requests. `now` inserts after current and plays.
     pub fn enqueue(&self, track: Track, now: bool) -> Result<usize, String> {
         let play_id = track.video_id.clone();
         let idle = {
@@ -274,7 +274,7 @@ impl Hub {
         Ok(())
     }
 
-    fn play_index_of(&self, video_id: &str) -> Result<(), String> {
+    pub fn play_index_of(&self, video_id: &str) -> Result<(), String> {
         let (url, ua, meta, gen) = {
             let mut g = self.inner.lock().expect("player");
             let idx = g
@@ -348,7 +348,11 @@ fn insert_slot(g: &Inner) -> usize {
     let Some(i) = g.index else {
         return g.queue.len();
     };
-    i + 1
+    let mut at = i + 1;
+    while at < g.queue.len() && g.queue[at].kind == "request" {
+        at += 1;
+    }
+    at
 }
 
 fn adjust_index(index: usize, from: usize, to: usize, len: usize) -> usize {
@@ -385,5 +389,22 @@ mod tests {
             generation: 0,
         };
         assert_eq!(insert_slot(&g), 1);
+    }
+
+    #[test]
+    fn insert_after_requests_before_seed() {
+        let g = Inner {
+            innertube: Innertube::new(),
+            audio: None,
+            queue: vec![
+                Track::from_ids("a", "A", "", 1),
+                Track::from_ids("b", "B", "", 1),
+                Track::from_ids("c", "C", "", 1).as_seed(),
+            ],
+            index: Some(0),
+            paused: true,
+            generation: 0,
+        };
+        assert_eq!(insert_slot(&g), 2);
     }
 }

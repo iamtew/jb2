@@ -711,16 +711,23 @@ Transfer-Encoding: chunked\r\n\
                         }
                     }
                 } else {
+                    let hit = self.lookup_internal_music_id(&video_id);
                     (
                         video_id.clone(),
                         SongLookup {
-                            title: if link_title.is_empty() {
-                                video_id
-                            } else {
+                            title: if !link_title.is_empty() {
                                 link_title.clone()
+                            } else if let Some(hit) = &hit {
+                                hit.title.clone()
+                            } else {
+                                video_id.clone()
                             },
-                            artist: link_artist.clone(),
-                            duration: 0,
+                            artist: if !link_artist.is_empty() {
+                                link_artist.clone()
+                            } else {
+                                hit.as_ref().map(|h| h.artist.clone()).unwrap_or_default()
+                            },
+                            duration: hit.map(|h| h.duration).unwrap_or(0),
                         },
                     )
                 }
@@ -1988,6 +1995,18 @@ Transfer-Encoding: chunked\r\n\
                 };
             }
         }
+        if m == "PATCH" && upstream == "/api/v1/queue" {
+            let Some(video_id) = patch_queue_play_id(body) else {
+                return Envelope::fail("missing videoId");
+            };
+            return match self.player.play_index_of(&video_id) {
+                Ok(()) => {
+                    self.emit_queue();
+                    Envelope::ok_only("ok")
+                }
+                Err(e) => Envelope::fail(e),
+            };
+        }
         if m == "PATCH" && upstream.starts_with("/api/v1/queue/") {
             let from = upstream
                 .trim_start_matches("/api/v1/queue/")
@@ -3003,6 +3022,17 @@ fn resolve_shown_index(
     ))
 }
 
+fn patch_queue_play_id(body: &[u8]) -> Option<String> {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| {
+            v.get("videoId")
+                .and_then(|x| x.as_str())
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+}
+
 fn version_tag(version: &str) -> &str {
     let tag = version.split('-').next().unwrap_or(version);
     tag.strip_prefix('v').unwrap_or(tag)
@@ -3214,9 +3244,20 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 mod tests {
     use super::{
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
-        resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag, QueueFeed,
+        patch_queue_play_id, resolve_shown_index, search_limit, tag_from_location, version_newer,
+        version_tag, QueueFeed,
     };
     use serde_json::json;
+
+    #[test]
+    fn patch_queue_play_reads_video_id() {
+        assert_eq!(
+            patch_queue_play_id(br#"{"index":2,"videoId":"abc"}"#).as_deref(),
+            Some("abc")
+        );
+        assert!(patch_queue_play_id(br#"{"index":2}"#).is_none());
+        assert!(patch_queue_play_id(br#"{"videoId":"  "}"#).is_none());
+    }
 
     #[test]
     fn oauth_html_returns_to_twitch_tab() {

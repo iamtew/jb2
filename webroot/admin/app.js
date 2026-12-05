@@ -2404,8 +2404,17 @@ function connectNowPlaying() {
     .then((res) => res.json())
     .then((env) => {
       if (env && env.exitCode === 0 && env.data && env.data.internalPlayer) {
-        setCurrentMetaText('Internal player');
-        currentMeta.classList.remove('is-marquee');
+        fetch('/api/internal/now')
+          .then((res) => res.json())
+          .then((nowEnv) => {
+            if (nowEnv && nowEnv.data) applyNowPlaying(nowEnv);
+            else setCurrentMetaText('Internal player');
+            currentMeta.classList.remove('is-marquee');
+          })
+          .catch(() => {
+            setCurrentMetaText('Internal player');
+            currentMeta.classList.remove('is-marquee');
+          });
         return;
       }
       const token = env && env.exitCode === 0 ? env.data && env.data.accessToken : '';
