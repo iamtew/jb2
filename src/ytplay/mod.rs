@@ -327,12 +327,39 @@ impl Hub {
         }
     }
 
+    pub fn queue_ids(&self) -> Vec<String> {
+        let g = self.inner.lock().expect("player");
+        g.queue
+            .iter()
+            .map(|t| t.video_id.to_ascii_lowercase())
+            .collect()
+    }
+
+    pub fn current_index(&self) -> i32 {
+        let g = self.inner.lock().expect("player");
+        g.index.map(|i| i as i32).unwrap_or(-1)
+    }
+
     /// Insert after current + earlier requests. `now` inserts after current and plays.
     pub fn enqueue(&self, track: Track, now: bool) -> Result<usize, String> {
+        self.push_track(track, now, false)
+    }
+
+    /// Chat request: optional drop of upcoming seed, then insert.
+    pub fn enqueue_request(&self, track: Track, now: bool, clear_seed: bool) -> Result<usize, String> {
+        self.push_track(track, now, clear_seed)
+    }
+
+    fn push_track(&self, track: Track, now: bool, clear_seed: bool) -> Result<usize, String> {
         let (at, load) = {
             let mut g = self.inner.lock().expect("player");
+            if clear_seed {
+                clear_upcoming_seed(&mut g);
+            }
             let at = if now {
                 g.index.map(|i| i + 1).unwrap_or(0).min(g.queue.len())
+            } else if track.kind == "seed" {
+                g.queue.len()
             } else {
                 insert_slot(&g)
             };
@@ -345,7 +372,8 @@ impl Hub {
             (at, load)
         };
         if let Some(load) = load {
-            self.finish_play(load)?;
+            // Row is in the list even if the URL fails; Play retries.
+            let _ = self.finish_play(load);
         }
         Ok(at)
     }
@@ -528,6 +556,18 @@ fn begin_play(g: &mut Inner, idx: usize) -> Result<(Track, u64, Innertube), Stri
     Ok((g.queue[idx].clone(), g.generation, g.innertube.clone()))
 }
 
+fn clear_upcoming_seed(g: &mut Inner) {
+    let start = g.index.map(|i| i + 1).unwrap_or(0);
+    let mut i = start;
+    while i < g.queue.len() {
+        if g.queue[i].kind == "request" {
+            i += 1;
+        } else {
+            g.queue.remove(i);
+        }
+    }
+}
+
 fn insert_slot(g: &Inner) -> usize {
     let Some(i) = g.index else {
         return g.queue.len();
@@ -578,6 +618,50 @@ mod tests {
             seek_pos: None,
         };
         assert_eq!(insert_slot(&g), 1);
+    }
+
+    #[test]
+    fn seed_enqueue_appends_in_order() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("p", "P", "", 1));
+            g.index = Some(0);
+        }
+        hub.enqueue(Track::from_ids("a", "A", "", 1).as_seed(), false)
+            .expect("a");
+        hub.enqueue(Track::from_ids("b", "B", "", 1).as_seed(), false)
+            .expect("b");
+        hub.enqueue(Track::from_ids("c", "C", "", 1).as_seed(), false)
+            .expect("c");
+        let ids = hub.queue_ids();
+        assert_eq!(ids, ["p", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn clear_upcoming_seed_keeps_requests() {
+        let mut g = Inner {
+            innertube: Innertube::new(),
+            audio: None,
+            queue: vec![
+                Track::from_ids("p", "P", "", 1),
+                Track::from_ids("r", "R", "", 1),
+                Track::from_ids("s", "S", "", 1).as_seed(),
+            ],
+            index: Some(0),
+            paused: true,
+            loading: false,
+            generation: 0,
+            last_error: String::new(),
+            volume: 1.0,
+            last_unmuted: 100,
+            seek_pos: None,
+        };
+        clear_upcoming_seed(&mut g);
+        assert_eq!(
+            g.queue.iter().map(|t| t.video_id.as_str()).collect::<Vec<_>>(),
+            ["p", "r"]
+        );
     }
 
     #[test]

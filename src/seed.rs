@@ -70,7 +70,6 @@ impl State {
         }
     }
 
-    #[cfg(test)]
     pub fn append_request(&self, video_id: &str) {
         let mut s = self.inner.lock().expect("seed");
         let normalized = normalize_id(video_id);

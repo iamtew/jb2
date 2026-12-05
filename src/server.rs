@@ -690,31 +690,49 @@ Transfer-Encoding: chunked\r\n\
         ) {
             return fail_link(&e, &link_thumb, &link_title, &link_artist);
         }
-        if self.player.contains(&video_id) && !play_now {
-            return Dispatch::Json(
-                200,
-                attach_link_preview(
-                    duplicate_song(&video_id, &lookup),
-                    &link_thumb,
-                    &link_title,
-                    &link_artist,
-                ),
-            );
-        }
         let track =
             ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration);
         let start = play_now || (cfg.play_when_silent && self.player.is_silent());
-        match self.player.enqueue(track, start) {
-            Ok(_) => {
-                self.emit_queue();
-                let env = ytm::build_song_request_response(&video_id, &json!({}), &lookup, None);
-                Dispatch::Json(
+        let env = {
+            let _queue_edit = self.queue_lock.lock().expect("queue");
+            if self.player.contains(&video_id) && !play_now {
+                return Dispatch::Json(
                     200,
-                    attach_link_preview(env, &link_thumb, &link_title, &link_artist),
-                )
+                    attach_link_preview(
+                        duplicate_song(&video_id, &lookup),
+                        &link_thumb,
+                        &link_title,
+                        &link_artist,
+                    ),
+                );
             }
-            Err(e) => Dispatch::Json(200, Envelope::fail(e)),
-        }
+            match self
+                .player
+                .enqueue_request(track, start, cfg.clear_queue_on_request)
+            {
+                Ok(_) => {
+                    self.seed.append_request(&video_id);
+                    self.emit_queue();
+                    let items = self.player.queue_items();
+                    let now = self.player.now();
+                    self.seed
+                        .sync_from_queue(&json!({"items": items.clone()}), &self.player.current_video_id());
+                    let mut env =
+                        ytm::build_song_request_response(&video_id, &json!({}), &lookup, None);
+                    if let Some(place) = request_place_sentence(&items, &now, &video_id) {
+                        if let Some(msg) = env.message.as_mut() {
+                            msg.push_str(&place);
+                        }
+                    }
+                    env
+                }
+                Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
+            }
+        };
+        Dispatch::Json(
+            200,
+            attach_link_preview(env, &link_thumb, &link_title, &link_artist),
+        )
     }
 
     fn update_check(&self) -> Dispatch {
@@ -1352,6 +1370,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn seed_remove_internal(&self, target: &HashSet<String>) -> Dispatch {
+        let _queue_edit = self.queue_lock.lock().expect("queue");
         let current = self.player.current_video_id().to_lowercase();
         let mut idxs: Vec<usize> = self
             .player
@@ -1405,6 +1424,12 @@ Transfer-Encoding: chunked\r\n\
             Ok(()) => Dispatch::Json(200, Envelope::ok_only("ok")),
             Err(e) => Dispatch::Json(200, Envelope::fail(e)),
         }
+    }
+
+    fn resolve_queue_index(&self, shown: i32, video_id: &str) -> Result<usize, String> {
+        let ids = self.player.queue_ids();
+        let current = self.player.current_index();
+        resolve_shown_index(&ids, current, shown, video_id).map(|n| n as usize)
     }
 
     /// Next and previous change which row is current. Hold the queue lock, then
@@ -1532,15 +1557,19 @@ Transfer-Encoding: chunked\r\n\
             return Envelope::ok_only("ok");
         }
         if m == "DELETE" && upstream.starts_with("/api/v1/queue/") {
-            if let Ok(i) = upstream
+            if let Ok(shown) = upstream
                 .trim_start_matches("/api/v1/queue/")
                 .parse::<usize>()
             {
-                return match self.player.remove_at(i) {
-                    Ok(()) => {
-                        self.emit_queue();
-                        Envelope::ok_only("ok")
-                    }
+                let video_id = patch_queue_play_id(body).unwrap_or_default();
+                return match self.resolve_queue_index(shown as i32, &video_id) {
+                    Ok(i) => match self.player.remove_at(i) {
+                        Ok(()) => {
+                            self.emit_queue();
+                            Envelope::ok_only("ok")
+                        }
+                        Err(e) => Envelope::fail(e),
+                    },
                     Err(e) => Envelope::fail(e),
                 };
             }
@@ -1551,10 +1580,14 @@ Transfer-Encoding: chunked\r\n\
                 .as_ref()
                 .and_then(|v| v.get("index").or_else(|| v.get("queueIndex")))
                 .and_then(|x| x.as_u64())
-                .map(|n| n as usize);
-            let play = if let Some(i) = index {
-                self.player.play_at(i)
-            } else if let Some(video_id) = patch_queue_play_id(body) {
+                .map(|n| n as i32);
+            let video_id = patch_queue_play_id(body).unwrap_or_default();
+            let play = if let Some(shown) = index {
+                match self.resolve_queue_index(shown, &video_id) {
+                    Ok(i) => self.player.play_at(i),
+                    Err(e) => return Envelope::fail(e),
+                }
+            } else if !video_id.is_empty() {
                 self.player.play_index_of(&video_id)
             } else {
                 return Envelope::fail("missing queue index");
@@ -1568,18 +1601,37 @@ Transfer-Encoding: chunked\r\n\
             };
         }
         if m == "PATCH" && upstream.starts_with("/api/v1/queue/") {
-            let from = upstream
+            let shown_from = upstream
                 .trim_start_matches("/api/v1/queue/")
-                .parse::<usize>()
+                .parse::<i32>()
                 .unwrap_or(0);
-            let to = serde_json::from_slice::<Value>(body)
-                .ok()
+            let parsed = serde_json::from_slice::<Value>(body).ok();
+            let shown_to = parsed
+                .as_ref()
                 .and_then(|v| {
                     v.get("toIndex")
                         .or_else(|| v.get("index"))
                         .and_then(|x| x.as_u64())
                 })
-                .unwrap_or(0) as usize;
+                .unwrap_or(0) as i32;
+            let from_id = parsed
+                .as_ref()
+                .and_then(|v| v.get("videoId").and_then(|x| x.as_str()))
+                .unwrap_or("")
+                .trim();
+            let to_id = parsed
+                .as_ref()
+                .and_then(|v| v.get("toVideoId").and_then(|x| x.as_str()))
+                .unwrap_or("")
+                .trim();
+            let from = match self.resolve_queue_index(shown_from, from_id) {
+                Ok(i) => i,
+                Err(e) => return Envelope::fail(e),
+            };
+            let to = match self.resolve_queue_index(shown_to, to_id) {
+                Ok(i) => i,
+                Err(e) => return Envelope::fail(e),
+            };
             return match self.player.move_item(from, to) {
                 Ok(()) => {
                     self.emit_queue();
@@ -1887,6 +1939,37 @@ fn attach_link_preview(
     env
 }
 
+fn request_place_sentence(items: &[Value], now: &Value, video_id: &str) -> Option<String> {
+    let want = video_id.trim();
+    if want.is_empty() {
+        return None;
+    }
+    let cur = items
+        .iter()
+        .position(|row| row.get("kind").and_then(|k| k.as_str()) == Some("current"))
+        .unwrap_or(0);
+    let tgt = items.iter().position(|row| {
+        row.get("videoId")
+            .and_then(|v| v.as_str())
+            .is_some_and(|id| id.eq_ignore_ascii_case(want))
+    })?;
+    let pos = tgt.saturating_sub(cur) + 1;
+    if tgt == cur {
+        return Some(" #1 in queue ~0:00 until play.".into());
+    }
+    let item_dur = |row: &Value| row.get("duration").and_then(|d| d.as_i64()).unwrap_or(0) as i32;
+    let heard = now.get("position").and_then(|p| p.as_f64()).unwrap_or(0.0) as i32;
+    let mut wait = (item_dur(&items[cur]) - heard).max(0);
+    for row in &items[cur + 1..tgt] {
+        wait += item_dur(row);
+    }
+    Some(format!(
+        " #{pos} in queue ~{}:{:02} until play.",
+        wait / 60,
+        wait % 60
+    ))
+}
+
 fn duplicate_song(video_id: &str, lookup: &SongLookup) -> Envelope {
     let message = if !lookup.title.is_empty() && !lookup.artist.is_empty() {
         format!(
@@ -1917,7 +2000,6 @@ fn sse_chunk(writer: &mut dyn Write, data: &[u8]) -> io::Result<()> {
 
 /// Painted index when that row is still `video_id`. Otherwise the copy after
 /// current, then any copy. An empty id keeps the painted index.
-#[cfg(test)]
 fn resolve_shown_index(
     ids: &[String],
     current: i32,
@@ -2206,8 +2288,9 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 mod tests {
     use super::{
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
-        patch_queue_play_id, query_or_body_number, relative_seek_target, resolve_shown_index,
-        search_limit, tag_from_location, version_newer, version_tag, QueueFeed,
+        patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
+        resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
+        QueueFeed,
     };
     use serde_json::json;
 
@@ -2290,6 +2373,20 @@ mod tests {
         assert!(resolve_shown_index(&ids, 0, 1, "missing").is_err());
         assert_eq!(resolve_shown_index(&ids, 0, 4, "").unwrap(), 4);
         assert!(resolve_shown_index(&ids, 0, 9, "").is_err());
+    }
+
+    #[test]
+    fn request_place_uses_integer_duration() {
+        let items = vec![
+            json!({"videoId": "cur", "kind": "current", "duration": 180}),
+            json!({"videoId": "mid", "kind": "next", "duration": 120}),
+            json!({"videoId": "new", "kind": "next", "duration": 213}),
+        ];
+        let now = json!({"position": 40.0});
+        assert_eq!(
+            request_place_sentence(&items, &now, "new").as_deref(),
+            Some(" #3 in queue ~4:20 until play.")
+        );
     }
 
     #[test]
