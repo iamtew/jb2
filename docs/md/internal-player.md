@@ -1,6 +1,6 @@
 # Internal YouTube player
 
-Experiment spec. Not in the public docs nav. Operator switch, off by default.
+Not in the public docs nav. Operator switch, off by default.
 
 JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is only the speaker plus search for `videoId`s.
 

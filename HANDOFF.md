@@ -1,6 +1,6 @@
 # Internal player handoff
 
-Experiment branch `internal-yt`. Do not merge or push until Meat Bag says ship it.
+Landed on `master`. Operator switch, off by default.
 
 Pear stays the default speaker. Public README / Quick Start stay pear-only.
 
@@ -43,7 +43,7 @@ Agents: update this file when a slice lands. Keep the spec in sync.
 
 Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in a **hidden** 1×1 WebView2 → rodio (AAC in MP4 only). No YouTube UI. Viz is WASAPI loopback on the default device.
 
-Not this branch: IFrame as decoder, mpv/yt-dlp sidecar, plugin loader, replacing pear on master.
+Out of scope: IFrame as decoder, mpv/yt-dlp sidecar, plugin loader, replacing pear as the default.
 
 Cipher WebView2 is **not** the login window. Login (level 7) is a **visible** WebView2. Two jobs, two views.
 
