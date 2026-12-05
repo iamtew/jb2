@@ -32,7 +32,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks in the Control Panel, then removes upcoming tracks. The current song and history stay.
 
 JB2's list is the queue. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
@@ -71,6 +71,8 @@ Control Panel → YouTube is the in-process speaker. The page matches Twitch: sp
 ## Settings
 
 ![Settings](../img/admin-settings.png)
+
+Settings is grouped: **Look**, **Open on start**, **Playback**, **Song limits**, and **Import**.
 
 The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
 
