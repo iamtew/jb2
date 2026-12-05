@@ -16,7 +16,7 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | rusqlite | 0.32.1 | MIT | `jb2.sqlite` |
 | libsqlite3-sys | 0.30.1 | MIT | SQLite binding used by rusqlite |
 | SQLite | bundled | Public Domain | amalgamation compiled in by rusqlite `bundled` |
-| ureq | 2.12.1 | MIT OR Apache-2.0 | outbound HTTP (InnerTube, pear fallback, Twitch, oEmbed) |
+| ureq | 2.12.1 | MIT OR Apache-2.0 | outbound HTTP (InnerTube, Twitch, oEmbed) |
 | native-tls | 0.2.18 | MIT OR Apache-2.0 | TLS for ureq |
 | serde | 1.0.229 | MIT OR Apache-2.0 | serialization |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | JSON |

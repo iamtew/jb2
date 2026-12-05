@@ -70,6 +70,7 @@ impl State {
         }
     }
 
+    #[cfg(test)]
     pub fn append_request(&self, video_id: &str) {
         let mut s = self.inner.lock().expect("seed");
         let normalized = normalize_id(video_id);
@@ -103,18 +104,11 @@ impl State {
         s.active = true;
     }
 
-    pub fn clear_upcoming(&self) {
-        let mut s = self.inner.lock().expect("seed");
-        s.order.clear();
-        s.seed_ids.clear();
-        s.playlists.clear();
-        s.active = false;
-    }
-
     /// Apply a Control Panel drag to the book. Indexes may be previous, current,
     /// or upcoming. `to` is the pre-removal index; `to == len` appends.
     /// The playing video stays the playhead. A request with no copy left below
     /// the playhead is parked, so a later reconcile does not lift it.
+    #[cfg(test)]
     pub fn reorder(
         &self,
         queue_payload: &Value,
@@ -200,6 +194,7 @@ impl State {
         self.inner.lock().expect("seed").active
     }
 
+    #[cfg(test)]
     pub fn video_id_set(&self) -> HashSet<String> {
         self.inner.lock().expect("seed").seed_ids.clone()
     }
@@ -232,6 +227,7 @@ impl State {
     }
 
     /// First row that is not where the book says it belongs: `(from, to)`.
+    #[cfg(test)]
     pub fn first_move(&self, queue_payload: &Value, current_video_id: &str) -> Option<(i32, i32)> {
         let s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
@@ -245,6 +241,7 @@ impl State {
     }
 
     /// True only when both ids are known and different. An empty before-id is not a skip.
+    #[cfg(test)]
     pub fn playhead_moved(before: &str, current: &str) -> bool {
         let before = before.trim();
         !before.is_empty() && !current.trim().eq_ignore_ascii_case(before)
@@ -252,6 +249,7 @@ impl State {
 
     /// Next, previous, or play-from-row moved the playhead. Requests now at or
     /// before current were skipped; they stay in history instead of being lifted.
+    #[cfg(test)]
     pub fn note_passed(&self, queue_payload: &Value, current_video_id: &str) {
         let mut s = self.inner.lock().expect("seed");
         let ids = ordered_queue_ids(queue_payload);
@@ -276,6 +274,7 @@ impl State {
 
 /// Upcoming order JB2 wants. Unplayed requests keep book order even if pear
 /// parked them in history. Filler stays after them unless a drag mixed the book.
+#[cfg(test)]
 fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> Vec<String> {
     if current_index < 0 {
         return Vec::new();
@@ -313,6 +312,7 @@ fn desired_upcoming(queue_ids: &[String], current_index: i32, order: &[Row]) -> 
     desired
 }
 
+#[cfg(test)]
 fn first_misplaced(queue_ids: &[String], current_index: i32, order: &[Row]) -> Option<(i32, i32)> {
     if current_index < 0 {
         return None;
@@ -351,6 +351,7 @@ fn first_misplaced(queue_ids: &[String], current_index: i32, order: &[Row]) -> O
 }
 
 /// `wanted` ids that were absent from `before` and showed up in `live`.
+#[cfg(test)]
 pub fn ids_landed(before: &HashSet<String>, wanted: &[String], live: &[String]) -> Vec<String> {
     let have: HashSet<&str> = live.iter().map(String::as_str).collect();
     let mut out = Vec::new();
@@ -364,6 +365,7 @@ pub fn ids_landed(before: &HashSet<String>, wanted: &[String], live: &[String]) 
 }
 
 /// Highest queue index whose video id is in `targets` and not in `skip`.
+#[cfg(test)]
 pub fn highest_matching_index(
     queue_ids: &[String],
     targets: &HashSet<String>,
@@ -380,6 +382,7 @@ pub fn highest_matching_index(
 }
 
 /// `to` is the pre-removal index. `to == ids.len()` appends after the last row.
+#[cfg(test)]
 pub fn splice_queue_ids(ids: &[String], from: i32, to: i32) -> Option<Vec<String>> {
     if from == to || from < 0 || to < 0 {
         return None;
@@ -398,6 +401,7 @@ pub fn splice_queue_ids(ids: &[String], from: i32, to: i32) -> Option<Vec<String
 }
 
 /// Where `index` sits after pear removes `from` and inserts at the pre-removal `to`.
+#[cfg(test)]
 fn index_after_splice(from: i32, to: i32, index: i32) -> i32 {
     let insert_at = if from < to { to - 1 } else { to };
     if index == from {
@@ -414,6 +418,7 @@ fn index_after_splice(from: i32, to: i32, index: i32) -> i32 {
 }
 
 /// First move that makes `live` match `want`. `to` is the post-removal index pear expects.
+#[cfg(test)]
 pub fn first_order_move(live: &[String], want: &[String]) -> Option<(i32, i32)> {
     if live.len() != want.len() {
         return None;

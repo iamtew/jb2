@@ -324,6 +324,7 @@ struct Identity {
     photo: String,
 }
 
+#[cfg(test)]
 pub fn account_name_from(v: &Value) -> Option<String> {
     let name = identity_from(v).name;
     if name.is_empty() {

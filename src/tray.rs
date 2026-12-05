@@ -119,9 +119,7 @@ pub fn wait_for_quit() {
         nid.Anonymous.uVersion = 4;
         let _ = Shell_NotifyIconW(NIM_SETVERSION, &nid);
         open_on_start(&mut nid, icon);
-        if crate::httpctl::stored_config().internal_player {
-            crate::ytplay::sig::boot(hwnd, &crate::httpctl::serving_url(""));
-        }
+        crate::ytplay::sig::boot(hwnd, &crate::httpctl::serving_url(""));
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).into() {

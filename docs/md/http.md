@@ -2,7 +2,7 @@
 
 Skip this page unless you are wiring Streamer.bot or another program. These are web addresses on this PC (`localhost` means this computer), not pages on the internet. There is no password. Do not forward the port (default `42420`) out to the internet. Anyone who can open it can change the queue, the settings, and chat as the bot.
 
-Answers are JSON: `{ "exitCode": 0|1, "message"?, "data"? }`. `exitCode` 0 worked. App failures are still HTTP 200, with `exitCode` 1. A pear-desktop hard fail (fallback speaker only) is 502 (the music player did not answer). Unknown `/api/*` and `/cmd/jb/*` routes are 404. Stream Deck and Streamer.bot talk to JB2 on this port, not to pear.
+Answers are JSON: `{ "exitCode": 0|1, "message"?, "data"? }`. `exitCode` 0 worked. App failures are still HTTP 200, with `exitCode` 1. Unknown `/api/*` and `/cmd/jb/*` routes are 404. Stream Deck and Streamer.bot talk to JB2 on this port.
 
 No login is required, so another computer on your network (OBS, Streamer.bot on a second PC) can reach everything. Browser writes (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` does not match the `Host` they were sent to get 403, so a random web page cannot change settings or chat as the bot. `Origin: null` never matches. Clients that send no `Origin` (Streamer.bot, curl) are unaffected. Request bodies over 1 MiB get 413.
 
@@ -17,13 +17,13 @@ No login is required, so another computer on your network (OBS, Streamer.bot on 
 | `GET /cmd/jb/commands` | Twitch chat commands on/off |
 | `GET /cmd/jb/commands/on` `off` | enable or disable Twitch chat commands |
 | `GET /cmd/jb/play` `pause` `next` `previous` | transport aliases (`GET` or `POST`) |
-| `/cmd/ytmd/*` | compatibility alias onto the current speaker (method suffix or `?_method=`). Play, pause, toggle-play, next, previous, seek-to, ±10s, volume, song, and queue map to the internal hub. Like, shuffle, repeat, fullscreen, and mute stay unused there |
-| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer`, plus `song` when the internal speaker has played). `queue` data is `{ rev, items, status }` when that list changes. A write that could not be read back sends `{ rev, refresh: true }` instead, and a bad read does not bump `rev` |
+| `/cmd/ytmd/*` | compatibility alias onto the hub (method suffix or `?_method=`). Play, pause, toggle-play, next, previous, seek-to, ±10s, volume, song, and queue map. Like, shuffle, repeat, fullscreen, and mute stay unused |
+| `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer` / `song`). `queue` data is `{ rev, items, status }` when that list changes. A write that could not be read back sends `{ rev, refresh: true }` instead, and a bad read does not bump `rev` |
 | `GET /api/queue` | Control Panel queue rows (`data.rev`, `data.items`, `data.status`). Same snapshot as `event: queue` |
 | `/api/config` | blacklist, maxDuration, Twitch, command cooldowns, overlayLayout (`GET`, and `POST` or `PUT` to save) |
-| `GET /api/ytmd` | feed picker: `{ internalPlayer: true }` for SSE now-playing, or pear JWT (`data.accessToken`) for the 26538 WebSocket |
-| `GET /api/internal/now` | internal speaker snapshot for overlay/admin on connect |
-| `GET /api/internal/status` | YouTube tab: sqlite flag, `applied`, session, `lastError` |
+| `GET /api/ytmd` | `{ internalPlayer: true }` so overlay/admin use SSE now-playing |
+| `GET /api/internal/now` | speaker snapshot for overlay/admin on connect |
+| `GET /api/internal/status` | YouTube tab: session, Music-only, `lastError` |
 | `GET` / `PUT /api/overlay` | live overlay layout (`x`, `y`, `canvasW`, `canvasH`, `theme`, `seekStyle`, `seekDir` `lr`/`rl`/`tb`/`bt` default `lr`, opacities, `panelW`/`panelH`, `pulse`, `glass`, `grid` comma list or `off`, `snap` default true, `overlayHidden`, `vizLayers` up to 8 `{ id, x, y, w, h, hidden, style, color, colorDir, bands, mirror, peakFall -1..1 }`, `layers` front-to-back ids, plus `vizX`/`vizY`/`vizW`/`vizH` copies of the first viz layer). `save: true` on PUT writes sqlite and sets `audioVisualizer.enabled` if any viz layer is visible. See [Overlay Stage](stage.md) |
 | `GET /sse/audio` | audio analysis SSE (`event: audio`). Frames are `{ "type": "audio", "volume", "bass", "mid", "treble", "spectrum", "beat", "beatStrength" }` plus `volumeLeft` / `volumeRight` when the device is stereo. Status frames are `{ "type": "status", "state": "capturing" \| "silent" \| "error" \| "device_changed" }`. Not mixed into `/api/events` |
 | `GET /api/audio` | one snapshot of the latest analysis frame or status |

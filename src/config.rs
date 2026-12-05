@@ -891,13 +891,13 @@ pub struct Config {
     pub open_overlay: bool,
     #[serde(rename = "trayToast", default = "default_true")]
     pub tray_toast: bool,
-    /// In-process YouTube speaker. Off is pear-desktop fallback.
+    /// Always true. Stored false is migrated on load; the off path is gone.
     #[serde(rename = "internalPlayer", default = "default_true")]
     pub internal_player: bool,
     /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
     #[serde(rename = "internalMusicOnly", default = "default_true")]
     pub internal_music_only: bool,
-    /// Speaker volume 0–100. Internal rodio; pear only if its volume endpoint is up.
+    /// Speaker volume 0–100.
     #[serde(rename = "internalVolume", default = "default_volume")]
     pub internal_volume: i32,
 }
@@ -974,6 +974,7 @@ pub fn normalize(mut cfg: Config) -> Config {
         cfg.max_duration = DEFAULT_MAX_DURATION;
     }
     cfg.internal_volume = cfg.internal_volume.clamp(0, 100);
+    cfg.internal_player = true;
     let mut seen_seed = std::collections::HashSet::new();
     let mut seeds = Vec::new();
     for playlist in cfg.seed_playlists {
@@ -1114,8 +1115,8 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     if let Some(b) = parsed.get("trayToast").and_then(|v| v.as_bool()) {
         cfg.tray_toast = b;
     }
-    if let Some(b) = parsed.get("internalPlayer").and_then(|v| v.as_bool()) {
-        cfg.internal_player = b;
+    if parsed.get("internalPlayer").is_some() {
+        cfg.internal_player = true;
     }
     if let Some(b) = parsed.get("internalMusicOnly").and_then(|v| v.as_bool()) {
         cfg.internal_music_only = b;
@@ -1284,11 +1285,6 @@ fn persist(conn: &Connection, cfg: &Config) -> Result<Config, String> {
     Ok(cfg)
 }
 
-fn parse_stored(s: &str) -> Result<Config, String> {
-    let cfg: Config = serde_json::from_str(s).map_err(|e| e.to_string())?;
-    Ok(normalize(cfg))
-}
-
 struct Inner {
     conn: Connection,
     cfg: Config,
@@ -1303,7 +1299,16 @@ impl Store {
     pub fn new(path: PathBuf) -> Result<Self, String> {
         let conn = open_db(&path)?;
         let cfg = match kv_get(&conn, KV_CONFIG)? {
-            Some(s) if !s.trim().is_empty() => parse_stored(&s)?,
+            Some(s) if !s.trim().is_empty() => {
+                let raw: Config = serde_json::from_str(&s).map_err(|e| e.to_string())?;
+                let was_off = !raw.internal_player;
+                let cfg = normalize(raw);
+                if was_off {
+                    persist(&conn, &cfg)?
+                } else {
+                    cfg
+                }
+            }
             _ => {
                 let sibling = path.with_file_name("jb2.json");
                 let cfg = if sibling.is_file() {
@@ -1391,20 +1396,18 @@ mod tests {
         assert!(bare.internal_player);
         assert!(bare.internal_music_only);
         assert!(bare.play_when_silent);
-        let pear = normalize(
+        let migrated = normalize(
             serde_json::from_value(json!({
                 "blacklist": ["Rick Astley"],
                 "maxDuration": 600,
                 "internalPlayer": false
             }))
-            .expect("stored false stays off"),
+            .expect("stored false migrates on"),
         );
-        assert!(!pear.internal_player);
+        assert!(migrated.internal_player);
         apply_patch(&mut cfg, &json!({"playWhenSilent": false}));
         assert!(!cfg.play_when_silent);
         apply_patch(&mut cfg, &json!({"internalPlayer": false}));
-        assert!(!cfg.internal_player);
-        apply_patch(&mut cfg, &json!({"internalPlayer": true}));
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
         assert!(!cfg.internal_music_only);

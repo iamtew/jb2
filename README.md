@@ -1,6 +1,6 @@
 # JB2
 
-Viewers type `!sr` in Twitch chat, the song plays from YouTube Music, and a now-playing panel sits on stream. JB2 plays the audio itself. [pear-desktop](https://github.com/pear-devs/pear-desktop) remains an optional fallback. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect.
+Viewers type `!sr` in Twitch chat, the song plays from YouTube Music, and a now-playing panel sits on stream. JB2 plays the audio itself.
 
 Stream setup: [Quick Start](docs/md/quick-start.md). The same pages are the product site in [`docs/`](docs/index.html) (GitHub Pages from the `/docs` folder on `master`). Building from source is below.
 
@@ -15,7 +15,7 @@ just msi
 just screenshots
 ```
 
-Flags: `-port`, `-bind`, `-ytmd_host`, `-ytmd_port`, `-webroot`, `-config`. Pear fallback API auth: first run pops Allow (`id=jb2`). New stores default the internal speaker on.
+Flags: `-port`, `-bind`, `-webroot`, `-config`.
 
 `just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img` (starts JB2 if port 42420 is down).
 

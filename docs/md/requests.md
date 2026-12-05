@@ -1,6 +1,6 @@
 # Requests
 
-Chat `!sr`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2. The internal speaker plays from that list. The pear fallback still receives the same queue as a slave. Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
+Chat `!sr`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2. JB2 plays from that list. Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
 
 `GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC.
 
@@ -26,6 +26,6 @@ Chat commands also sit behind the global switch and per-command cooldowns. GCD i
 
 ## Queue order
 
-JB2's list of what is still coming is the queue. On the pear fallback, pear-desktop is corrected until a read-back matches that list. A successful insert, move, or delete from the player is not the order. The internal speaker does not write pear.
+JB2's list of what is still coming is the queue.
 
-Every request goes after the current track, after earlier requests that have not played yet, and before seed (the filler playlist) and radio. On the pear fallback, a request dropped into Previous is moved back into that slot. A request that has already been the current track stays in Previous. See [Seed](seed.md).
+Every request goes after the current track, after earlier requests that have not played yet, and before seed (the filler playlist) and radio. A request that has already been the current track stays in Previous. See [Seed](seed.md).

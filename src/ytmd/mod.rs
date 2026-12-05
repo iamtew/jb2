@@ -1,226 +1,15 @@
 use crate::jsonutil::as_string;
 use serde_json::{json, Value};
-use std::io::Read;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod parse;
 pub use parse::*;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Pairing id shown in pear-desktop's Allow dialog. Stable so later starts skip the prompt.
-const AUTH_ID: &str = "jb2";
-/// Allow dialog can sit until the Meat Bag clicks; agent default 5s is too short.
-const AUTH_TIMEOUT: Duration = Duration::from_secs(120);
 /// Public web key the YouTube Music site itself ships; not an operator secret.
 const INNERTUBE_BROWSE: &str =
     "https://music.youtube.com/youtubei/v1/browse?alt=json&key=AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30";
 pub const INNERTUBE_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
-
-#[derive(Clone)]
-pub struct Client {
-    pub base: String,
-    agent: ureq::Agent,
-    token: Arc<Mutex<Option<String>>>,
-}
-
-impl Client {
-    pub fn new(host: &str, port: &str) -> Self {
-        let agent = ureq::AgentBuilder::new().timeout(DEFAULT_TIMEOUT).build();
-        Self {
-            base: format!("http://{host}:{port}"),
-            agent,
-            token: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    pub fn fetch_json_retry(
-        &self,
-        endpoint: &str,
-        attempts: usize,
-        delay: Duration,
-    ) -> Result<Value, String> {
-        let attempts = attempts.max(1);
-        let mut last = "no attempts".to_string();
-        for attempt in 0..attempts {
-            match self.get_json(endpoint) {
-                Ok(v) => return Ok(v),
-                Err(e) => {
-                    last = e;
-                    if attempt + 1 < attempts {
-                        std::thread::sleep(delay);
-                    }
-                }
-            }
-        }
-        Err(last)
-    }
-
-    /// JWT for overlay/admin `?token=`. Pairs with pear-desktop on first use.
-    pub fn ensure_token(&self) -> Result<String, String> {
-        let mut guard = self.token.lock().expect("ytmd token");
-        if let Some(token) = guard.as_ref().filter(|t| !t.is_empty()) {
-            return Ok(token.clone());
-        }
-        crate::log(format!("pear-desktop: waiting for Allow (id={AUTH_ID})"));
-        let url = format!("{}/auth/{AUTH_ID}", self.base);
-        let resp = match self.agent.post(&url).timeout(AUTH_TIMEOUT).call() {
-            Ok(r) => r,
-            Err(ureq::Error::Status(code, r)) => {
-                let text = r.into_string().unwrap_or_default();
-                if code == 403 {
-                    return Err(format!("pear-desktop denied Allow (id={AUTH_ID})"));
-                }
-                return Err(status_err(code, &text));
-            }
-            Err(e) => return Err(e.to_string()),
-        };
-        let payload: Value = resp
-            .into_json()
-            .map_err(|e| format!("failed to decode auth payload: {e}"))?;
-        let token = parse_access_token(&payload)?;
-        *guard = Some(token.clone());
-        Ok(token)
-    }
-
-    fn clear_token(&self) {
-        *self.token.lock().expect("ytmd token") = None;
-    }
-
-    fn apply_auth(&self, req: ureq::Request) -> ureq::Request {
-        match self.token.lock().expect("ytmd token").as_ref() {
-            Some(token) if !token.is_empty() => {
-                req.set("Authorization", &format!("Bearer {token}"))
-            }
-            _ => req,
-        }
-    }
-
-    fn get_json(&self, endpoint: &str) -> Result<Value, String> {
-        let url = format!("{}{endpoint}", self.base);
-        let (status, body) = self.authed_bytes("GET", &url, None)?;
-        decode_json_body(status, &body)
-    }
-
-    pub fn post_json(&self, endpoint: &str, body: Value) -> Result<Value, String> {
-        self.request_json("POST", endpoint, Some(body))
-    }
-
-    pub fn request_json(
-        &self,
-        method: &str,
-        endpoint: &str,
-        body: Option<Value>,
-    ) -> Result<Value, String> {
-        let url = format!("{}{endpoint}", self.base);
-        let bytes = body.map(|v| {
-            (
-                true,
-                serde_json::to_vec(&v).unwrap_or_else(|_| b"{}".to_vec()),
-            )
-        });
-        let (status, body) = match bytes {
-            Some((_, buf)) => self.authed_bytes(method, &url, Some((true, buf)))?,
-            None => self.authed_bytes(method, &url, None)?,
-        };
-        decode_json_body(status, &body)
-    }
-
-    pub fn proxy(
-        &self,
-        method: &str,
-        path: &str,
-        query: &str,
-        body: Option<Vec<u8>>,
-    ) -> Result<(u16, Vec<u8>), String> {
-        let mut url = format!("{}{path}", self.base);
-        if !query.is_empty() {
-            url.push('?');
-            url.push_str(query);
-        }
-        let json_body = method != "GET";
-        self.authed_bytes(method, &url, body.map(|b| (json_body, b)))
-    }
-
-    fn authed_bytes(
-        &self,
-        method: &str,
-        url: &str,
-        body: Option<(bool, Vec<u8>)>,
-    ) -> Result<(u16, Vec<u8>), String> {
-        self.ensure_token()?;
-        let (status, buf) = self.send_once(method, url, body.as_ref())?;
-        if status == 401 {
-            self.clear_token();
-            self.ensure_token()?;
-            return self.send_once(method, url, body.as_ref());
-        }
-        Ok((status, buf))
-    }
-
-    fn send_once(
-        &self,
-        method: &str,
-        url: &str,
-        body: Option<&(bool, Vec<u8>)>,
-    ) -> Result<(u16, Vec<u8>), String> {
-        let mut req = self.apply_auth(self.agent.request(method, url));
-        let result = match body {
-            Some((true, buf)) => {
-                req = req.set("Content-Type", "application/json");
-                req.send_bytes(buf)
-            }
-            Some((false, buf)) => req.send_bytes(buf),
-            None => req.call(),
-        };
-        read_ureq(result)
-    }
-}
-
-fn read_ureq(result: Result<ureq::Response, ureq::Error>) -> Result<(u16, Vec<u8>), String> {
-    let resp = match result {
-        Ok(r) => r,
-        Err(ureq::Error::Status(_, r)) => r,
-        Err(e) => return Err(e.to_string()),
-    };
-    let status = resp.status();
-    let mut buf = Vec::new();
-    resp.into_reader()
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    Ok((status, buf))
-}
-
-fn status_err(status: u16, text: &str) -> String {
-    if text.trim().is_empty() {
-        format!("endpoint returned {status}")
-    } else {
-        format!("endpoint returned {status}: {text}")
-    }
-}
-
-fn decode_json_body(status: u16, body: &[u8]) -> Result<Value, String> {
-    if status >= 400 {
-        let text = String::from_utf8_lossy(body);
-        return Err(status_err(status, &text));
-    }
-    let text = String::from_utf8_lossy(body);
-    if text.trim().is_empty() {
-        return Ok(json!({}));
-    }
-    serde_json::from_str(&text).map_err(|e| format!("failed to decode payload: {e}"))
-}
-
-pub fn parse_access_token(payload: &Value) -> Result<String, String> {
-    let token = payload
-        .get("accessToken")
-        .map(as_string)
-        .unwrap_or_default();
-    if token.is_empty() {
-        return Err("auth response missing accessToken".into());
-    }
-    Ok(token)
-}
 
 pub fn route_for_path(path: &str) -> String {
     let mut path = path.strip_prefix("/cmd/ytmd").unwrap_or(path).to_string();
@@ -302,62 +91,6 @@ fn is_supported_method(segment: &str) -> bool {
         segment.to_ascii_lowercase().as_str(),
         "get" | "post" | "put" | "patch" | "delete"
     )
-}
-
-pub fn coerce_query_value(value: &str) -> Value {
-    if value.is_empty() {
-        return Value::String(value.into());
-    }
-    if value.eq_ignore_ascii_case("true") {
-        return Value::Bool(true);
-    }
-    if value.eq_ignore_ascii_case("false") {
-        return Value::Bool(false);
-    }
-    if let Ok(n) = value.parse::<i64>() {
-        return json!(n);
-    }
-    if let Ok(n) = value.parse::<f64>() {
-        return json!(n);
-    }
-    Value::String(value.into())
-}
-
-pub fn build_upstream_body(
-    method: &str,
-    query: &[(String, String)],
-    body: &[u8],
-) -> Option<Vec<u8>> {
-    let mutating = matches!(
-        method.to_ascii_uppercase().as_str(),
-        "POST" | "PUT" | "PATCH" | "DELETE"
-    );
-    if !mutating {
-        if body.is_empty() {
-            return None;
-        }
-        return Some(body.to_vec());
-    }
-    if !body.iter().all(|b| b.is_ascii_whitespace()) {
-        return Some(body.to_vec());
-    }
-    if query.is_empty() {
-        return None;
-    }
-    let mut payload = serde_json::Map::new();
-    let mut grouped: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    for (k, v) in query {
-        grouped.entry(k.clone()).or_default().push(v.clone());
-    }
-    for (k, values) in grouped {
-        if values.len() == 1 {
-            payload.insert(k, coerce_query_value(&values[0]));
-        } else {
-            payload.insert(k, json!(values));
-        }
-    }
-    Some(Value::Object(payload).to_string().into_bytes())
 }
 
 #[derive(Clone, Debug, Default)]
@@ -512,24 +245,8 @@ fn innertube_browse_body(browse_id: &str, params: Option<&str>) -> Value {
     body
 }
 
-pub fn lookup_playlist_by_id(client: &Client, playlist_id: &str) -> Result<PlaylistLookup, String> {
-    let mut attempts = Vec::new();
-    match lookup_playlist_via_innertube(playlist_id) {
-        Ok(v) => return Ok(v),
-        Err(e) => attempts.push(e),
-    }
-    match lookup_playlist_via_ytmd_search(client, playlist_id) {
-        Ok(v) => return Ok(v),
-        Err(e) => attempts.push(e),
-    }
-    let detail = if attempts.is_empty() {
-        "playlist must be public or viewable in pear-desktop".into()
-    } else {
-        attempts.join("; ")
-    };
-    Err(format!(
-        "no tracks found for playlist \"{playlist_id}\" ({detail})"
-    ))
+pub fn lookup_playlist_by_id(playlist_id: &str) -> Result<PlaylistLookup, String> {
+    lookup_playlist_via_innertube(playlist_id)
 }
 
 fn lookup_playlist_via_innertube(playlist_id: &str) -> Result<PlaylistLookup, String> {
@@ -554,49 +271,10 @@ fn lookup_playlist_via_innertube(playlist_id: &str) -> Result<PlaylistLookup, St
     Ok(lookup)
 }
 
-fn lookup_playlist_via_ytmd_search(
-    client: &Client,
-    playlist_id: &str,
-) -> Result<PlaylistLookup, String> {
-    let queries = [
-        crate::videoid::playlist_url(playlist_id),
-        playlist_id.to_string(),
-    ];
-    let mut last_err = None;
-    for query in queries {
-        match client.post_json("/api/v1/search", json!({"query": query})) {
-            Ok(payload) => {
-                if let Some(lookup) = parse_playlist_payload(playlist_id, &payload) {
-                    if !lookup.tracks.is_empty() {
-                        return Ok(lookup);
-                    }
-                }
-            }
-            Err(e) => last_err = Some(e),
-        }
-    }
-    if let Some(e) = last_err {
-        return Err(e);
-    }
-    Err(format!(
-        "search returned no tracks for playlist \"{playlist_id}\""
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn parse_access_token_reads_jwt() {
-        assert_eq!(
-            parse_access_token(&json!({"accessToken": "abc.def"})).unwrap(),
-            "abc.def"
-        );
-        assert!(parse_access_token(&json!({})).is_err());
-        assert!(parse_access_token(&json!({"accessToken": ""})).is_err());
-    }
 
     #[test]
     fn oembed_reads_title_author_thumb() {

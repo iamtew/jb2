@@ -28,7 +28,7 @@ Click the jukebox. This menu is how you open JB2.
 - **Restart** starts JB2 again.
 - **Quit** closes it.
 
-New installs play audio in JB2. If you already had JB2 and songs still come from pear-desktop, open Control Panel → **YouTube**, turn the speaker on, then tray **Restart**. Details: [YouTube](youtube.md).
+JB2 plays the audio. Age-gated tracks need Login on Control Panel → **YouTube**. Details: [YouTube](youtube.md).
 
 ## 2. Connect Twitch
 
@@ -102,16 +102,6 @@ In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name t
 
 - **No sound, or play errors on the YouTube tab.** Restart from the tray. Install the WebView2 Runtime if Login or ciphered tracks fail. Sign in on the YouTube tab for age-gated tracks.
 - **The corner pill still says Needs Twitch.** Chat is not connected. Finish Login on the Twitch page. If you meant to use a bot account, log the browser out of the streamer first. More is in [Twitch](twitch.md).
-- **The panel says NO SIGNAL.** The now-playing feed is down. With the internal speaker, that is JB2 itself (Restart). With the pear fallback, see the appendix.
+- **The panel says NO SIGNAL.** The now-playing feed is down. Restart JB2.
 - **The panel is in the wrong place on stream.** The browser source width and height do not match the 720p or 1080p you picked in Overlay Stage.
 - **Windows says the program is a virus, or JB2 quits as soon as it starts.** That is covered in [Running](running.md).
-
-## Optional: pear-desktop fallback
-
-You do not need this for a new install. Turn the YouTube speaker **off** and Restart if you still want [pear-desktop](https://github.com/pear-devs/pear-desktop) to play the audio. The older app named [YouTube Music Desktop](https://github.com/th-ch/youtube-music) will not connect. Do not install that one.
-
-1. Open the [pear-desktop latest release](https://github.com/pear-devs/pear-desktop/releases/latest). Download the Windows installer (`YouTube-Music-Web-Setup-….exe`).
-2. Start pear-desktop and sign in to YouTube Music.
-3. **Plugins** → **API Server [Beta]**: check it. **Hostname** `0.0.0.0`, **Port** `26538`, **Authorization strategy** **Authorize at first request**. Leave HTTPS off.
-4. Start pear-desktop before JB2. The first time they talk, click **Allow** for `jb2`.
-5. Control Panel → YouTube: uncheck the internal speaker, then tray **Restart**.

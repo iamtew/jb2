@@ -4,21 +4,21 @@ const commands = [
   { name: 'toggle-play', path: '/cmd/ytmd/toggle-play', methods: ['POST'], description: 'Toggle play/pause' },
   { name: 'previous', path: '/cmd/ytmd/previous', methods: ['POST'], description: 'Play the previous song' },
   { name: 'next', path: '/cmd/ytmd/next', methods: ['POST'], description: 'Play the next song' },
-  { name: 'like-state', path: '/cmd/ytmd/like-state', methods: ['GET'], description: 'Like state (pear fallback; unused on the internal speaker)' },
-  { name: 'like', path: '/cmd/ytmd/like', methods: ['POST'], description: 'Like (pear fallback; unused on the internal speaker)' },
-  { name: 'dislike', path: '/cmd/ytmd/dislike', methods: ['POST'], description: 'Dislike (pear fallback; unused on the internal speaker)' },
+  { name: 'like-state', path: '/cmd/ytmd/like-state', methods: ['GET'], description: 'Like state (unused)' },
+  { name: 'like', path: '/cmd/ytmd/like', methods: ['POST'], description: 'Like (unused)' },
+  { name: 'dislike', path: '/cmd/ytmd/dislike', methods: ['POST'], description: 'Dislike (unused)' },
   { name: 'seek-to', path: '/cmd/ytmd/seek-to', methods: ['POST'], description: 'Seek to a specific time' },
   { name: 'go-back', path: '/cmd/ytmd/go-back', methods: ['POST'], description: 'Move the current song backwards' },
   { name: 'go-forward', path: '/cmd/ytmd/go-forward', methods: ['POST'], description: 'Move the current song forwards' },
-  { name: 'shuffle', path: '/cmd/ytmd/shuffle', methods: ['GET', 'POST'], description: 'Shuffle (pear fallback; unused on the internal speaker)' },
-  { name: 'repeat-mode', path: '/cmd/ytmd/repeat-mode', methods: ['GET'], description: 'Repeat mode (pear fallback; unused on the internal speaker)' },
-  { name: 'switch-repeat', path: '/cmd/ytmd/switch-repeat', methods: ['POST'], description: 'Switch repeat (pear fallback; unused on the internal speaker)' },
-  { name: 'volume', path: '/cmd/ytmd/volume', methods: ['GET', 'POST'], description: 'Get or set volume (internal hub or pear)' },
-  { name: 'fullscreen', path: '/cmd/ytmd/fullscreen', methods: ['GET', 'POST'], description: 'Fullscreen (pear fallback; unused on the internal speaker)' },
-  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Mute (pear fallback; unused on the internal speaker)' },
+  { name: 'shuffle', path: '/cmd/ytmd/shuffle', methods: ['GET', 'POST'], description: 'Shuffle (unused)' },
+  { name: 'repeat-mode', path: '/cmd/ytmd/repeat-mode', methods: ['GET'], description: 'Repeat mode (unused)' },
+  { name: 'switch-repeat', path: '/cmd/ytmd/switch-repeat', methods: ['POST'], description: 'Switch repeat (unused)' },
+  { name: 'volume', path: '/cmd/ytmd/volume', methods: ['GET', 'POST'], description: 'Get or set volume' },
+  { name: 'fullscreen', path: '/cmd/ytmd/fullscreen', methods: ['GET', 'POST'], description: 'Fullscreen (unused)' },
+  { name: 'toggle-mute', path: '/cmd/ytmd/toggle-mute', methods: ['POST'], description: 'Mute (unused)' },
   { name: 'song', path: '/cmd/ytmd/song', methods: ['GET'], description: 'Get the current song details' },
   { name: 'queue', path: '/cmd/ytmd/queue', methods: ['GET', 'POST', 'PATCH', 'DELETE'], description: 'Get queue info or modify the queue' },
-  { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Next queue row (pear fallback; unused on the internal speaker)' },
+  { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Next queue row (unused)' },
   { name: 'queue-index', path: '/cmd/ytmd/queue/{index}', methods: ['PATCH', 'DELETE'], description: 'Move or remove a queue item by index' },
   { name: 'search', path: '/cmd/ytmd/search', methods: ['POST'], description: 'Pear search (use /cmd/jb/search on the internal speaker)' },
   { name: 'chat-commands', path: '/cmd/jb/commands', methods: ['GET'], description: 'Twitch chat commands on/off status' },
@@ -134,11 +134,9 @@ const youtubeSessionHandle = document.getElementById('youtubeSessionHandle');
 const youtubeSessionEmail = document.getElementById('youtubeSessionEmail');
 const youtubeSessionState = document.getElementById('youtubeSessionState');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
-const internalPlayerInput = document.getElementById('internalPlayer');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
-const youtubePage = document.getElementById('page-youtube');
 const twitchChatLog = document.getElementById('twitchChatLog');
 const twitchChatForm = document.getElementById('twitchChatForm');
 const twitchChatInput = document.getElementById('twitchChatInput');
@@ -804,22 +802,15 @@ function youtubePhotoOk(url) {
 }
 
 function syncYoutubeDependents(signedIn) {
-  const on = Boolean(internalPlayerInput?.checked);
-  youtubePage?.classList.toggle('is-speaker-off', !on);
-  if (internalMusicOnlyInput) internalMusicOnlyInput.disabled = !on;
-  if (youtubeLoginButton) youtubeLoginButton.disabled = !on;
-  if (youtubeLogoutButton) youtubeLogoutButton.disabled = !on || !signedIn;
+  if (internalMusicOnlyInput) internalMusicOnlyInput.disabled = false;
+  if (youtubeLoginButton) youtubeLoginButton.disabled = false;
+  if (youtubeLogoutButton) youtubeLogoutButton.disabled = !signedIn;
 }
 
 function renderYoutubeStatus(data) {
-  const on = Boolean(data?.internalPlayer);
   if (youtubeStatusLine) {
-    let text = `Speaker: ${on ? 'internal' : 'pear'}`;
-    if (typeof data?.applied === 'boolean' && data.applied !== on) {
-      text += ' (restart to apply)';
-    }
-    youtubeStatusLine.textContent = text;
-    youtubeStatusLine.classList.toggle('seed-status--active', on);
+    youtubeStatusLine.textContent = 'Speaker: JB2';
+    youtubeStatusLine.classList.add('seed-status--active');
   }
   if (youtubePlayError) {
     const err = String(data?.lastError || '').trim();
@@ -866,9 +857,6 @@ function renderYoutubeStatus(data) {
       if (state === 'out') youtubeSessionPhoto.innerHTML = '';
     }
   }
-  if (internalPlayerInput && typeof data?.internalPlayer === 'boolean') {
-    internalPlayerInput.checked = data.internalPlayer;
-  }
   if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
     internalMusicOnlyInput.checked = data.internalMusicOnly;
   }
@@ -893,7 +881,6 @@ async function loadYoutubePanel() {
 
 async function saveYoutubeSwitch() {
   const body = {
-    internalPlayer: Boolean(internalPlayerInput?.checked),
     internalMusicOnly: Boolean(internalMusicOnlyInput?.checked),
   };
   const response = await fetch('/api/config', {
@@ -906,20 +893,6 @@ async function saveYoutubeSwitch() {
     throw new Error(payload.message || 'Unable to save YouTube settings');
   }
   await loadYoutubePanel();
-}
-
-if (internalPlayerInput) {
-  internalPlayerInput.addEventListener('change', async () => {
-    const signedIn =
-      youtubeSessionCard?.dataset.state === 'in' || youtubeSessionCard?.dataset.state === 'wait';
-    syncYoutubeDependents(signedIn);
-    try {
-      await saveYoutubeSwitch();
-      setYoutubeFeedback('Saved. Restart JB2 to apply the speaker.');
-    } catch (err) {
-      setYoutubeFeedback(err.message);
-    }
-  });
 }
 
 if (internalMusicOnlyInput) {
@@ -2419,7 +2392,7 @@ function renderQueue() {
   if (playbackState.queueStatus === 'unavailable') {
     syncPreviousToggle(false);
     setQueueCount(0);
-    queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue unavailable. Check that JB2 is playing, or that the pear fallback is reachable.</div>`;
+    queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue unavailable. Check that JB2 is playing.</div>`;
     return;
   }
 
@@ -2661,95 +2634,17 @@ async function refreshNowPlayingFromProxy() {
 }
 
 function connectNowPlaying() {
-  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  const host = window.location.hostname || 'localhost';
-  const port = new URLSearchParams(window.location.search).get('ytmdPort') || '26538';
-
-  if (window.__jukeboksSocket && window.__jukeboksSocket.readyState === WebSocket.OPEN) {
-    return;
-  }
-
-  fetch('/api/ytmd')
+  fetch('/api/internal/now')
     .then((res) => res.json())
-    .then((env) => {
-      if (env && env.exitCode === 0 && env.data && env.data.internalPlayer) {
-        fetch('/api/internal/now')
-          .then((res) => res.json())
-          .then((nowEnv) => {
-            if (nowEnv && nowEnv.data) applyNowPlaying(nowEnv);
-            else setCurrentMetaText('Internal player');
-            currentMeta.classList.remove('is-marquee');
-          })
-          .catch(() => {
-            setCurrentMetaText('Internal player');
-            currentMeta.classList.remove('is-marquee');
-          });
-        return;
-      }
-      const token = env && env.exitCode === 0 ? env.data && env.data.accessToken : '';
-      if (!token) {
-        setCurrentMetaText('pear-desktop socket unavailable');
-        window.setTimeout(connectNowPlaying, 2000);
-        return;
-      }
-      openNowPlayingSocket(`${protocol}://${host}:${port}/api/v1/ws?token=${encodeURIComponent(token)}`);
+    .then((nowEnv) => {
+      if (nowEnv && nowEnv.data) applyNowPlaying(nowEnv);
+      else setCurrentMetaText('JB2 player');
+      currentMeta.classList.remove('is-marquee');
     })
     .catch(() => {
-      setCurrentMetaText('pear-desktop socket unavailable');
-      window.setTimeout(connectNowPlaying, 2000);
+      setCurrentMetaText('Player unavailable');
+      currentMeta.classList.remove('is-marquee');
     });
-}
-
-function openNowPlayingSocket(wsUrl) {
-  const socket = new WebSocket(wsUrl);
-  socket.onopen = () => {
-    setCurrentMetaText('Listening for pear-desktop…');
-    currentMeta.classList.remove('is-marquee');
-  };
-  socket.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data);
-      if (data?.type === 'SHUFFLE_CHANGED' && typeof data.shuffle === 'boolean') {
-        playbackState.shuffle = data.shuffle;
-        updatePlaybackButtons();
-        return;
-      }
-      if (data?.type === 'POSITION_CHANGED') {
-        applyPositionFromWS(data.position);
-        return;
-      }
-      if (data?.type === 'PLAYER_STATE_CHANGED') {
-        applyPlayerStateFromWS(data);
-        return;
-      }
-      if (data?.type === 'PLAYER_INFO' || data?.type === 'VIDEO_CHANGED') {
-        applyNowPlaying(data);
-        scheduleQueueRefreshFromWS();
-        return;
-      }
-      if (data?.song || data?.artist || data?.title) {
-        applyNowPlaying(data);
-        scheduleQueueRefreshFromWS();
-        return;
-      }
-      if (data?.position != null && !data?.song && !data?.title && !data?.artist) {
-        applyPositionFromWS(data.position);
-        return;
-      }
-      if (typeof data?.isPaused === 'boolean') {
-        applyPlayerStateFromWS(data);
-      }
-    } catch (err) {
-      console.error('Failed to parse YTMD socket payload', err);
-    }
-  };
-  socket.onerror = () => {
-    setCurrentMetaText('pear-desktop socket unavailable');
-  };
-  socket.onclose = () => {
-    window.setTimeout(connectNowPlaying, 2000);
-  };
-  window.__jukeboksSocket = socket;
 }
 
 async function sendPlayerCommand(path) {

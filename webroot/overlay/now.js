@@ -1,4 +1,4 @@
-// Live now-playing for /overlay/ and /stage/. Same DOM ids, same pear-desktop rules.
+// Live now-playing for /overlay/ and /stage/. SSE song from JB2.
 (function () {
   const ui = {
     songInfo: document.getElementById("songInfo"),
@@ -36,11 +36,6 @@
   // YTMD position ticks are often ~1s; keep headroom so we don't false-pause between ticks.
   const PROGRESS_STALL_MS = 1800;
 
-  const params = new URLSearchParams(window.location.search);
-  const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-  const host = params.get("host") || window.location.hostname || "localhost";
-  const port = params.get("port") || "26538";
-
   let look = {
     playingOpacity: 1,
     pausedOpacity: 0.25,
@@ -51,14 +46,7 @@
   let onChange = function () {};
   let onMessage = function () {};
   let started = false;
-  let ws;
   let commandsEnabled = true;
-
-  function ytmdWsUrl(token) {
-    const url = `${protocol}://${host}:${port}/api/v1/ws`;
-    if (!token) return url;
-    return `${url}?token=${encodeURIComponent(token)}`;
-  }
 
   function emit(obj) {
     onMessage(obj);
@@ -318,107 +306,7 @@
   }
 
   function connect() {
-    fetch("/api/ytmd")
-      .then((res) => res.json())
-      .then((env) => {
-        if (env && env.exitCode === 0 && env.data && env.data.internalPlayer) {
-          openInternalEvents();
-          return;
-        }
-        const token = env && env.exitCode === 0 ? env.data && env.data.accessToken : "";
-        if (!token) {
-          setHasSignal(false);
-          setTimeout(connect, 2000);
-          return;
-        }
-        openSocket(ytmdWsUrl(token));
-      })
-      .catch((err) => {
-        emit({ error: "ytmd token", details: String(err) });
-        setHasSignal(false);
-        setTimeout(connect, 2000);
-      });
-  }
-
-  function openSocket(url) {
-    ws = new WebSocket(url);
-
-    ws.onopen = () => {
-      emit({ status: "connected", url });
-      setHasSignal(true);
-      handlePlaybackState(true);
-    };
-
-    ws.onmessage = (msg) => {
-      try {
-        const data = JSON.parse(msg.data);
-
-        if (data.type === "PLAYER_INFO" || data.type === "VIDEO_CHANGED") {
-          if (data.song) {
-            setOverlayField(ui.artist, ui.artistWrap, data.song.artist || "");
-            setOverlayField(ui.title, ui.titleWrap, data.song.title || "");
-            setOverlayField(ui.album, ui.albumWrap, data.song.album || "");
-
-            if (data.song.songDuration) {
-              state.songDuration = data.song.songDuration;
-            }
-
-            if (typeof data.position === "number") {
-              state.position = data.position;
-            } else if (typeof data.song.elapsedSeconds === "number") {
-              state.position = data.song.elapsedSeconds;
-            }
-            ui.currentTime.textContent = formatTime(state.position);
-            updateMarker();
-            updateRemainingTime();
-            // Do not take play/pause from PLAYER_INFO — song.isPaused / isPlaying are stale.
-            // POSITION_CHANGED stall + PLAYER_STATE_CHANGED are the truth.
-          }
-          emit(data);
-        }
-
-        if (data.type === "POSITION_CHANGED") {
-          const next = Math.max(0, Number(data.position) || 0);
-          const advanced = next > state.position + 0.05;
-          state.position = next;
-          ui.currentTime.textContent = formatTime(state.position);
-          updateRemainingTime();
-          updateMarker();
-          if (advanced) {
-            handlePlaybackState(false);
-            notePlaybackProgress();
-          }
-        }
-
-        if (data.type === "PLAYER_STATE_CHANGED") {
-          const isPaused = typeof data.isPlaying === "boolean" ? !data.isPlaying : Boolean(data.isPaused);
-          handlePlaybackState(isPaused);
-          if (isPaused) {
-            window.clearTimeout(state.progressStallTimer);
-          } else {
-            notePlaybackProgress();
-          }
-          if (data.position != null) {
-            state.position = Math.max(0, Number(data.position) || 0);
-            ui.currentTime.textContent = formatTime(state.position);
-            updateRemainingTime();
-            updateMarker();
-          }
-        }
-      } catch (err) {
-        emit({ error: "Failed to parse message", raw: msg.data });
-      }
-    };
-
-    ws.onclose = () => {
-      emit({ status: "disconnected" });
-      setHasSignal(false);
-      setTimeout(connect, 2000);
-    };
-
-    ws.onerror = (err) => {
-      emit({ error: "WebSocket error", details: err });
-    };
+    openInternalEvents();
   }
 
   function setCommandsEnabled(enabled) {

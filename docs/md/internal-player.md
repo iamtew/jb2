@@ -1,17 +1,10 @@
 # Internal YouTube player
 
-Public page: [YouTube](youtube.md). This file is the operator spec. New stores default on.
+Public page: [YouTube](youtube.md). This file is the operator spec.
 
-JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is the speaker plus search for `videoId`s. Pear-desktop is an optional fallback.
+JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is the speaker plus search for `videoId`s.
 
-## Switch
-
-`internalPlayer` on config (sqlite). Boolean. Default `true` for new / empty stores. A stored `false` is not migrated. Restart to apply. Search, song request, queue, overlay feed, and `/cmd/ytmd` follow the boot snapshot (`applied`), not the checkbox, until restart.
-
-- **On:** do not wait for Allow. Do not write pear’s queue. Play audio in-process.
-- **Off:** pear-desktop fallback (Allow, JWT, queue slave, overlay WebSocket on 26538).
-
-No plugin architecture. Two speakers, one flag.
+Stored `internalPlayer=false` is migrated on load. The off path is gone. `/cmd/ytmd/*` is a compatibility alias onto the hub.
 
 ## Speaker
 
@@ -24,7 +17,7 @@ Extract + rodio (background, no YouTube window):
 
 A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
 
-Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream. Pear fallback deletion is the current campaign: [HANDOFF.md](../../HANDOFF.md).
+Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream.
 
 ## Search and requests
 
@@ -34,19 +27,19 @@ InnerTube search. Reuse existing Music JSON walkers where they match.
 
 ## Queue
 
-When internal is on, JB2’s list is the only queue (same jukebox as pear: previous / current / upcoming, play-from-row, last track pauses). Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Play by queue index, not the first matching `videoId`. Auto-advance emits `event: queue`. Do not correct a pear queue. Requests insert after earlier requests, before seed. Each track gets a fresh rodio sink.
+JB2’s list is the only queue (previous / current / upcoming, play-from-row, last track pauses). Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Play by queue index, not the first matching `videoId`. Auto-advance emits `event: queue`. Requests insert after earlier requests, before seed. Each track gets a fresh rodio sink.
 
 ## Now-playing
 
-Internal mode emits song and position on JB2 `/api/events` (`event: song`). Overlay and admin use that, plus `GET /api/internal/now` on connect. Do not dual-feed pear’s WebSocket in this mode. Pear mode keeps the existing socket.
+Song and position on JB2 `/api/events` (`event: song`). Overlay and admin use that, plus `GET /api/internal/now` on connect.
 
 `GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet.
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then the `internalPlayer` switch and Music-only. Session and Music-only are grayed and disabled while the speaker checkbox is off. Play errors sit under the speaker line, not inside the account name. Tray **Restart** relaunches the process (needed after the speaker switch). Music-only applies immediately.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then Music-only. Play errors sit under the speaker line, not inside the account name. Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer` (sqlite), `applied` (boot), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Flags save through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes. Pear only if `/api/v1/volume` already exists.
+`GET /api/internal/status` is `internalPlayer` (always true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
 
 ## Session
 
@@ -55,7 +48,7 @@ Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-qu
 - **Login:** visible WebView2, YouTube channel switcher, then YouTube Music. Operator picks the **channel that should play music** and closes the window. The session card must show that channel.
 - Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube WEB calls send `Cookie` plus `SAPISIDHASH` (Cookie-only was not enough for the bot-check).
 - Cipher unwrap stays the hidden 1×1 WebView2. Login is a second, visible view.
-- **Remove login** deletes the cookie file and wipes the login WebView cookies so the next Login starts signed out. It does not turn the internal speaker off.
+- **Remove login** deletes the cookie file and wipes the login WebView cookies so the next Login starts signed out.
 - Unsigned must keep working when no file is present.
 
-See [HANDOFF.md](../../HANDOFF.md) for the agent slice list and gaps.
+See [HANDOFF.md](../../HANDOFF.md) for leftover polish and the `src/ytmd/` rename.

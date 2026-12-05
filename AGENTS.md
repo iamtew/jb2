@@ -1,6 +1,6 @@
 # Agent notes
 
-Work on `master`. New / empty stores default `internalPlayer` on (JB2 plays audio). Existing sqlite `false` is not migrated. Pear-desktop is an opt-in fallback when `applied` is false until that campaign deletes it. Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
+Work on `master`. JB2 plays YouTube audio in-process. Stored `internalPlayer=false` is migrated on. Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 Single-developer project. Do not create feature branches or pull requests unless explicitly asked.
 
@@ -23,7 +23,7 @@ Do not open a PR, create a side branch, or ask whether to use a PR for a normal 
 
 ## Queue
 
-JB2 is the source of truth and owns queue order. When the pear fallback is on (`applied` false), YTMD is a slave: after every queue write, read the queue back and correct it until it matches JB2. Do not trust insert position, move, or delete just because the HTTP call succeeded. One queue edit at a time. When the internal speaker is on, the hub list is the only queue; do not write pear.
+JB2 is the source of truth and owns queue order. The hub list is the only queue.
 
 ## Overlay layout
 

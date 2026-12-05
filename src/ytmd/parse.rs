@@ -1,15 +1,14 @@
 use crate::envelope::Envelope;
 use crate::jsonutil::{as_bool, as_f64, as_string, nested_map};
-use crate::ytmd::Client;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+#[cfg(test)]
 #[derive(Clone, Debug, Default)]
 pub struct CurrentSong {
     pub title: String,
     pub artist: String,
-    pub state: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -30,19 +29,6 @@ pub struct SearchHit {
     pub kind: String,
     #[serde(rename = "browseId", skip_serializing_if = "String::is_empty")]
     pub browse_id: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct AdminQueueItem {
-    pub title: String,
-    pub artist: String,
-    #[serde(rename = "videoId", skip_serializing_if = "String::is_empty")]
-    pub video_id: String,
-    #[serde(rename = "queueIndex")]
-    pub queue_index: i32,
-    pub kind: String,
-    /// Track length in seconds. `0` means the player did not send one.
-    pub duration: i32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -94,6 +80,7 @@ fn merge_obj(dst: &mut Value, src: &Value) {
     }
 }
 
+#[cfg(test)]
 pub fn parse_current_song(song_payload: &Value) -> CurrentSong {
     let song_data = flatten_song_payload(song_payload);
     let mut title = as_string(song_data.get("title").unwrap_or(&Value::Null));
@@ -104,44 +91,7 @@ pub fn parse_current_song(song_payload: &Value) -> CurrentSong {
     if artist.is_empty() {
         artist = as_string(song_data.get("artistName").unwrap_or(&Value::Null));
     }
-    let mut is_paused = as_bool(song_data.get("isPaused").unwrap_or(&Value::Null)).unwrap_or(false);
-    if !is_paused {
-        if let Some(playing) = as_bool(song_data.get("isPlaying").unwrap_or(&Value::Null)) {
-            is_paused = !playing;
-        }
-    }
-    if !is_paused {
-        if as_string(song_data.get("state").unwrap_or(&Value::Null)).eq_ignore_ascii_case("paused")
-        {
-            is_paused = true;
-        }
-    }
-    let mut state = if is_paused { "paused" } else { "playing" };
-    if title.is_empty() && artist.is_empty() {
-        state = "";
-    }
-    CurrentSong {
-        title,
-        artist,
-        state: state.into(),
-    }
-}
-
-pub fn build_song_info_response(song_payload: &Value) -> Envelope {
-    let song = parse_current_song(song_payload);
-    if song.title.is_empty() && song.artist.is_empty() {
-        return Envelope::fail_data(
-            "Song unavailable. No current track information was returned by the player.",
-            json!({"reason": "no_song"}),
-        );
-    }
-    Envelope::ok_msg(
-        format!(
-            "Song: {} — {}. Playback state: {}.",
-            song.title, song.artist, song.state
-        ),
-        json!({"title": song.title, "artist": song.artist, "state": song.state}),
-    )
+    CurrentSong { title, artist }
 }
 
 pub fn current_song_video_id(song_payload: &Value) -> String {
@@ -153,6 +103,7 @@ pub fn current_song_video_id(song_payload: &Value) -> String {
     id
 }
 
+#[cfg(test)]
 pub fn song_elapsed_seconds(song_payload: &Value) -> i32 {
     let song_data = flatten_song_payload(song_payload);
     as_f64(song_data.get("elapsedSeconds").unwrap_or(&Value::Null))
@@ -161,12 +112,14 @@ pub fn song_elapsed_seconds(song_payload: &Value) -> i32 {
 }
 
 /// YT leftover queue: current still selected, upcoming rows remain, clock at 0, isPaused false.
+#[cfg(test)]
 pub fn song_clock_at_zero(song_payload: &Value) -> bool {
     song_elapsed_seconds(song_payload) == 0
 }
 
 /// Empty queue, paused, or last row finished. Leftover upcoming rows still count as idle when paused.
 /// `isPaused: false` + elapsed 0 is YT's ended-queue pose — caller re-samples elapsed.
+#[cfg(test)]
 pub fn playback_idle(song_payload: &Value, queue_payload: &Value) -> bool {
     let items = queue_item_video_ids(queue_payload);
     if items.is_empty() {
@@ -197,11 +150,6 @@ pub fn playback_idle(song_payload: &Value, queue_payload: &Value) -> bool {
     }
     let elapsed = song_elapsed_seconds(song_payload);
     elapsed >= duration
-}
-
-pub fn search_songs(client: &Client, query: &str, limit: usize) -> Result<Vec<SearchHit>, String> {
-    let payload = client.post_json("/api/v1/search", json!({"query": query}))?;
-    Ok(list_search_results(&payload, limit))
 }
 
 pub fn list_search_results(payload: &Value, limit: usize) -> Vec<SearchHit> {
@@ -705,11 +653,6 @@ pub fn lookup_from_search_payload(
     ))
 }
 
-pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, SongLookup), String> {
-    let payload = client.post_json("/api/v1/search", json!({"query": query}))?;
-    lookup_from_search_payload(&payload, query)
-}
-
 pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<SongLookup> {
     let entry = find_queue_entry_for_video_id(payload, video_id)?;
     if entry.title.is_empty() && entry.artist.is_empty() {
@@ -720,35 +663,6 @@ pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<
         artist: entry.artist,
         duration: entry.duration_seconds,
     })
-}
-
-/// `Ok(None)` is a search payload that did not contain the id. `Err` means every search post failed.
-pub fn lookup_song_by_video_id(
-    client: &Client,
-    video_id: &str,
-) -> Result<Option<SongLookup>, String> {
-    let queries = [
-        format!("https://www.youtube.com/watch?v={video_id}"),
-        video_id.to_string(),
-    ];
-    let mut last_err: Option<String> = None;
-    let mut saw_payload = false;
-    for query in queries {
-        match client.post_json("/api/v1/search", json!({"query": query})) {
-            Ok(payload) => {
-                saw_payload = true;
-                if let Some(lookup) = lookup_song_in_search_payload(&payload, video_id) {
-                    return Ok(Some(lookup));
-                }
-            }
-            Err(e) => last_err = Some(e),
-        }
-    }
-    if saw_payload {
-        Ok(None)
-    } else {
-        Err(last_err.unwrap_or_else(|| "failed to reach pear-desktop search".into()))
-    }
 }
 
 fn find_queue_entry_for_video_id(payload: &Value, video_id: &str) -> Option<QueueEntrySummary> {
@@ -1211,69 +1125,6 @@ fn song_lookup_score(entry: &QueueEntrySummary) -> i32 {
     score
 }
 
-pub fn build_queue_info_response(song_payload: &Value, queue_payload: &Value) -> Envelope {
-    let song_data = flatten_song_payload(song_payload);
-    let mut queue_data = if queue_payload.is_object() {
-        queue_payload.clone()
-    } else {
-        json!({})
-    };
-    if let Some(nested) = nested_map(&queue_data, "data") {
-        queue_data = nested.clone();
-    }
-    let mut is_paused = as_bool(song_data.get("isPaused").unwrap_or(&Value::Null)).unwrap_or(false);
-    if !is_paused {
-        if let Some(playing) = as_bool(song_data.get("isPlaying").unwrap_or(&Value::Null)) {
-            is_paused = !playing;
-        }
-    }
-    if is_paused {
-        return Envelope::fail_data(
-            "Queue unavailable while the player is paused. Playback must be active before a queue summary can be generated.",
-            json!({"reason": "player_paused"}),
-        );
-    }
-    let mut entries = collect_queue_entries_for_command(&queue_data);
-    entries = reorder_queue_entries_from_current_song(entries, &song_data);
-    if entries.is_empty() {
-        return Envelope::fail_data(
-            "Queue unavailable. No queue items were returned by the player.",
-            json!({"reason": "empty_queue"}),
-        );
-    }
-    let summary = summarize_queue_entries(&entries);
-    let items_json: Vec<Value> = summary
-        .items
-        .iter()
-        .map(|e| {
-            json!({
-                "Title": e.title,
-                "Artist": e.artist,
-                "VideoID": e.video_id,
-                "DurationSeconds": e.duration_seconds,
-                "DurationLabel": e.duration_label,
-                "DisplayText": e.display_text,
-            })
-        })
-        .collect();
-    // Go exported struct fields as Title/Artist because encoding/json uses those names
-    // unless tagged. queueEntrySummary has no json tags so Go serializes as Title, Artist...
-    Envelope::ok_msg(
-        format!(
-            "Queue: {}. {} songs, {} total.",
-            summary.display,
-            summary.items.len(),
-            format_minutes(summary.total_duration_seconds)
-        ),
-        json!({
-            "songs": items_json,
-            "totalSeconds": summary.total_duration_seconds,
-            "display": summary.display,
-            "count": summary.items.len()
-        }),
-    )
-}
-
 pub fn build_song_request_response(
     video_id: &str,
     queue_payload: &Value,
@@ -1408,63 +1259,6 @@ fn extract_song_metadata(payload: &Value) -> (String, String) {
     (title, artist)
 }
 
-pub fn queue_contains_video_id(payload: &Value, video_id: &str) -> bool {
-    if let Some(items) = ordered_queue_items_array(payload) {
-        for item in items {
-            let entry = summarize_queue_entry(item);
-            if entry.video_id.eq_ignore_ascii_case(video_id)
-                || extract_video_id_from_value(item).eq_ignore_ascii_case(video_id)
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-pub fn normalize_admin_queue(
-    song_payload: &Value,
-    queue_payload: &Value,
-) -> (Vec<AdminQueueItem>, String) {
-    let Some(ordered) = ordered_queue_items_array(queue_payload) else {
-        return (Vec::new(), "error".into());
-    };
-    if ordered.is_empty() {
-        return (Vec::new(), "empty".into());
-    }
-    let current = resolve_current_queue_index(queue_payload, &current_song_video_id(song_payload));
-    let mut items = Vec::new();
-    for (index, raw) in ordered.iter().enumerate() {
-        let entry = summarize_queue_entry(raw);
-        if entry.title.is_empty() && entry.artist.is_empty() && entry.video_id.is_empty() {
-            continue;
-        }
-        let kind = if current >= 0 {
-            if index as i32 == current {
-                "current"
-            } else if (index as i32) < current {
-                "previous"
-            } else {
-                "next"
-            }
-        } else {
-            "next"
-        };
-        items.push(AdminQueueItem {
-            title: entry.title,
-            artist: entry.artist,
-            video_id: entry.video_id,
-            queue_index: index as i32,
-            kind: kind.into(),
-            duration: entry.duration_seconds,
-        });
-    }
-    if items.is_empty() {
-        return (items, "empty".into());
-    }
-    (items, "ok".into())
-}
-
 fn collect_queue_entries_for_command(payload: &Value) -> Vec<QueueEntrySummary> {
     if payload.is_null() {
         return Vec::new();
@@ -1552,94 +1346,6 @@ pub fn ordered_queue_items_array(payload: &Value) -> Option<&Vec<Value>> {
             None
         }
         _ => None,
-    }
-}
-
-struct QueueSummary {
-    items: Vec<QueueEntrySummary>,
-    display: String,
-    total_duration_seconds: i32,
-}
-
-fn reorder_queue_entries_from_current_song(
-    entries: Vec<QueueEntrySummary>,
-    song_data: &Value,
-) -> Vec<QueueEntrySummary> {
-    if entries.len() <= 1 {
-        return entries;
-    }
-    let mut current_title = as_string(song_data.get("title").unwrap_or(&Value::Null));
-    if current_title.is_empty() {
-        current_title = as_string(song_data.get("name").unwrap_or(&Value::Null));
-    }
-    let mut current_artist = as_string(song_data.get("artist").unwrap_or(&Value::Null));
-    if current_artist.is_empty() {
-        current_artist = as_string(song_data.get("artistName").unwrap_or(&Value::Null));
-    }
-    let mut current_video_id = as_string(song_data.get("videoId").unwrap_or(&Value::Null));
-    if current_video_id.is_empty() {
-        current_video_id = as_string(song_data.get("video_id").unwrap_or(&Value::Null));
-    }
-    if current_title.is_empty() && current_artist.is_empty() && current_video_id.is_empty() {
-        return entries;
-    }
-    let mut current_index = -1i32;
-    if !current_video_id.is_empty() {
-        for (idx, entry) in entries.iter().enumerate().rev() {
-            if entry.video_id.eq_ignore_ascii_case(&current_video_id) {
-                current_index = idx as i32;
-                break;
-            }
-        }
-    }
-    if current_index < 0 && !current_title.is_empty() && !current_artist.is_empty() {
-        for (idx, entry) in entries.iter().enumerate() {
-            if entry.title.eq_ignore_ascii_case(&current_title)
-                && entry.artist.eq_ignore_ascii_case(&current_artist)
-            {
-                current_index = idx as i32;
-                break;
-            }
-        }
-    }
-    if current_index < 0 && !current_title.is_empty() && current_artist.is_empty() {
-        for (idx, entry) in entries.iter().enumerate() {
-            if entry.title.eq_ignore_ascii_case(&current_title) {
-                current_index = idx as i32;
-                break;
-            }
-        }
-    }
-    if current_index <= 0 {
-        return entries;
-    }
-    entries[current_index as usize..].to_vec()
-}
-
-fn summarize_queue_entries(entries: &[QueueEntrySummary]) -> QueueSummary {
-    let items = entries.to_vec();
-    let visible = if items.len() > 3 {
-        &items[..3]
-    } else {
-        &items[..]
-    };
-    let mut display_parts = Vec::new();
-    for entry in visible {
-        if !entry.artist.is_empty() && !entry.title.is_empty() {
-            display_parts.push(format!("{} - {}", entry.artist, entry.title));
-        } else {
-            display_parts.push(entry.display_text.clone());
-        }
-    }
-    let mut display = display_parts.join(", ");
-    if items.len() > visible.len() {
-        display = format!("{}, +{} more", display, items.len() - visible.len());
-    }
-    let total: i32 = items.iter().map(|e| e.duration_seconds).sum();
-    QueueSummary {
-        items,
-        display,
-        total_duration_seconds: total,
     }
 }
 
@@ -1805,6 +1511,7 @@ fn format_minutes(total_seconds: i32) -> String {
     format!("{:02}:{:02}", total_seconds / 60, total_seconds % 60)
 }
 
+#[cfg(test)]
 pub fn queue_item_video_ids(payload: &Value) -> Vec<String> {
     let Some(items) = ordered_queue_items_array(payload) else {
         return Vec::new();

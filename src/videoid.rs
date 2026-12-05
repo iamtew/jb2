@@ -242,10 +242,6 @@ fn is_bare_playlist_id(input: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-pub fn playlist_url(id: &str) -> String {
-    format!("https://music.youtube.com/playlist?list={id}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

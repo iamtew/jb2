@@ -31,8 +31,6 @@ fn main() {
 
     let args: Vec<String> = env::args().collect();
     let port = flag(&args, "-port").unwrap_or("42420".into());
-    let ytmd_host = flag(&args, "-ytmd_host").unwrap_or("localhost".into());
-    let ytmd_port = flag(&args, "-ytmd_port").unwrap_or("26538".into());
     let bind = flag(&args, "-bind").unwrap_or("0.0.0.0".into());
     let webroot = resolve_path(flag(&args, "-webroot"), "webroot");
     let config_path = resolve_path(flag(&args, "-config"), "jb2.sqlite");
@@ -45,8 +43,7 @@ fn main() {
         Ok(s) => s,
         Err(e) => fatal(&format!("failed to initialize config: {e}")),
     };
-    let client = ytmd::Client::new(&ytmd_host, &ytmd_port);
-    let app = App::new(store, client, webroot.clone());
+    let app = App::new(store, webroot.clone());
     twitch::spawn(Arc::clone(&app));
 
     let port_n: u16 = match port.parse() {

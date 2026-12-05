@@ -14,13 +14,13 @@ This is the Queue page. The bar across the top stays up while you switch pages. 
 
 The address, if the tray will not open it, is in [Overview](overview.md). `localhost` in that address means this PC. Each page is `/admin/#` plus its id: `#queue`, `#search`, `#seed`, `#chat`, `#commands`, `#twitch`, `#youtube`, `#settings`, `#api`, `#about`.
 
-The current song comes from JB2 when the internal speaker is on (`GET /api/events` `event: song`, plus `GET /api/internal/now` on connect). The pear fallback still uses a WebSocket to [pear-desktop](https://github.com/pear-devs/pear-desktop). Overlay and the dock pick the feed from `GET /api/ytmd`. JB2 also pushes its own changes over that live update stream: `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
+The current song comes from JB2 (`GET /api/events` `event: song`, plus `GET /api/internal/now` on connect). JB2 also pushes its own changes over that live update stream: `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
 The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Those addresses are on this PC. See [HTTP](http.md).
 
 ## Player
 
-Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Shuffle (and like / fullscreen / mute on the API page) is unused on the internal speaker; those still work on the pear fallback.
+Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Shuffle (and like / fullscreen / mute on the API page) is unused.
 
 **Add** queues a search. **Now** plays it immediately (`now=1` on the song-request call). The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
@@ -32,9 +32,9 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. On the pear fallback, when the song changes in pear-desktop, JB2 reads the queue once more, because that connection does not announce queue changes. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks, then removes upcoming tracks. The current song and history stay.
 
-JB2's list is the queue. With the internal speaker, that list is the only queue. On the pear fallback, pear-desktop is moved or deleted until a read-back matches; a successful reply from the player is not the order. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
+JB2's list is the queue. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
 ## Seed
 
@@ -66,9 +66,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ## YouTube
 
-Control Panel → YouTube is the in-process speaker. New installs have it on. Pear-desktop is an optional fallback if you turn it off.
-
-The page matches Twitch: speaker line, session card, Login / Remove login, then the speaker switch and Music-only. Session and Music-only stay grayed while the speaker is off. Tray **Restart** applies the speaker. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card, Login / Remove login, then Music-only. Details are in [YouTube](youtube.md).
 
 ## Settings
 
@@ -100,4 +98,4 @@ Control Panel → API runs a built-in command with optional query params (extra 
 
 ![About](../img/admin-about.png)
 
-Product page: name, logo, the build version from `GET /health` (a small "is JB2 running" check on this PC), a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and the player (JB2 YouTube, with pear-desktop as optional fallback) are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.
+Product page: name, logo, the build version from `GET /health` (a small "is JB2 running" check on this PC), a short description, and links to GitHub, releases, docs, and credits. MIT, copyright, and the player (JB2 YouTube Music) are listed there too. The Windows tray **About** item still shows the version string. When `GET /api/update` finds a newer GitHub tag, an **Update available** link sits next to Releases and opens the latest release.

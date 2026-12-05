@@ -8,7 +8,7 @@ This is where you place the now-playing panel and pick how it looks. OBS follows
 
 ![Overlay Stage, placing the panel](../img/stage.png)
 
-This window is a picture of the stream canvas. The checkerboard is empty space. On stream that space is clear, so the scene shows through. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. If it reads **NO SIGNAL**, the now-playing feed is down. Restart JB2, or (pear fallback) start pear-desktop and click **Allow**. See [Overlay](overlay.md).
+This window is a picture of the stream canvas. The checkerboard is empty space. On stream that space is clear, so the scene shows through. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. If it reads **NO SIGNAL**, the now-playing feed is down. Restart JB2. See [Overlay](overlay.md).
 
 Drag the box to where you want it. The handles resize it. The left column is the theme and how bright the panel is. **720p** and **1080p** at the top right set the canvas size. Match that to the canvas in OBS. If the sizes differ, the panel will not sit where Stage showed it.
 

@@ -385,10 +385,10 @@
         </div>
       </section>
 
-      <section id="page-youtube" class="page is-speaker-off">
+      <section id="page-youtube" class="page">
         <div class="panel">
           <div class="youtube-status">
-            <p id="youtubeStatusLine" class="seed-status">Speaker: …</p>
+            <p id="youtubeStatusLine" class="seed-status seed-status--active">Speaker: JB2</p>
             <p id="youtubePlayError" class="yt-session__error" hidden></p>
           </div>
           <div class="settings-block youtube-depend">
@@ -410,13 +410,9 @@
             <p class="muted">Login opens a JB2 window, not this browser tab. If you have several YouTube channels, pick the one that should play music, then close the window. This card must show that channel name before the speaker uses it.</p>
           </div>
           <div class="settings-block">
-            <h4>Speaker</h4>
-            <label class="seed-checkbox"><input id="internalPlayer" type="checkbox" />Use internal YouTube player</label>
-            <p class="muted">On (default for new installs) plays YouTube audio in JB2. Off uses pear-desktop as fallback. Restart after you flip it.</p>
-            <div class="youtube-depend">
-              <label class="seed-checkbox"><input id="internalMusicOnly" type="checkbox" checked />YouTube Music only</label>
-              <p class="muted">On (default) refuses watch URLs that are not Music songs. Off queues any YouTube video as audio. Applies immediately.</p>
-            </div>
+            <h4>Playback</h4>
+            <label class="seed-checkbox"><input id="internalMusicOnly" type="checkbox" checked />YouTube Music only</label>
+            <p class="muted">On (default) refuses watch URLs that are not Music songs. Off queues any YouTube video as audio. Applies immediately.</p>
           </div>
         </div>
       </section>
@@ -520,8 +516,6 @@
           <p class="about-blurb">
             Viewers type !sr in your Twitch chat. The song plays from YouTube Music, and a now-playing
             panel sits on stream. JB2 plays the audio itself.
-            <a href="https://github.com/pear-devs/pear-desktop" target="_blank" rel="noopener">pear-desktop</a>
-            is an optional fallback. The older app named YouTube Music Desktop will not connect.
           </p>
           <nav class="about-links" aria-label="JB2 on the web">
             <a class="about-link" href="https://github.com/iamtew/jb2" target="_blank" rel="noopener">
@@ -539,7 +533,7 @@
             </div>
             <div>
               <dt>Player</dt>
-              <dd>JB2 (YouTube). Optional fallback: <a href="https://github.com/pear-devs/pear-desktop" target="_blank" rel="noopener">pear-desktop</a></dd>
+              <dd>JB2 (YouTube Music)</dd>
             </div>
           </dl>
           <p class="muted about-copy">© 2026 TEW020</p>
