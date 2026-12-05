@@ -541,16 +541,31 @@
       </section>
 
       <nav class="tabs" aria-label="Control Panel sections">
-        <button class="tab active" data-page="queue" type="button" title="Queue"><svg class="icon" data-icon="playlist" aria-hidden="true"></svg><span>Queue</span></button>
-        <button class="tab" data-page="search" type="button" title="Search"><svg class="icon" data-icon="search" aria-hidden="true"></svg><span>Search</span></button>
-        <button class="tab" data-page="seed" type="button" title="Seed"><svg class="icon" data-icon="plant" aria-hidden="true"></svg><span>Seed</span></button>
-        <button class="tab" data-page="chat" type="button" title="Chat"><svg class="icon" data-icon="message-circle" aria-hidden="true"></svg><span>Chat</span></button>
-        <button class="tab" data-page="commands" type="button" title="Commands"><svg class="icon" data-icon="terminal-2" aria-hidden="true"></svg><span>Commands</span></button>
-        <button class="tab" data-page="twitch" type="button" title="Twitch"><svg class="icon" data-icon="brand-twitch" aria-hidden="true"></svg><span>Twitch</span></button>
-        <button class="tab" data-page="youtube" type="button" title="YouTube"><svg class="icon" data-icon="brand-youtube" aria-hidden="true"></svg><span>YouTube</span></button>
-        <button class="tab" data-page="settings" type="button" title="Settings"><svg class="icon" data-icon="settings" aria-hidden="true"></svg><span>Settings</span></button>
-        <button class="tab" data-page="api" type="button" title="API"><svg class="icon" data-icon="api" aria-hidden="true"></svg><span>API</span></button>
-        <button class="tab" data-page="about" type="button" title="About"><svg class="icon" data-icon="info-circle" aria-hidden="true"></svg><span>About</span></button>
+        <div class="tab-group">
+          <button class="tab active" type="button" data-group="music" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-music"><span>Music</span></button>
+          <div id="tabmenu-music" class="tab-menu" role="menu" hidden>
+            <button class="tab-menu__item is-active" type="button" role="menuitem" data-page="queue"><svg class="icon" data-icon="playlist" aria-hidden="true"></svg><span>Queue</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="search"><svg class="icon" data-icon="search" aria-hidden="true"></svg><span>Search</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="seed"><svg class="icon" data-icon="plant" aria-hidden="true"></svg><span>Seed</span></button>
+          </div>
+        </div>
+        <div class="tab-group">
+          <button class="tab" type="button" data-group="twitch" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-twitch"><span>Twitch</span></button>
+          <div id="tabmenu-twitch" class="tab-menu" role="menu" hidden>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="chat"><svg class="icon" data-icon="message-circle" aria-hidden="true"></svg><span>Chat</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="commands"><svg class="icon" data-icon="terminal-2" aria-hidden="true"></svg><span>Commands</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="twitch"><svg class="icon" data-icon="brand-twitch" aria-hidden="true"></svg><span>Twitch</span></button>
+          </div>
+        </div>
+        <div class="tab-group">
+          <button class="tab" type="button" data-group="jb2" aria-expanded="false" aria-haspopup="true" aria-controls="tabmenu-jb2"><span>JB2</span></button>
+          <div id="tabmenu-jb2" class="tab-menu" role="menu" hidden>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="youtube"><svg class="icon" data-icon="brand-youtube" aria-hidden="true"></svg><span>YouTube</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="settings"><svg class="icon" data-icon="settings" aria-hidden="true"></svg><span>Settings</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="api"><svg class="icon" data-icon="api" aria-hidden="true"></svg><span>API</span></button>
+            <button class="tab-menu__item" type="button" role="menuitem" data-page="about"><svg class="icon" data-icon="info-circle" aria-hidden="true"></svg><span>About</span></button>
+          </div>
+        </div>
       </nav>
     </main>
 

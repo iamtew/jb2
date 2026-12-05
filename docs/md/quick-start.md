@@ -38,7 +38,7 @@ Open the tray menu and click **Control Panel**.
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The Control Panel opens. A row of icons along the bottom switches pages. Click the **Twitch** icon, the Twitch logo. The speech bubble beside it is Chat, the live messages. That is a different page. Login is on the Twitch page.
+The Control Panel opens. **Music**, **Twitch**, and **JB2** along the bottom are groups. Click **Twitch**, then **Twitch** in that list for login. **Chat** in the same list is the live messages. Login is on the Twitch page, not in Chat.
 
 ![Twitch page before login](../img/admin-twitch.png)
 

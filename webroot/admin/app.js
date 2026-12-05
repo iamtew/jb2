@@ -39,8 +39,19 @@ const argInput = document.getElementById('argInput');
 const runButton = document.getElementById('runCommand');
 const urlInput = document.getElementById('commandUrl');
 const copyButton = document.getElementById('copyUrl');
-const tabs = document.querySelectorAll('.tab');
 const pages = document.querySelectorAll('.page');
+const ADMIN_PAGES = {
+  queue: 'music',
+  search: 'music',
+  seed: 'music',
+  chat: 'twitch',
+  commands: 'twitch',
+  twitch: 'twitch',
+  youtube: 'jb2',
+  settings: 'jb2',
+  api: 'jb2',
+  about: 'jb2',
+};
 const queueList = document.getElementById('queueList');
 const queueCount = document.getElementById('queueCount');
 const clearQueueButton = document.getElementById('clearQueueButton');
@@ -246,11 +257,32 @@ async function runCommand() {
 }
 
 function activeAdminPage() {
-  return document.querySelector('.tab.active')?.dataset.page || 'queue';
+  const id = document.querySelector('.page.active')?.id?.slice('page-'.length) || '';
+  return ADMIN_PAGES[id] ? id : 'queue';
+}
+
+function closeTabMenus() {
+  document.querySelectorAll('.tab[aria-expanded="true"]').forEach((btn) => {
+    btn.setAttribute('aria-expanded', 'false');
+  });
+  document.querySelectorAll('.tab-menu').forEach((menu) => {
+    menu.hidden = true;
+  });
+}
+
+function markAdminNav(page) {
+  const group = ADMIN_PAGES[page];
+  document.querySelectorAll('.tab[data-group]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.group === group);
+  });
+  document.querySelectorAll('.tab-menu__item[data-page]').forEach((item) => {
+    item.classList.toggle('is-active', item.dataset.page === page);
+  });
 }
 
 function showAdminPage(page) {
-  tabs.forEach((item) => item.classList.toggle('active', item.dataset.page === page));
+  closeTabMenus();
+  markAdminNav(page);
   pages.forEach((el) => el.classList.toggle('active', el.id === `page-${page}`));
   if (page === 'queue') {
     refreshQueueFromProxy();
@@ -279,21 +311,44 @@ function showAdminPage(page) {
 
 function adminPageId(hash) {
   const id = String(hash || '').replace(/^#/, '').trim().toLowerCase();
-  if (!id) return '';
-  const tab = [...tabs].find((item) => item.dataset.page === id);
-  return tab ? tab.dataset.page : '';
+  return ADMIN_PAGES[id] ? id : '';
 }
 
-tabs.forEach((tab) => {
-  tab.addEventListener('click', () => {
-    const page = tab.dataset.page;
-    if (holdSettingsNavigation(page)) return;
-    if (window.location.hash !== `#${page}`) {
-      window.location.hash = page;
-      return;
-    }
-    showAdminPage(page);
+function goAdminPage(page) {
+  if (holdSettingsNavigation(page)) {
+    closeTabMenus();
+    return;
+  }
+  if (window.location.hash !== `#${page}`) {
+    window.location.hash = page;
+    return;
+  }
+  showAdminPage(page);
+}
+
+document.querySelectorAll('.tab[data-group]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') === 'true';
+    closeTabMenus();
+    if (open) return;
+    btn.setAttribute('aria-expanded', 'true');
+    const menu = document.getElementById(btn.getAttribute('aria-controls'));
+    if (menu) menu.hidden = false;
   });
+});
+
+document.querySelectorAll('.tab-menu__item[data-page]').forEach((item) => {
+  item.addEventListener('click', () => goAdminPage(item.dataset.page));
+});
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.tab-group')) closeTabMenus();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (settingsSaveBar?.classList.contains('is-blocking')) return;
+  closeTabMenus();
 });
 
 window.addEventListener('hashchange', () => {

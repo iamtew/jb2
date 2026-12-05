@@ -479,9 +479,7 @@ body {
   margin: 0 calc(var(--shell-right) * -1) 0 calc(var(--shell-left) * -1);
   padding: 0 var(--shell-right) var(--shell-bottom) var(--shell-left);
   background: transparent;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  overflow: visible;
 }
 
 .dock-compact-controls {
@@ -623,41 +621,73 @@ body {
   color: var(--muted);
 }
 
-.tabs::-webkit-scrollbar {
-  display: none;
+.tab-group {
+  position: relative;
+  flex: 0 0 auto;
 }
 
 .tab {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   min-height: var(--hit);
-  padding: 0 8px;
+  padding: 0 12px;
   border-radius: var(--radius);
   color: var(--text);
   font-weight: 600;
   white-space: nowrap;
-  overflow: hidden;
   cursor: pointer;
-}
-
-.tab .icon {
-  width: 1.05rem;
-  height: 1.05rem;
-}
-
-.tab span {
-  min-width: 0;
-  overflow: hidden;
 }
 
 .tab.active {
   color: var(--cyan);
   border-color: var(--cyan);
+  background: var(--field);
+}
+
+.tab-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  min-width: 11rem;
+  margin: 0 0 4px;
+  padding: 4px;
+  background: var(--panel-bg);
+  border: 1px solid color-mix(in srgb, var(--cyan) 45%, transparent);
+  border-radius: var(--radius);
+}
+
+.tab-menu[hidden] {
+  display: none;
+}
+
+.tab-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab-menu__item .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.tab-menu__item:hover,
+.tab-menu__item.is-active {
+  color: var(--cyan);
   background: var(--field);
 }
 

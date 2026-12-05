@@ -22,7 +22,7 @@ Seed: loading playlists or tracks needs an obvious busy state (animated progress
 
 ## Tab row
 
-When the bottom bar is tight, keep every tab and keep the label. Clip overflowing text; do not ellipsis. Do not hide labels.
+Bottom row is three groups with full labels: Music, Twitch, JB2. Each opens a menu of real pages (hashes unchanged). Do not put ten clipped labels on the bar.
 
 ## Dialogs
 

@@ -1,6 +1,6 @@
 # YouTube
 
-JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then click the **YouTube** logo on the bottom row. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then Music-only.
+JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **JB2** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then Music-only.
 
 A settings file that still had the old speaker-off flag is turned on the next time JB2 starts.
 

@@ -6,7 +6,7 @@ This is where you see the queue, connect Twitch chat, and change settings. Open 
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The icons along the bottom switch pages: Queue, Search, Seed, Chat, Commands, Twitch, YouTube, Settings, API, and About. Twitch is the Twitch logo. YouTube is the YouTube logo (in-process speaker, on for new installs; see [YouTube](youtube.md)). The speech bubble is Chat, the live messages. Login is on the Twitch page, not in Chat.
+Three labels along the bottom are groups: **Music** (Queue, Search, Seed), **Twitch** (Chat, Commands, login), and **JB2** (YouTube, Settings, API, About). Click a group for the page list. Login is on the Twitch page, not in Chat. YouTube is the in-process speaker (on for new installs; see [YouTube](youtube.md)).
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
@@ -60,7 +60,7 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**. Join channel is the chat to sit in, your Twitch name with no `#`. After login the card shows the bot's name, `@login`, and profile picture. The highlighted icon on the bottom row is the Twitch logo.
+This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**. Join channel is the chat to sit in, your Twitch name with no `#`. After login the card shows the bot's name, `@login`, and profile picture. Open this page from the **Twitch** group at the bottom (Chat and Commands live in that same list).
 
 Join channel and the bot account are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
 
