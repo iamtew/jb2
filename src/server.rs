@@ -116,17 +116,22 @@ impl App {
             update_cache: Mutex::new(None),
             queue_feed: Mutex::new(QueueFeed { rev: 0, body: None }),
         });
-        if app.internal_player() {
+        if app.speaker_internal() {
             crate::log("internal player: on (pear-desktop skipped)");
         }
         app
     }
 
+    /// sqlite `internalPlayer`. Speaker routing uses `speaker_internal` until restart.
     pub fn internal_player(&self) -> bool {
         self.store
             .get()
             .map(|c| c.internal_player)
             .unwrap_or(false)
+    }
+
+    fn speaker_internal(&self) -> bool {
+        self.applied_internal
     }
 
     pub fn handle(&self, mut request: Request) {
@@ -309,7 +314,7 @@ Transfer-Encoding: chunked\r\n\
     /// Read pear-desktop and publish `{rev, items, status}` when the list changed.
     /// Callers that already hold `queue_lock` must not lock it again.
     fn read_queue_view(&self) -> Result<Value, String> {
-        if self.internal_player() {
+        if self.speaker_internal() {
             let items = self.player.queue_items();
             let status = if items.is_empty() { "idle" } else { "ok" };
             let body = json!({"items": items, "status": status});
@@ -488,7 +493,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn song_info(&self) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             return self.internal_song_info();
         }
         match self
@@ -531,7 +536,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn queue_info(&self) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             return self.internal_queue_info();
         }
         let song = match self
@@ -605,7 +610,7 @@ Transfer-Encoding: chunked\r\n\
         if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
             return Dispatch::Json(200, Envelope::fail("input too long"));
         }
-        if self.internal_player() {
+        if self.speaker_internal() {
             return match self.player.search(input) {
                 Ok(payload) => {
                     let items = ytmd::list_search_results(&payload, search_limit(query));
@@ -776,7 +781,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     pub fn song_request(&self, input: &str, play_now: bool) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             return self.song_request_internal(input, play_now);
         }
         let input = input.trim();
@@ -1141,7 +1146,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn ytmd_token(&self) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             return Dispatch::Json(
                 200,
                 Envelope::ok_data(json!({
@@ -1785,7 +1790,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn alias_ytmd(&self, method: &str, endpoint: &str) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             let play = endpoint.contains("/play") && !endpoint.contains("/pause");
             let pause = endpoint.contains("/pause");
             let r = if play {
@@ -1812,7 +1817,7 @@ Transfer-Encoding: chunked\r\n\
     /// Next and previous change which row is current. Hold the queue lock, then
     /// mark requests the playhead has passed so a later reconcile does not lift them.
     fn skip_player(&self, endpoint: &str) -> Dispatch {
-        if self.internal_player() {
+        if self.speaker_internal() {
             let delta = if endpoint.contains("previous") { -1 } else { 1 };
             return match self.player.skip(delta) {
                 Ok(()) => {
@@ -1987,7 +1992,7 @@ Transfer-Encoding: chunked\r\n\
             respond_json(request, 200, &Envelope::fail(e), method, path, "");
             return;
         }
-        if cfg.internal_player {
+        if self.speaker_internal() {
             let mut method_u = ytmd::resolve_upstream_method(method, path);
             if method_u.eq_ignore_ascii_case("GET") {
                 if let Some(m) = query_get(query, "_method") {
@@ -2558,7 +2563,7 @@ Transfer-Encoding: chunked\r\n\
         cfg: &Config,
         lookup: &ytmd::PlaylistLookup,
     ) -> Result<SeedAdd, String> {
-        if self.internal_player() {
+        if self.speaker_internal() {
             return self.enqueue_seed_internal(cfg, lookup);
         }
         let queue_payload = self
