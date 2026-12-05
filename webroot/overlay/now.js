@@ -205,8 +205,9 @@
   }
 
   function formatTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const total = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
+    const m = Math.floor(total / 60);
+    const s = total % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
@@ -285,6 +286,7 @@
     if (data.hasSignal) {
       setOverlayField(ui.artist, ui.artistWrap, data.artist || "");
       setOverlayField(ui.title, ui.titleWrap, data.title || "");
+      setOverlayField(ui.album, ui.albumWrap, "");
       state.songDuration = Number(data.duration) || 0;
       state.position = Number(data.position) || 0;
       ui.currentTime.textContent = formatTime(state.position);
