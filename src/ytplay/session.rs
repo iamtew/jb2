@@ -132,6 +132,7 @@ fn cookie_value(header: &str, name: &str) -> Option<String> {
 }
 
 pub fn logout() {
+    FORGET_WEBVIEW.store(true, Ordering::SeqCst);
     let mut slot = SLOT.lock().expect("youtube session");
     if let Some(s) = slot.as_mut() {
         let _ = fs::remove_file(&s.path);
@@ -141,15 +142,22 @@ pub fn logout() {
         s.email.clear();
         s.photo.clear();
     }
-    FORGET_WEBVIEW.store(true, Ordering::SeqCst);
 }
 
-/// True once after Remove login. Login window deletes WebView2 cookies before navigate.
+/// True after Remove login. Login window deletes WebView2 cookies before navigate.
 pub fn take_forget_webview() -> bool {
-    FORGET_WEBVIEW.swap(false, Ordering::SeqCst)
+    FORGET_WEBVIEW.load(Ordering::SeqCst)
+}
+
+/// Call only after DeleteAllCookies succeeds so a failed wipe is retried.
+pub fn clear_forget_webview() {
+    FORGET_WEBVIEW.store(false, Ordering::SeqCst);
 }
 
 pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
+    if FORGET_WEBVIEW.load(Ordering::SeqCst) {
+        return Err("youtube login forgotten".into());
+    }
     if !looks_ready(rows) {
         return Err("YouTube login did not finish (no SAPISID cookie)".into());
     }
@@ -560,6 +568,18 @@ mod tests {
         assert!(!path.exists());
         assert!(cookie_header().is_none());
         assert!(take_forget_webview());
+        assert!(take_forget_webview());
+        let ready = vec![CookieRow {
+            domain: ".youtube.com".into(),
+            path: "/".into(),
+            secure: true,
+            expires: 0,
+            name: "SAPISID".into(),
+            value: "sneak".into(),
+        }];
+        assert!(save_rows(&ready).is_err());
+        assert!(!path.exists());
+        clear_forget_webview();
         assert!(!take_forget_webview());
         let _ = fs::remove_dir_all(&dir);
     }
