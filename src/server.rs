@@ -447,11 +447,31 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    fn lookup_internal_music_id(&self, video_id: &str) -> Option<SongLookup> {
+        let queries = [
+            format!("https://www.youtube.com/watch?v={video_id}"),
+            video_id.to_string(),
+        ];
+        for query in queries {
+            if let Ok(payload) = self.player.search(&query) {
+                if let Some(lookup) = ytmd::lookup_song_in_search_payload(&payload, video_id) {
+                    return Some(lookup);
+                }
+            }
+        }
+        None
+    }
+
     fn internal_status(&self) -> Value {
         let session = ytplay::session::snapshot();
         json!({
             "internalPlayer": self.internal_player(),
             "applied": self.applied_internal,
+            "internalMusicOnly": self
+                .store
+                .get()
+                .map(|c| c.internal_music_only)
+                .unwrap_or(true),
             "signedIn": session.signed_in,
             "account": session.account,
             "lastError": "",
@@ -620,6 +640,12 @@ Transfer-Encoding: chunked\r\n\
         if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
             return Dispatch::Json(200, Envelope::fail("input too long"));
         }
+        let cfg = match self.store.get() {
+            Ok(c) => c,
+            Err(e) => {
+                return Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}")))
+            }
+        };
         let mut link_thumb = String::new();
         let mut link_title = String::new();
         let mut link_artist = String::new();
@@ -672,18 +698,27 @@ Transfer-Encoding: chunked\r\n\
                         link_thumb = thumb;
                     }
                 }
-                (
-                    video_id.clone(),
-                    SongLookup {
-                        title: if link_title.is_empty() {
-                            video_id
-                        } else {
-                            link_title.clone()
+                if cfg.internal_music_only {
+                    match self.lookup_internal_music_id(&video_id) {
+                        Some(lookup) => (video_id, lookup),
+                        None => {
+                            return fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist);
+                        }
+                    }
+                } else {
+                    (
+                        video_id.clone(),
+                        SongLookup {
+                            title: if link_title.is_empty() {
+                                video_id
+                            } else {
+                                link_title.clone()
+                            },
+                            artist: link_artist.clone(),
+                            duration: 0,
                         },
-                        artist: link_artist.clone(),
-                        duration: 0,
-                    },
-                )
+                    )
+                }
             } else if url_like {
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
@@ -694,12 +729,6 @@ Transfer-Encoding: chunked\r\n\
                     },
                     Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
                 }
-            }
-        };
-        let cfg = match self.store.get() {
-            Ok(c) => c,
-            Err(e) => {
-                return Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}")))
             }
         };
         let require_duration = lookup.duration > 0 && !youtube_url;

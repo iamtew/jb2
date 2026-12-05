@@ -887,6 +887,9 @@ pub struct Config {
     /// Experimental in-process YouTube speaker. Off keeps pear-desktop.
     #[serde(rename = "internalPlayer", default)]
     pub internal_player: bool,
+    /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
+    #[serde(rename = "internalMusicOnly", default = "default_true")]
+    pub internal_music_only: bool,
 }
 
 impl Default for Config {
@@ -913,6 +916,7 @@ impl Default for Config {
             open_overlay: false,
             tray_toast: true,
             internal_player: false,
+            internal_music_only: true,
         }
     }
 }
@@ -1096,6 +1100,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("internalPlayer").and_then(|v| v.as_bool()) {
         cfg.internal_player = b;
+    }
+    if let Some(b) = parsed.get("internalMusicOnly").and_then(|v| v.as_bool()) {
+        cfg.internal_music_only = b;
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1363,8 +1370,11 @@ mod tests {
         assert!(bare.open_home && bare.tray_toast);
         assert!(!bare.open_admin && !bare.open_overlay);
         assert!(!bare.internal_player);
+        assert!(bare.internal_music_only);
         apply_patch(&mut cfg, &json!({"internalPlayer": true}));
         assert!(cfg.internal_player);
+        apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
+        assert!(!cfg.internal_music_only);
 
         let jb2 = json!({
             "twitchChannel": "other",

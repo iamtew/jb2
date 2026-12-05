@@ -30,7 +30,7 @@ Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscr
 
 InnerTube search. Reuse existing Music JSON walkers where they match.
 
-Watch URLs and bare IDs queue that `videoId` as audio even if it is not a Music “song” row. Blacklist and `maxDuration` still apply.
+`internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist and `maxDuration` still apply. Applies immediately.
 
 ## Queue
 
@@ -44,9 +44,9 @@ Internal mode emits song and position on JB2 `/api/events` (`event: song`). Over
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Login / Remove login. Restart still applies the speaker.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: status, the `internalPlayer` switch, Music-only checkbox, Login / Remove login. Restart still applies the speaker. Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer`, `applied`, `signedIn`, `account`, `lastError`. The flag still saves through `POST /api/config`.
+`GET /api/internal/status` is `internalPlayer`, `applied`, `internalMusicOnly`, `signedIn`, `account`, `lastError`. Flags save through `POST /api/config`.
 
 ## Session
 

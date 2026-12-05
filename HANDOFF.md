@@ -12,7 +12,7 @@ Levels 0–7 landed. Switch lives on Control Panel **YouTube**. Login is a visib
 
 **Next (code):** none until a live-check finds a hole (Cookie-only InnerTube, seek Range GET, live speaker toggle).
 
-**Next (Meat Bag):** live-check with the YouTube tab switch on: one `videoId`, a non-Music watch URL, skip, overlay seek, pear closed. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
+**Next (Meat Bag):** live-check with the YouTube tab switch on: one Music `videoId`, skip, overlay seek, pear closed. Uncheck **YouTube Music only** to try a non-Music watch URL. Then Login for an age-gated / `LOGIN_REQUIRED` id. WebView2 Runtime must be on the box.
 
 Agents: update this file when a slice lands. Keep the spec in sync.
 

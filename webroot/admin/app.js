@@ -120,6 +120,7 @@ const youtubeStatusLine = document.getElementById('youtubeStatusLine');
 const youtubeAccountLine = document.getElementById('youtubeAccountLine');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
 const internalPlayerInput = document.getElementById('internalPlayer');
+const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
 const twitchChatLog = document.getElementById('twitchChatLog');
@@ -761,6 +762,9 @@ function renderYoutubeStatus(data) {
   if (internalPlayerInput && typeof data?.internalPlayer === 'boolean') {
     internalPlayerInput.checked = data.internalPlayer;
   }
+  if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
+    internalMusicOnlyInput.checked = data.internalMusicOnly;
+  }
   if (youtubeLogoutButton) {
     youtubeLogoutButton.disabled = !data?.signedIn;
   }
@@ -783,7 +787,10 @@ async function loadYoutubePanel() {
 }
 
 async function saveYoutubeSwitch() {
-  const body = { internalPlayer: Boolean(internalPlayerInput?.checked) };
+  const body = {
+    internalPlayer: Boolean(internalPlayerInput?.checked),
+    internalMusicOnly: Boolean(internalMusicOnlyInput?.checked),
+  };
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -801,6 +808,17 @@ if (internalPlayerInput) {
     try {
       await saveYoutubeSwitch();
       setYoutubeFeedback('Saved. Restart JB2 to apply the speaker.');
+    } catch (err) {
+      setYoutubeFeedback(err.message);
+    }
+  });
+}
+
+if (internalMusicOnlyInput) {
+  internalMusicOnlyInput.addEventListener('change', async () => {
+    try {
+      await saveYoutubeSwitch();
+      setYoutubeFeedback('Saved.');
     } catch (err) {
       setYoutubeFeedback(err.message);
     }

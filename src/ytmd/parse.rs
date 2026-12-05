@@ -710,6 +710,18 @@ pub fn lookup_song_by_query(client: &Client, query: &str) -> Result<(String, Son
     lookup_from_search_payload(&payload, query)
 }
 
+pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<SongLookup> {
+    let entry = find_queue_entry_for_video_id(payload, video_id)?;
+    if entry.title.is_empty() && entry.artist.is_empty() {
+        return None;
+    }
+    Some(SongLookup {
+        title: entry.title,
+        artist: entry.artist,
+        duration: entry.duration_seconds,
+    })
+}
+
 /// `Ok(None)` is a search payload that did not contain the id. `Err` means every search post failed.
 pub fn lookup_song_by_video_id(
     client: &Client,
@@ -725,17 +737,9 @@ pub fn lookup_song_by_video_id(
         match client.post_json("/api/v1/search", json!({"query": query})) {
             Ok(payload) => {
                 saw_payload = true;
-                let Some(entry) = find_queue_entry_for_video_id(&payload, video_id) else {
-                    continue;
-                };
-                if entry.title.is_empty() && entry.artist.is_empty() {
-                    continue;
+                if let Some(lookup) = lookup_song_in_search_payload(&payload, video_id) {
+                    return Ok(Some(lookup));
                 }
-                return Ok(Some(SongLookup {
-                    title: entry.title,
-                    artist: entry.artist,
-                    duration: entry.duration_seconds,
-                }));
             }
             Err(e) => last_err = Some(e),
         }
@@ -2073,6 +2077,32 @@ mod tests {
                 "text": { "runs": [{ "text": text }] }
             }
         })
+    }
+
+    #[test]
+    fn music_catalog_hit_finds_video_id() {
+        let payload = json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    {
+                        "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": { "runs": [{ "text": "Never Gonna" }] }
+                        }
+                    },
+                    {
+                        "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": { "runs": [{ "text": "Song • Rick Astley • 3:33" }] }
+                        }
+                    }
+                ],
+                "navigationEndpoint": {
+                    "watchEndpoint": { "videoId": "dQw4w9WgXcQ" }
+                }
+            }
+        });
+        let hit = lookup_song_in_search_payload(&payload, "dQw4w9WgXcQ").expect("hit");
+        assert_eq!(hit.title, "Never Gonna");
+        assert!(lookup_song_in_search_payload(&payload, "xxxxxxxxxxx").is_none());
     }
 
     #[test]
