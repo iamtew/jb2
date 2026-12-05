@@ -2,9 +2,11 @@
 
 use crate::httpctl;
 use std::mem::size_of;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use windows::core::{w, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     CreateDIBSection, DeleteObject, GetSysColor, MonitorFromPoint, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, COLOR_MENUTEXT, DIB_RGB_COLORS, HBITMAP, HDC, MONITOR_DEFAULTTONULL,
@@ -44,6 +46,7 @@ const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
 // TrackPopupMenu runs a nested loop, so a second tray click in the same gesture
 // would open another menu and dismiss the first. One menu at a time.
 static MENU_OPEN: AtomicBool = AtomicBool::new(false);
+static INSTANCE_MUTEX: AtomicIsize = AtomicIsize::new(0);
 const ID_OPEN_HOME: usize = 1001;
 const ID_OPEN_ADMIN: usize = 1002;
 const ID_OPEN_OVERLAY: usize = 1003;
@@ -55,11 +58,14 @@ const ID_QUIT: usize = 1006;
 
 pub fn wait_for_quit() {
     unsafe {
-        let _mutex = CreateMutexW(None, true, w!("Local\\JB2SingleInstance"));
+        let mutex = CreateMutexW(None, true, w!("Local\\JB2SingleInstance"));
         if windows::Win32::Foundation::GetLastError()
             == windows::Win32::Foundation::ERROR_ALREADY_EXISTS
         {
             crate::fatal("JB2 is already running");
+        }
+        if let Ok(h) = mutex {
+            INSTANCE_MUTEX.store(h.0 as isize, Ordering::SeqCst);
         }
 
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -198,9 +204,43 @@ fn show_menu(hwnd: HWND, anchor: Option<(i32, i32)>) {
             ID_COPY_OVERLAY => copy_text(hwnd, &httpctl::serving_url("/overlay/")),
             ID_OPEN_STAGE => open_url(&httpctl::serving_url("/stage/")),
             ID_ABOUT => show_about(hwnd),
-            ID_RESTART => httpctl::restart(),
+            ID_RESTART => relaunch(),
             ID_QUIT => PostQuitMessage(0),
             _ => {}
+        }
+    }
+}
+
+fn close_instance_mutex() {
+    let raw = INSTANCE_MUTEX.swap(0, Ordering::SeqCst);
+    if raw != 0 {
+        unsafe {
+            let _ = CloseHandle(HANDLE(raw as *mut core::ffi::c_void));
+        }
+    }
+}
+
+/// Stop the listener, drop the single-instance mutex, start a new process, then quit.
+fn relaunch() {
+    httpctl::stop();
+    close_instance_mutex();
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            crate::alert(&format!("failed to restart: {e}"));
+            let _ = httpctl::start();
+            return;
+        }
+    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match std::process::Command::new(&exe).args(&args).spawn() {
+        Ok(_) => unsafe { PostQuitMessage(0) },
+        Err(e) => {
+            crate::alert(&format!("failed to restart: {e}"));
+            if let Ok(h) = unsafe { CreateMutexW(None, true, w!("Local\\JB2SingleInstance")) } {
+                INSTANCE_MUTEX.store(h.0 as isize, Ordering::SeqCst);
+            }
+            let _ = httpctl::start();
         }
     }
 }

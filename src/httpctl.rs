@@ -61,13 +61,6 @@ pub fn stop() {
     }
 }
 
-pub fn restart() {
-    stop();
-    if let Err(e) = start() {
-        crate::alert(&format!("failed to restart server: {e}"));
-    }
-}
-
 pub fn serving_url(path: &str) -> String {
     let port = listen_port();
     format!("http://127.0.0.1:{port}{path}")
