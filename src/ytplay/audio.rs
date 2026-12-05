@@ -53,17 +53,6 @@ impl Inner {
         pos < self.head.len() as u64
     }
 
-    fn capture_head(&mut self) {
-        if self.base != 0 {
-            return;
-        }
-        let n = self.data.len().min(HEAD_KEEP);
-        if n > self.head.len() {
-            self.head.clear();
-            self.head.extend_from_slice(&self.data[..n]);
-        }
-    }
-
     fn take_want_restart(&mut self) -> Option<u64> {
         let w = self.want?;
         if self.in_head(w) {
@@ -86,7 +75,13 @@ impl Inner {
         }
         let cont = start == self.buffered_end();
         if !cont {
-            self.capture_head();
+            if self.base == 0 && !self.data.is_empty() {
+                let n = self.data.len().min(HEAD_KEEP);
+                if n > self.head.len() {
+                    self.head.clear();
+                    self.head.extend_from_slice(&self.data[..n]);
+                }
+            }
             self.base = start;
             self.data.clear();
         }
@@ -260,12 +255,6 @@ fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>, cookie: Option
         if state.cancel.load(Ordering::SeqCst) {
             return;
         }
-        {
-            let mut g = state.inner.lock().unwrap();
-            if let Some(w) = g.take_want_restart() {
-                start = w;
-            }
-        }
         match innertube::audio_get(&url, ua, start, cookie.as_deref()) {
             Err(err) => {
                 let retry = {
@@ -340,12 +329,7 @@ fn fill_loop(url: String, ua: &'static str, state: Arc<BufState>, cookie: Option
                             stalls = 0;
                             let mut g = state.inner.lock().unwrap();
                             g.data.extend_from_slice(&chunk[..n]);
-                            g.capture_head();
                             state.cv.notify_all();
-                            if let Some(w) = g.take_want_restart() {
-                                start = w;
-                                break;
-                            }
                         }
                         Err(_) => {
                             let mut g = state.inner.lock().unwrap();
@@ -502,11 +486,6 @@ pub fn live_decode(buf: HttpSeekBuf) -> Result<LiveStream, String> {
                     q_pump.lock().unwrap().clear();
                     eof_pump.store(false, Ordering::SeqCst);
                     let r = seek_decoder(&mut decoder, cmd.pos, &state_pump);
-                    if r.is_ok() {
-                        if let Some(s) = decoder.next() {
-                            q_pump.lock().unwrap().push_back(s);
-                        }
-                    }
                     let _ = cmd.done.send(r);
                     continue;
                 }
@@ -732,20 +711,5 @@ mod tests {
         g.want = Some(50);
         assert!(g.take_want_restart().is_none());
         assert!(g.want.is_none());
-    }
-
-    #[test]
-    fn capture_head_grows_while_base_is_zero() {
-        let mut g = inner();
-        g.data = vec![3; 80];
-        g.capture_head();
-        assert_eq!(g.head.len(), 80);
-        g.data = vec![3; 120];
-        g.capture_head();
-        assert_eq!(g.head.len(), 120);
-        g.base = 500;
-        g.data = vec![9; 200];
-        g.capture_head();
-        assert_eq!(g.head.len(), 120);
     }
 }
