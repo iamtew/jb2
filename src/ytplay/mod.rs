@@ -53,6 +53,7 @@ struct Inner {
     volume: f32,
     /// Playhead to publish while `audio` is taken out for a blocking seek.
     seek_pos: Option<f64>,
+    seeking: bool,
 }
 
 pub struct Hub {
@@ -74,6 +75,7 @@ impl Hub {
                 last_error: String::new(),
                 volume: 1.0,
                 seek_pos: None,
+                seeking: false,
             }),
             events,
         });
@@ -206,23 +208,71 @@ impl Hub {
         let (mut audio, gen) = {
             let mut g = self.inner.lock().expect("player");
             g.seek_pos = Some(seconds);
+            if g.seeking {
+                drop(g);
+                self.emit_song();
+                return Ok(());
+            }
+            g.seeking = true;
             (g.audio.take(), g.generation)
         };
-        let seek_err = match audio.as_mut() {
-            Some(a) => a.seek(seconds).err(),
-            None => None,
-        };
-        {
+        let mut err = None;
+        loop {
+            let target = {
+                let g = self.inner.lock().expect("player");
+                if g.generation != gen {
+                    None
+                } else {
+                    g.seek_pos
+                }
+            };
+            let Some(target) = target else {
+                break;
+            };
+            match audio.as_mut() {
+                Some(a) => {
+                    if let Err(e) = a.seek(target) {
+                        err = Some(e);
+                        break;
+                    }
+                }
+                None => break,
+            }
+            let mut g = self.inner.lock().expect("player");
+            if g.generation != gen {
+                break;
+            }
+            if g.seek_pos
+                .map(|p| (p - target).abs() > 0.05)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            if g.audio.is_none() {
+                g.audio = audio.take();
+            }
+            g.seeking = false;
+            g.seek_pos = None;
+            break;
+        }
+        if let Some(a) = audio {
             let mut g = self.inner.lock().expect("player");
             if g.generation == gen && g.audio.is_none() {
-                g.audio = audio;
+                g.audio = Some(a);
             }
             if g.generation == gen {
+                g.seeking = false;
+                g.seek_pos = None;
+            }
+        } else {
+            let mut g = self.inner.lock().expect("player");
+            if g.generation == gen && g.seeking {
+                g.seeking = false;
                 g.seek_pos = None;
             }
         }
         self.emit_song();
-        match seek_err {
+        match err {
             Some(e) => Err(e),
             None => Ok(()),
         }
@@ -340,6 +390,8 @@ impl Hub {
             g.last_error.clear();
             g.generation += 1;
             g.audio = None;
+            g.seeking = false;
+            g.seek_pos = None;
             let meta = g.queue[idx].clone();
             let gen = g.generation;
             let innertube = g.innertube.clone();
@@ -495,6 +547,7 @@ mod tests {
             last_error: String::new(),
             volume: 1.0,
             seek_pos: None,
+            seeking: false,
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -516,6 +569,7 @@ mod tests {
             last_error: String::new(),
             volume: 1.0,
             seek_pos: None,
+            seeking: false,
         };
         assert_eq!(insert_slot(&g), 2);
     }
@@ -565,5 +619,25 @@ mod tests {
         let now = hub.now();
         assert_eq!(now["position"], 42.0);
         assert_eq!(now["videoId"], "a");
+    }
+
+    #[test]
+    fn busy_seek_keeps_latest_target() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 90));
+            g.index = Some(0);
+            g.generation = 1;
+            g.seeking = true;
+        }
+        hub.seek(55.0).expect("coalesce");
+        let now = hub.now();
+        assert_eq!(now["position"], 55.0);
+        {
+            let g = hub.inner.lock().expect("player");
+            assert!(g.seeking);
+            assert_eq!(g.seek_pos, Some(55.0));
+        }
     }
 }
