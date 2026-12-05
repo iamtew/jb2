@@ -15,7 +15,7 @@ just msi
 just screenshots
 ```
 
-Flags: `-port`, `-bind`, `-webroot`, `-config`.
+Flags: `-port`, `-bind`, `-webroot`, `-config`, `-quiet`.
 
 `just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img`. It starts a throwaway JB2 (temp sqlite, spare port) and does not reuse `:42420`.
 

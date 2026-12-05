@@ -30,10 +30,11 @@ You only need these if you start `jb2.exe` yourself and want a different default
 | `-bind` | `0.0.0.0` | Which network interfaces accept connections. `0.0.0.0` means all of them on this PC, so another computer on your network can open the pages |
 | `-webroot` | `webroot` next to the exe when that folder exists, otherwise `webroot` in the working directory | The pages folder |
 | `-config` | `jb2.sqlite` in that same directory | The settings file |
+| `-quiet` | off | Skip Open on start pages and the tray toast for this launch. Settings stay as stored. |
 
 Overlay and Control Panel take now-playing from JB2 (`GET /api/events` `event: song` and `GET /api/internal/now`). `GET /api/ytmd` reports `internalPlayer: true`.
 
-On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off.
+On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off. `-quiet` skips both for this launch (`just screenshots` uses it).
 
 If you started JB2 from a command window, log lines are `YYYY-MM-DD HH:MM:SS` (local time on Windows, UTC elsewhere). Request lines are `METHOD path status` (200, 404, and so on). Routine poll GETs stay omitted.
 

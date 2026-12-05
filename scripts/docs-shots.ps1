@@ -1,5 +1,5 @@
 # Dump Control Panel tabs and Overlay Stage into docs/img.
-# Always starts a throwaway JB2 (temp sqlite, spare port). Never reuses :42420.
+# Always starts a throwaway JB2 (temp sqlite, spare port, -quiet). Never reuses :42420.
 param(
     [int]$Port = 0,
     # File name in docs/img, for example admin-search.png. Empty shoots every page.
@@ -45,6 +45,7 @@ function Find-Browser {
 
 function Start-Jb2 {
     $jbArgs = @(
+        '-quiet',
         '-port', "$Port",
         '-bind', '127.0.0.1',
         '-config', $configPath,

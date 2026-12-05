@@ -517,6 +517,10 @@ fn copy_text(hwnd: HWND, text: &str) {
 }
 
 fn open_on_start(nid: &mut NOTIFYICONDATAW, icon: HICON) {
+    // -quiet: this launch only. Settings stay as stored.
+    if std::env::args().any(|a| a == "-quiet") {
+        return;
+    }
     let cfg = httpctl::stored_config();
     if cfg.open_home {
         open_url(&httpctl::serving_url("/"));

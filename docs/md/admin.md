@@ -80,7 +80,7 @@ The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`
 
 **Show played songs** is stored in this browser (`localStorage` key `jb2-admin-previous-open`), not in `jb2.sqlite`, and it is not part of the save bar. Off (the default) hides songs already played. The Queue **Previous** button writes the same choice.
 
-**Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up.
+**Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up. `-quiet` on the command line skips that for this launch only.
 
 **Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. Control Panel **Now** still starts it right away. See [Requests](requests.md).
 
