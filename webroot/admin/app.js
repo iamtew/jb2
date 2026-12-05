@@ -3402,22 +3402,6 @@ window.addEventListener('resize', () => {
   sizeSongSearchPopup();
 });
 
-const tabNav = document.querySelector('.tabs');
-function fitAdminTabs() {
-  if (!tabNav) return;
-  tabNav.classList.remove('tabs--compact');
-  const compact = tabNav.scrollWidth > tabNav.clientWidth + 1;
-  tabNav.classList.toggle('tabs--compact', compact);
-  tabs.forEach((tab) => {
-    tab.title = compact ? (tab.querySelector('span')?.textContent || '') : '';
-  });
-}
-if (tabNav && typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(fitAdminTabs).observe(tabNav);
-} else {
-  window.addEventListener('resize', fitAdminTabs);
-  fitAdminTabs();
-}
 window.addEventListener('focus', () => {
   if (!document.hidden) resumeAdminLive();
 });

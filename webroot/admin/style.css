@@ -629,7 +629,8 @@ body {
 
 .tab {
   position: relative;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -640,6 +641,7 @@ body {
   color: var(--text);
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
 }
 
@@ -648,21 +650,10 @@ body {
   height: 1.05rem;
 }
 
-.tabs--compact .tab {
-  padding: 0 10px;
-  gap: 0;
-}
-
-.tabs--compact .tab span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
+.tab span {
+  min-width: 2ch;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  text-overflow: ellipsis;
 }
 
 .tab.active {

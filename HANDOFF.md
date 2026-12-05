@@ -12,8 +12,7 @@ Live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear fallba
 
 Human-first. Function first; shared chrome second. Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
-- **Tab row** (next) — compact mode currently visually hides labels (`.tabs--compact .tab span`). Keep every tab; ellipsis the label so part of the word remains. Icon-only is too hard to read.
-- **Tab structure** — labels and sections on every Control Panel tab. Same rhythm where it fits: heading, status in a shared place, then blocks. Do not force a unique tab into a fake grid. Shared tokens: line-height, letter-spacing, where muted status / feedback sits.
+- **Tab structure** (next) — labels and sections on every Control Panel tab. Same rhythm where it fits: heading, status in a shared place, then blocks. Do not force a unique tab into a fake grid. Shared tokens: line-height, letter-spacing, where muted status / feedback sits.
 - **Settings** — logical sections for humans (look, windows on start, playback policy, song limits / blacklist, import). Not one flat pile of mixed fields.
 - **Dialogs** — no `window.alert` / `confirm` / `prompt`. In-app dialog that matches the panel. Today: `confirm` on Twitch/YouTube remove login and queue Clear in [`webroot/admin/app.js`](webroot/admin/app.js).
 
