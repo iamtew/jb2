@@ -788,13 +788,16 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
     } else {
         format!("oauth:{oauth}")
     };
-    let mut stream = connect_irc()?;
+    let mut bot = connect_irc()?;
     send_irc(
-        &mut stream,
+        &mut bot,
         &format!("PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags\r\nJOIN #{channel}\r\n"),
     )?;
     let mut joined = false;
-    let mut leftover = String::new();
+    let mut bot_left = String::new();
+    let mut guest: Option<native_tls::TlsStream<TcpStream>> = None;
+    let mut guest_left = String::new();
+    let mut guest_tried = false;
     let mut tmp = [0u8; 8192];
     loop {
         if !app.twitch.wanted() || app.twitch.generation() != gen {
@@ -802,7 +805,7 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
         }
         if joined {
             while let Some(text) = app.twitch.pop_outbound() {
-                if let Err(e) = send_irc(&mut stream, &format!("PRIVMSG #{channel} :{text}\r\n")) {
+                if let Err(e) = send_irc(&mut bot, &format!("PRIVMSG #{channel} :{text}\r\n")) {
                     app.twitch.prepend_outbound(text);
                     return Err(e);
                 }
@@ -810,35 +813,103 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
                 let echo = app.twitch.echo_nick(nick);
                 app.twitch.push_chat(&echo, &text, "");
             }
+            if guest.is_none() && !guest_tried {
+                guest_tried = true;
+                match connect_guest(channel) {
+                    Ok(s) => {
+                        crate::log(format!("twitch: watching #{channel} for same-account chat"));
+                        guest = Some(s);
+                    }
+                    Err(e) => crate::log(format!("twitch: guest watch failed ({e})")),
+                }
+            }
         }
-        match stream.read(&mut tmp) {
-            Ok(0) => return Err("server closed".into()),
-            Ok(n) => {
-                leftover.push_str(&String::from_utf8_lossy(&tmp[..n]));
-                while let Some(idx) = leftover.find('\n') {
-                    let mut line: String = leftover.drain(..=idx).collect();
-                    if line.ends_with('\n') {
-                        line.pop();
-                    }
-                    if line.ends_with('\r') {
-                        line.pop();
-                    }
+        let mut idle = true;
+        match drain_irc(&mut bot, &mut bot_left, &mut tmp) {
+            Ok(None) => {}
+            Ok(Some(lines)) => {
+                idle = false;
+                for line in lines {
                     if !joined && is_welcome(&line) {
                         joined = true;
                         app.twitch.set_session(true, channel, nick);
                         crate::log(format!("twitch: joined #{channel} as {nick}"));
                     }
-                    handle_line(app, channel, nick, &line, &mut stream)?;
+                    handle_line(app, nick, &line, true, &mut bot)?;
                 }
             }
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut =>
-            {
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(e),
         }
+        let mut drop_guest = None;
+        if let Some(g) = guest.as_mut() {
+            match drain_irc(g, &mut guest_left, &mut tmp) {
+                Ok(None) => {}
+                Ok(Some(lines)) => {
+                    idle = false;
+                    for line in lines {
+                        if let Err(e) = handle_line(app, nick, &line, false, g) {
+                            drop_guest = Some(e);
+                            break;
+                        }
+                    }
+                }
+                Err(e) => drop_guest = Some(e),
+            }
+        }
+        if let Some(e) = drop_guest {
+            crate::log(format!("twitch: guest watch dropped ({e})"));
+            guest = None;
+            guest_left.clear();
+        }
+        if idle {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+fn connect_guest(channel: &str) -> Result<native_tls::TlsStream<TcpStream>, String> {
+    let mut stream = connect_irc()?;
+    let nick = justinfan_nick();
+    send_irc(
+        &mut stream,
+        &format!("NICK {nick}\r\nCAP REQ :twitch.tv/tags\r\nJOIN #{channel}\r\n"),
+    )?;
+    Ok(stream)
+}
+
+fn justinfan_nick() -> String {
+    format!("justinfan{}", now_ms() % 1_000_000_000)
+}
+
+fn drain_irc(
+    stream: &mut impl Read,
+    leftover: &mut String,
+    tmp: &mut [u8],
+) -> Result<Option<Vec<String>>, String> {
+    match stream.read(tmp) {
+        Ok(0) => Err("server closed".into()),
+        Ok(n) => {
+            leftover.push_str(&String::from_utf8_lossy(&tmp[..n]));
+            let mut lines = Vec::new();
+            while let Some(idx) = leftover.find('\n') {
+                let mut line: String = leftover.drain(..=idx).collect();
+                if line.ends_with('\n') {
+                    line.pop();
+                }
+                if line.ends_with('\r') {
+                    line.pop();
+                }
+                lines.push(line);
+            }
+            Ok(Some(lines))
+        }
+        Err(e)
+            if e.kind() == std::io::ErrorKind::WouldBlock
+                || e.kind() == std::io::ErrorKind::TimedOut =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -901,9 +972,9 @@ fn send_irc(stream: &mut impl Write, s: &str) -> Result<(), String> {
 
 fn handle_line(
     app: &Arc<App>,
-    _channel: &str,
     bot_nick: &str,
     line: &str,
+    bot_socket: bool,
     stream: &mut impl Write,
 ) -> Result<(), String> {
     let line = line.trim();
@@ -917,19 +988,22 @@ fn handle_line(
         return Err(line.to_string());
     }
     if is_userstate_line(line) {
-        if let Some(name) = display_name_from_line(line) {
-            app.twitch.set_display_nick(&name);
+        if bot_socket {
+            if let Some(name) = display_name_from_line(line) {
+                app.twitch.set_display_nick(&name);
+            }
         }
         return Ok(());
     }
     let Some(msg) = parse_privmsg(line) else {
         return Ok(());
     };
-    // Own PRIVMSG is already local-echoed on send. Match login, display-name,
-    // or the exact text we just wrote — Twitch echo nicks are not always the login.
-    if is_own_privmsg(&msg, bot_nick, &app.twitch.echo_nick(bot_nick))
-        || app.twitch.is_recent_outbound(&msg.body)
-    {
+    // Bot socket never sees the logged-in user's twitch.tv lines. Guest socket
+    // does; skip only a Control Panel send we already local-echoed.
+    if bot_socket && is_own_privmsg(&msg, bot_nick, &app.twitch.echo_nick(bot_nick)) {
+        return Ok(());
+    }
+    if app.twitch.is_recent_outbound(&msg.body) {
         return Ok(());
     }
     if is_shared_chat_copy(line) {
@@ -1746,6 +1820,16 @@ mod tests {
             body: "!q".into(),
         };
         assert!(!is_own_privmsg(&other, "mybot", "MyBot"));
+        // Guest socket keeps this so twitch.tv lines from the same account run.
+        assert!(is_own_privmsg(&msg, "mybot", "MyBot"));
+    }
+
+    #[test]
+    fn justinfan_nick_is_prefix_plus_digits() {
+        let n = justinfan_nick();
+        let rest = n.strip_prefix("justinfan").expect("prefix");
+        assert!(!rest.is_empty());
+        assert!(rest.bytes().all(|b| b.is_ascii_digit()));
     }
 
     #[test]
