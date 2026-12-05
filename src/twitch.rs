@@ -48,6 +48,16 @@ struct Inner {
     nick: String,
     /// Twitch `display-name` for the bot, from USERSTATE. Empty until IRC tags arrive.
     display_nick: String,
+    /// Helix `/users` login (lowercase). Independent of IRC.
+    profile_login: String,
+    /// Helix `display_name`. Independent of IRC.
+    profile_display: String,
+    /// Helix `profile_image_url` (https). Empty until fetched.
+    photo: String,
+    /// True after a Helix attempt so `/api/twitch` polls do not hammer.
+    profile_tried: bool,
+    /// Tokens exist. IRC events must not drop the session card to signed-out.
+    signed_in: bool,
     last_error: String,
     next_id: u64,
     chat: VecDeque<ChatLine>,
@@ -111,6 +121,11 @@ impl Hub {
                 channel: String::new(),
                 nick: String::new(),
                 display_nick: String::new(),
+                profile_login: String::new(),
+                profile_display: String::new(),
+                photo: String::new(),
+                profile_tried: false,
+                signed_in: false,
                 last_error: String::new(),
                 next_id: 1,
                 chat: VecDeque::new(),
@@ -156,6 +171,11 @@ impl Hub {
         s.channel.clear();
         s.nick.clear();
         s.display_nick.clear();
+        s.profile_login.clear();
+        s.profile_display.clear();
+        s.photo.clear();
+        s.profile_tried = false;
+        s.signed_in = false;
         s.last_error.clear();
     }
 
@@ -309,6 +329,10 @@ impl Hub {
                 "channel": s.channel,
                 "nick": Self::session_nick(&s),
                 "lastError": s.last_error,
+                "signedIn": s.signed_in || !s.profile_login.is_empty() || !s.photo.is_empty(),
+                "account": Self::profile_account(&s),
+                "login": s.profile_login,
+                "photo": s.photo,
             })
         };
         self.events.emit("twitch", &data);
@@ -445,6 +469,21 @@ impl Hub {
 
     pub fn status_json(&self, cfg: &Config) -> Value {
         let s = self.inner.lock().expect("twitch");
+        let signed_in = !cfg.twitch_oauth.trim().is_empty()
+            || !cfg.twitch_refresh_token.trim().is_empty();
+        let login = if s.profile_login.is_empty() {
+            cfg.twitch_nick.trim().to_lowercase()
+        } else {
+            s.profile_login.clone()
+        };
+        let account = {
+            let from_profile = Self::profile_account(&s);
+            if !from_profile.is_empty() {
+                from_profile
+            } else {
+                cfg.twitch_nick.trim().to_string()
+            }
+        };
         json!({
             "connected": s.connected,
             "wanted": s.wanted,
@@ -453,7 +492,64 @@ impl Hub {
             "lastError": s.last_error,
             "oauthSet": !cfg.twitch_oauth.trim().is_empty(),
             "refreshSet": !cfg.twitch_refresh_token.trim().is_empty(),
+            "signedIn": signed_in,
+            "account": account,
+            "login": login,
+            "photo": s.photo,
         })
+    }
+
+    fn profile_account(s: &Inner) -> String {
+        if !s.profile_display.is_empty() {
+            s.profile_display.clone()
+        } else if !s.display_nick.is_empty() {
+            s.display_nick.clone()
+        } else {
+            s.profile_login.clone()
+        }
+    }
+
+    pub fn mark_signed_in(&self, yes: bool) {
+        self.inner.lock().expect("twitch").signed_in = yes;
+    }
+
+    /// Fetch Helix `/users` once per login so the admin card can show the avatar.
+    pub fn refresh_profile_if_needed(&self, access: &str) {
+        let access = access.trim();
+        if access.is_empty() {
+            return;
+        }
+        {
+            let mut s = self.inner.lock().expect("twitch");
+            s.signed_in = true;
+            if !s.photo.is_empty() || s.profile_tried {
+                return;
+            }
+            s.profile_tried = true;
+        }
+        match fetch_helix_user(access) {
+            Ok(user) => self.apply_helix_user(user),
+            Err(e) => crate::log(format!("twitch: helix users failed ({e})")),
+        }
+    }
+
+    /// Allow another Helix fetch after a token refresh if the avatar is still empty.
+    pub fn allow_profile_retry(&self) {
+        let mut s = self.inner.lock().expect("twitch");
+        if s.photo.is_empty() {
+            s.profile_tried = false;
+        }
+    }
+
+    fn apply_helix_user(&self, user: HelixUser) {
+        {
+            let mut s = self.inner.lock().expect("twitch");
+            s.profile_login = user.login;
+            s.profile_display = user.display;
+            s.photo = user.photo;
+            s.profile_tried = true;
+        }
+        self.emit_twitch();
     }
 
     pub fn chat_json(&self) -> Value {
@@ -1167,6 +1263,61 @@ fn apply_token_payload(cfg: &mut Config, payload: &Value) -> Result<(), String> 
     Ok(())
 }
 
+struct HelixUser {
+    login: String,
+    display: String,
+    photo: String,
+}
+
+fn https_photo(url: &str) -> String {
+    let url = url.trim();
+    if url.starts_with("https://") {
+        url.to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn parse_helix_user(payload: &Value) -> Option<HelixUser> {
+    let user = payload.get("data")?.as_array()?.first()?;
+    let login = user
+        .get("login")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())?;
+    let display = user
+        .get("display_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(login.as_str())
+        .to_string();
+    let photo = user
+        .get("profile_image_url")
+        .and_then(|v| v.as_str())
+        .map(https_photo)
+        .unwrap_or_default();
+    Some(HelixUser {
+        login,
+        display,
+        photo,
+    })
+}
+
+fn fetch_helix_user(access: &str) -> Result<HelixUser, String> {
+    let token = bare_token(access);
+    let resp = ureq::get("https://api.twitch.tv/helix/users")
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Client-Id", TWITCH_CLIENT_ID)
+        .timeout(Duration::from_secs(15))
+        .call()
+        .map_err(|e| format!("twitch helix users: {e}"))?;
+    let payload: Value = resp
+        .into_json()
+        .map_err(|e| format!("twitch helix users: {e}"))?;
+    parse_helix_user(&payload).ok_or_else(|| "twitch helix users: missing user".into())
+}
+
 fn validate_login(access: &str) -> Result<String, String> {
     let token = bare_token(access);
     let resp = ureq::get("https://id.twitch.tv/oauth2/validate")
@@ -1311,7 +1462,11 @@ pub fn ensure_access_token(store: &Store, hub: &Hub, force: bool) -> Result<Conf
             c.twitch_nick = login.clone();
         }
         Ok(())
-    })
+    })?;
+    let cfg = store.get()?;
+    hub.allow_profile_retry();
+    hub.refresh_profile_if_needed(&cfg.twitch_oauth);
+    Ok(cfg)
 }
 
 fn revoke_token(token: &str) -> Result<(), String> {
@@ -1515,6 +1670,33 @@ mod tests {
         assert_eq!(msg.login, "botty");
         assert_eq!(msg.display, "botty");
         assert_eq!(msg.body, "hello");
+    }
+
+    #[test]
+    fn helix_user_parse_picks_display_and_https_photo() {
+        let payload = json!({
+            "data": [{
+                "id": "123",
+                "login": "CoolBot",
+                "display_name": "Cool Bot",
+                "profile_image_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/bot.png"
+            }]
+        });
+        let user = parse_helix_user(&payload).unwrap();
+        assert_eq!(user.login, "coolbot");
+        assert_eq!(user.display, "Cool Bot");
+        assert_eq!(
+            user.photo,
+            "https://static-cdn.jtvnw.net/jtv_user_pictures/bot.png"
+        );
+        let bad = json!({
+            "data": [{
+                "login": "x",
+                "profile_image_url": "http://insecure.example/p.png"
+            }]
+        });
+        assert!(parse_helix_user(&bad).unwrap().photo.is_empty());
+        assert!(parse_helix_user(&json!({ "data": [] })).is_none());
     }
 
     #[test]

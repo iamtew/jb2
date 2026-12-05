@@ -1337,7 +1337,15 @@ Transfer-Encoding: chunked\r\n\
 
     fn twitch_status(&self) -> Dispatch {
         match self.store.get() {
-            Ok(cfg) => Dispatch::Json(200, Envelope::ok_data(self.twitch.status_json(&cfg))),
+            Ok(cfg) => {
+                let signed = !cfg.twitch_oauth.trim().is_empty()
+                    || !cfg.twitch_refresh_token.trim().is_empty();
+                self.twitch.mark_signed_in(signed);
+                if signed {
+                    self.twitch.refresh_profile_if_needed(&cfg.twitch_oauth);
+                }
+                Dispatch::Json(200, Envelope::ok_data(self.twitch.status_json(&cfg)))
+            }
             Err(e) => Dispatch::Json(200, Envelope::fail(format!("failed to load config: {e}"))),
         }
     }
@@ -1389,6 +1397,9 @@ Transfer-Encoding: chunked\r\n\
         };
         match twitch::exchange_code(&self.store, code, &redirect, &verifier) {
             Ok(login) => {
+                if let Ok(cfg) = self.store.get() {
+                    self.twitch.refresh_profile_if_needed(&cfg.twitch_oauth);
+                }
                 self.twitch.connect();
                 Dispatch::Html(200, oauth_html(&format!("Logged in as {login}.")))
             }

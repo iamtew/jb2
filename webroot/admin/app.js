@@ -109,14 +109,18 @@ const clearQueueOnRequestCheckbox = document.getElementById('clearQueueOnRequest
 const seedPlaylistList = document.getElementById('seedPlaylistList');
 const seedPurgeInFlight = new Set();
 const twitchStatusLine = document.getElementById('twitchStatusLine');
+const twitchIrcError = document.getElementById('twitchIrcError');
 const twitchChannelInput = document.getElementById('twitchChannelInput');
-const twitchNickInput = document.getElementById('twitchNickInput');
 const twitchSaveButton = document.getElementById('twitchSaveButton');
 const twitchLoginButton = document.getElementById('twitchLoginButton');
 const twitchConnectButton = document.getElementById('twitchConnectButton');
 const twitchDisconnectButton = document.getElementById('twitchDisconnectButton');
 const twitchLogoutButton = document.getElementById('twitchLogoutButton');
-const twitchAccountLine = document.getElementById('twitchAccountLine');
+const twitchSessionCard = document.getElementById('twitchSessionCard');
+const twitchSessionPhoto = document.getElementById('twitchSessionPhoto');
+const twitchSessionName = document.getElementById('twitchSessionName');
+const twitchSessionHandle = document.getElementById('twitchSessionHandle');
+const twitchSessionState = document.getElementById('twitchSessionState');
 const twitchFormFeedback = document.getElementById('twitchFormFeedback');
 const youtubeStatusLine = document.getElementById('youtubeStatusLine');
 const youtubePlayError = document.getElementById('youtubePlayError');
@@ -528,7 +532,6 @@ async function loadTwitchSettings() {
       throw new Error(payload.message || 'Unable to load Twitch settings');
     }
     twitchChannelInput.value = payload.data?.twitchChannel || '';
-    twitchNickInput.value = payload.data?.twitchNick || '';
     renderTwitchStatus(twitchLive);
   } catch (err) {
     setTwitchFeedback(`Failed to load settings: ${err.message}`);
@@ -563,7 +566,7 @@ async function loadTwitchLive() {
 }
 
 function renderTwitchStatus(data) {
-  twitchLive = data || {};
+  twitchLive = { ...twitchLive, ...(data || {}) };
   if (twitchStatusLine) {
     const channel = twitchLive.channel
       || (twitchChannelInput?.value || '').trim().replace(/^#/, '');
@@ -576,11 +579,13 @@ function renderTwitchStatus(data) {
     if (channel) {
       text += ` on #${channel}`;
     }
-    if (twitchLive.lastError) {
-      text += ` (${twitchLive.lastError})`;
-    }
     twitchStatusLine.textContent = text;
     twitchStatusLine.classList.toggle('seed-status--active', !!twitchLive.connected);
+  }
+  if (twitchIrcError) {
+    const err = String(twitchLive.lastError || '').trim();
+    twitchIrcError.hidden = !err;
+    twitchIrcError.textContent = err;
   }
   renderTwitchAccount();
   syncTwitchButtons();
@@ -588,29 +593,54 @@ function renderTwitchStatus(data) {
 }
 
 function twitchLoggedIn() {
-  return !!(twitchLive.refreshSet || twitchLive.oauthSet);
+  return !!(twitchLive.signedIn || twitchLive.refreshSet || twitchLive.oauthSet);
 }
 
 function renderTwitchAccount() {
-  if (!twitchAccountLine) return;
-  const nick = (twitchNickInput?.value || '').trim();
-  if (nick) {
-    twitchAccountLine.textContent = `Account: ${nick}`;
-  } else if (twitchLoggedIn()) {
-    twitchAccountLine.textContent = 'Account: logged in';
-  } else {
-    twitchAccountLine.textContent = 'Account: Not logged in';
+  const signedIn = twitchLoggedIn();
+  const account = String(twitchLive.account || twitchLive.nick || '').trim();
+  const login = String(twitchLive.login || '').trim().replace(/^@/, '');
+  const photo = String(twitchLive.photo || '').trim();
+  let state = 'out';
+  if (signedIn && account) state = 'in';
+  else if (signedIn) state = 'wait';
+  if (twitchSessionCard) {
+    twitchSessionCard.dataset.state = state;
+  }
+  if (twitchSessionName) {
+    twitchSessionName.textContent = account || (signedIn ? 'Logged in' : 'Not signed in');
+  }
+  if (twitchSessionHandle) {
+    twitchSessionHandle.textContent = login ? `@${login}` : '';
+    twitchSessionHandle.hidden = !login;
+  }
+  if (twitchSessionState) {
+    if (state === 'in') {
+      twitchSessionState.textContent = 'This account is the bot.';
+    } else if (state === 'wait') {
+      twitchSessionState.textContent = 'Logged in. Connect to sit in chat.';
+    } else {
+      twitchSessionState.textContent = 'No Twitch bot login. Chat commands need a bot.';
+    }
+  }
+  if (twitchSessionPhoto) {
+    if (youtubePhotoOk(photo)) {
+      twitchSessionPhoto.innerHTML = `<img src="${escapeHtml(photo)}" alt="">`;
+    } else {
+      const letter = (account || login || '?').slice(0, 1).toUpperCase();
+      twitchSessionPhoto.textContent = state === 'out' ? '' : letter;
+      if (state === 'out') twitchSessionPhoto.innerHTML = '';
+    }
   }
 }
 
 function syncTwitchButtons() {
   const channel = (twitchChannelInput?.value || '').trim();
-  const nick = (twitchNickInput?.value || '').trim();
   if (twitchConnectButton) {
     twitchConnectButton.disabled = !(twitchLoggedIn() && channel);
   }
   if (twitchLogoutButton) {
-    twitchLogoutButton.disabled = !(twitchLoggedIn() || nick);
+    twitchLogoutButton.disabled = !twitchLoggedIn();
   }
 }
 
@@ -655,9 +685,6 @@ async function saveTwitchSettings() {
     throw new Error(payload.message || 'Unable to save Twitch settings');
   }
   twitchChannelInput.value = payload.data?.twitchChannel || body.twitchChannel;
-  if (twitchNickInput) {
-    twitchNickInput.value = payload.data?.twitchNick || twitchNickInput.value;
-  }
 }
 
 async function postTwitch(path) {

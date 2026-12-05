@@ -2,7 +2,7 @@
 
 Open the Control Panel from the tray, then click the **Twitch** logo on the bottom row. The speech bubble next to it is Chat, the live messages. Login and connect are on the Twitch page, not in Chat.
 
-Log in as the **bot** account. Join channel and bot nick are separate so the bot can sit in someone else's chat. Most people use a second Twitch account, so chat shows the bot's name. Logging in as yourself also works: leave Join channel empty. Lines you type on Twitch as that same account still show in Chat and still run commands.
+Log in as the **bot** account. Join channel and the bot session are separate so the bot can sit in someone else's chat. Most people use a second Twitch account, so chat shows the bot's name. Logging in as yourself also works: leave Join channel empty. Lines you type on Twitch as that same account still show in Chat and still run commands.
 
 A Twitch login wears out after a few hours (the access token). JB2 stores a refresh token and signs in again before connecting. You do not paste tokens by hand.
 
@@ -11,7 +11,7 @@ Leave channel and token empty to skip chat. If channel and token are already in 
 ## Bot login
 
 1. Have a Twitch account for the bot. In the browser, log out of the streamer account first. If you stay logged in as the streamer, Twitch will approve that account and the bot will be you.
-2. Control Panel → Twitch: **Login with Twitch**. Approve as the **bot**. This tab comes back to the Twitch page. Bot nick is filled from that account. Join channel defaults to the same login if you left it empty. Chat connects after a successful login. The status line says IRC. Here that means Twitch chat.
+2. Control Panel → Twitch: **Login with Twitch**. Approve as the **bot**. This tab comes back to the Twitch page. The session card shows that account's name, `@login`, and profile picture. Join channel defaults to the same login if you left it empty. Chat connects after a successful login. The status line says IRC. Here that means Twitch chat.
 3. **Connect** / **Disconnect** from Control Panel if you need to drop or rejoin without logging in again. **Remove login** forgets the account so you can log in as someone else. Twitch still uses whichever account is signed in in this browser; switch accounts on that page.
 
 You do not need a Twitch developer app for that button. The app is built in (the login uses PKCE, S256). The redirect is always `http://localhost:<port>/api/twitch/callback` (default port `42420`). `localhost` means this PC. Register that URL on the app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) only if you own the Client ID and replaced the built-in app. A leftover `twitchClientSecret` in `jb2.sqlite` is sent on token exchange if present (Confidential apps).

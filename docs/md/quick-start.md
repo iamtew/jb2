@@ -61,7 +61,7 @@ The Control Panel opens. A row of icons along the bottom switches pages. Click t
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This is the Twitch page before anyone has logged in. The line at the top says **IRC: disconnected** (that means Twitch chat is not connected) and **Account: Not logged in**. The pill in the corner says **Needs Twitch** until chat is connected. **Join channel** is the chat JB2 should sit in: your Twitch name, with no `#` in front. **Bot nick** fills in after login. **Login** starts that login.
+This is the Twitch page before anyone has logged in. The line at the top says **IRC: disconnected** (that means Twitch chat is not connected). The **Session** card says **Not signed in**. The pill in the corner says **Needs Twitch** until chat is connected. **Join channel** is the chat JB2 should sit in: your Twitch name, with no `#` in front. After login the card shows the bot name and picture. **Login** starts that login.
 
 Most people use a second Twitch account as the bot, so chat shows the bot's name instead of the streamer talking to themselves. Logging in as yourself also works.
 

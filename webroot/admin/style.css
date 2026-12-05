@@ -1029,12 +1029,6 @@ body {
   max-width: 28rem;
 }
 
-#page-twitch #twitchNickInput {
-  width: 100%;
-  max-width: 28rem;
-  flex: 0 0 auto;
-}
-
 #page-twitch button:disabled {
   opacity: 0.45;
   cursor: default;

@@ -60,9 +60,9 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected) and **Account: Not logged in**. Join channel is the chat to sit in, your Twitch name with no `#`. Bot nick is empty until login. The highlighted icon on the bottom row is the Twitch logo.
+This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**. Join channel is the chat to sit in, your Twitch name with no `#`. After login the card shows the bot's name, `@login`, and profile picture. The highlighted icon on the bottom row is the Twitch logo.
 
-Join channel and bot nick are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
+Join channel and the bot account are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
 
 ## Settings
 
