@@ -19,7 +19,7 @@ Twitch `!sr` and Streamer.bot use the same song-request path as the Control Pane
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
-The Control Panel opens on the queue. The top bar is the player: time, current track, seek, play and skip, and a box to request a song. The list under it is what is still to come. **Music**, **Twitch**, and **JB2** along the bottom open the other pages. Twitch login is under **Twitch**; live chat is **Chat** in that same list. The pill in the corner reads **Needs Twitch** until chat is connected.
+The Control Panel opens on the queue. The top bar is the player: time, current track, seek, play and skip, and a box to request a song. The list under it is what is still to come. **Music**, **Twitch**, and **Jukeboks** along the bottom open the other pages. Twitch login is under **Twitch**; live chat is **Chat** in that same list. The pill in the corner reads **Needs Twitch** until chat is connected.
 
 ![Overlay Stage, placing the panel](../img/stage.png)
 
