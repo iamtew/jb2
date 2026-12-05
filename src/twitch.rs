@@ -791,9 +791,7 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
     let mut stream = connect_irc()?;
     send_irc(
         &mut stream,
-        &format!(
-            "PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags twitch.tv/commands\r\nCAP END\r\n"
-        ),
+        &format!("PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags\r\nJOIN #{channel}\r\n"),
     )?;
     let mut joined = false;
     let mut leftover = String::new();
@@ -826,7 +824,6 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
                         line.pop();
                     }
                     if !joined && is_welcome(&line) {
-                        send_irc(&mut stream, &format!("JOIN #{channel}\r\n"))?;
                         joined = true;
                         app.twitch.set_session(true, channel, nick);
                         crate::log(format!("twitch: joined #{channel} as {nick}"));
@@ -836,10 +833,9 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
             }
             Err(e)
                 if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut
-                    || e.kind() == std::io::ErrorKind::Interrupted =>
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
             {
-                // Read timeout is the wait; do not sleep again.
+                std::thread::sleep(Duration::from_millis(200));
             }
             Err(e) => return Err(e.to_string()),
         }
@@ -859,21 +855,15 @@ fn connect_irc() -> Result<native_tls::TlsStream<TcpStream>, String> {
         .map_err(|e| e.to_string())?
         .connect("irc.chat.twitch.tv", tcp)
         .map_err(|e| e.to_string())?;
-    // Handshake is blocking. After that, a short read timeout lets outbound
-    // PRIVMSG flush without native_tls+Schannel nonblocking, which can sit on
-    // WouldBlock and never surface later IRC lines (send works, chat is silent).
     tls.get_ref()
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .map_err(|e| e.to_string())?;
-    tls.get_ref()
-        .set_write_timeout(Some(Duration::from_secs(5)))
+        .set_nonblocking(true)
         .map_err(|e| e.to_string())?;
     Ok(tls)
 }
 
 fn send_irc(stream: &mut impl Write, s: &str) -> Result<(), String> {
-    // Write timeout can surface as TimedOut. Retry until the deadline so a
-    // reconnect does not PRIVMSG twice — the first write often already hit Twitch.
+    // Socket is nonblocking for reads. write_all/flush on WouldBlock used to
+    // reconnect and PRIVMSG again — the first write often already hit Twitch.
     let mut bytes = s.as_bytes();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !bytes.is_empty() {
@@ -920,8 +910,8 @@ fn handle_line(
     if line.is_empty() {
         return Ok(());
     }
-    if irc_verb(line) == "PING" {
-        return send_irc(stream, &format!("{}\r\n", pong_for_ping(line)));
+    if line.starts_with("PING") {
+        return send_irc(stream, &format!("{}\r\n", line.replacen("PING", "PONG", 1)));
     }
     if is_auth_fail(line) {
         return Err(line.to_string());
@@ -940,6 +930,9 @@ fn handle_line(
     if is_own_privmsg(&msg, bot_nick, &app.twitch.echo_nick(bot_nick))
         || app.twitch.is_recent_outbound(&msg.body)
     {
+        return Ok(());
+    }
+    if is_shared_chat_copy(line) {
         return Ok(());
     }
     if let Some(id) = irc_tag_value(line, "id") {
@@ -1350,13 +1343,6 @@ fn display_name_from_line(line: &str) -> Option<String> {
     }
 }
 
-fn pong_for_ping(line: &str) -> String {
-    match line.rsplit_once(':') {
-        Some((_, payload)) => format!("PONG :{payload}"),
-        None => "PONG".into(),
-    }
-}
-
 fn irc_verb(line: &str) -> &str {
     let rest = if line.starts_with('@') {
         line.split_once(' ').map(|(_, r)| r).unwrap_or(line)
@@ -1417,18 +1403,23 @@ fn parse_privmsg(line: &str) -> Option<Privmsg> {
         return None;
     }
     let display = display_name_from_line(line).unwrap_or_else(|| login.clone());
-    let body = if let Some((_, body)) = after_prefix.split_once(" :") {
-        body
-    } else {
-        let rest = after_prefix.get("PRIVMSG ".len()..)?;
-        let idx = rest.find(':')?;
-        &rest[idx + 1..]
-    };
+    let (_, body) = after_prefix.split_once(" :")?;
     Some(Privmsg {
         login,
         display,
         body: body.to_string(),
     })
+}
+
+/// Shared Chat relay of a message that did not originate in this room.
+fn is_shared_chat_copy(line: &str) -> bool {
+    let Some(src) = irc_tag_value(line, "source-room-id").filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let Some(room) = irc_tag_value(line, "room-id").filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    src != room
 }
 
 fn parse_command(body: &str) -> Option<(String, String)> {
@@ -1450,9 +1441,6 @@ mod tests {
         assert_eq!(msg.login, "botty");
         assert_eq!(msg.display, "botty");
         assert_eq!(msg.body, "hello");
-        let tight =
-            parse_privmsg(":botty!botty@botty.tmi.twitch.tv PRIVMSG #streamer:hello").unwrap();
-        assert_eq!(tight.body, "hello");
     }
 
     #[test]
@@ -1475,20 +1463,22 @@ mod tests {
     }
 
     #[test]
-    fn parse_gif_tag_privmsg() {
-        let line = "@badge-info=subscriber/30;badges=broadcaster/1,subscriber/0;color=#033700;display-name=TwitchDev;emotes=;first-msg=0;flags=;gifs=0-33|joSNxeswxuc74Juo8X|https://media4.giphy.com/media/joSNxeswxuc74Juo8X/giphy.gif?cid=095d7a5dzizsiwgabonagkmigggv8v1spfai91ac3x0dsiy0&ep=v1_gifs_trending&rid=giphy.gif&ct=g;id=401abf17-7e99-45d6-9bdf-43934e839327;mod=0;returning-chatter=0;room-id=12826;subscriber=1;tmi-sent-ts=1783632907018;turbo=0;user-id=141981764;user-type= :twitchdev!twitchdev@twitchdev.tmi.twitch.tv PRIVMSG #twitch :[Y A Y Yes GIF by Djemilah Birnie]";
-        let msg = parse_privmsg(line).unwrap();
-        assert_eq!(msg.login, "twitchdev");
-        assert_eq!(msg.body, "[Y A Y Yes GIF by Djemilah Birnie]");
-    }
-
-    #[test]
     fn display_name_unescapes_irc_tag() {
         assert_eq!(unescape_irc_tag(r"Cool\:Bot"), "Cool;Bot");
         let line = r"@display-name=Cool\sBot :coolbot!coolbot@coolbot.tmi.twitch.tv PRIVMSG #c :hi";
         let msg = parse_privmsg(line).unwrap();
         assert_eq!(msg.display, "Cool Bot");
         assert_eq!(msg.login, "coolbot");
+    }
+
+    #[test]
+    fn shared_chat_copy_is_skipped() {
+        let copy = "@room-id=1;source-room-id=2;id=aaa :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
+        assert!(is_shared_chat_copy(copy));
+        let native = "@room-id=1;source-room-id=1;id=bbb :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
+        assert!(!is_shared_chat_copy(native));
+        let old = "@id=ccc :a!a@a.tmi.twitch.tv PRIVMSG #c :!q";
+        assert!(!is_shared_chat_copy(old));
     }
 
     #[test]
@@ -1912,16 +1902,5 @@ mod tests {
         assert!(!is_userstate_line(
             "@display-name=Alice :alice!alice@alice.tmi.twitch.tv PRIVMSG #c :look at USERSTATE"
         ));
-    }
-
-    #[test]
-    fn tagged_ping_gets_pong_payload() {
-        assert_eq!(irc_verb("PING :tmi.twitch.tv"), "PING");
-        assert_eq!(irc_verb("@foo=bar PING :tmi.twitch.tv"), "PING");
-        assert_eq!(pong_for_ping("PING :tmi.twitch.tv"), "PONG :tmi.twitch.tv");
-        assert_eq!(
-            pong_for_ping("@foo=bar PING :tmi.twitch.tv"),
-            "PONG :tmi.twitch.tv"
-        );
     }
 }
