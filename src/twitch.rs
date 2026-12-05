@@ -791,7 +791,7 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
     let mut stream = connect_irc()?;
     send_irc(
         &mut stream,
-        &format!("PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags\r\nJOIN #{channel}\r\n"),
+        &format!("PASS {token}\r\nNICK {nick}\r\nCAP REQ :twitch.tv/tags twitch.tv/commands\r\n"),
     )?;
     let mut joined = false;
     let mut leftover = String::new();
@@ -824,6 +824,7 @@ fn run(app: &Arc<App>, channel: &str, oauth: &str, nick: &str, gen: u64) -> Resu
                         line.pop();
                     }
                     if !joined && is_welcome(&line) {
+                        send_irc(&mut stream, &format!("JOIN #{channel}\r\n"))?;
                         joined = true;
                         app.twitch.set_session(true, channel, nick);
                         crate::log(format!("twitch: joined #{channel} as {nick}"));
@@ -910,8 +911,8 @@ fn handle_line(
     if line.is_empty() {
         return Ok(());
     }
-    if line.starts_with("PING") {
-        return send_irc(stream, &format!("{}\r\n", line.replacen("PING", "PONG", 1)));
+    if irc_verb(line) == "PING" {
+        return send_irc(stream, &format!("{}\r\n", pong_for_ping(line)));
     }
     if is_auth_fail(line) {
         return Err(line.to_string());
@@ -1343,6 +1344,13 @@ fn display_name_from_line(line: &str) -> Option<String> {
     }
 }
 
+fn pong_for_ping(line: &str) -> String {
+    match line.rsplit_once(':') {
+        Some((_, payload)) => format!("PONG :{payload}"),
+        None => "PONG".into(),
+    }
+}
+
 fn irc_verb(line: &str) -> &str {
     let rest = if line.starts_with('@') {
         line.split_once(' ').map(|(_, r)| r).unwrap_or(line)
@@ -1460,6 +1468,14 @@ mod tests {
         assert_eq!(msg.login, "alice");
         assert_eq!(msg.display, "Alice");
         assert_eq!(msg.body, "hi");
+    }
+
+    #[test]
+    fn parse_gif_tag_privmsg() {
+        let line = "@badge-info=subscriber/30;badges=broadcaster/1,subscriber/0;color=#033700;display-name=TwitchDev;emotes=;first-msg=0;flags=;gifs=0-33|joSNxeswxuc74Juo8X|https://media4.giphy.com/media/joSNxeswxuc74Juo8X/giphy.gif?cid=095d7a5dzizsiwgabonagkmigggv8v1spfai91ac3x0dsiy0&ep=v1_gifs_trending&rid=giphy.gif&ct=g;id=401abf17-7e99-45d6-9bdf-43934e839327;mod=0;returning-chatter=0;room-id=12826;subscriber=1;tmi-sent-ts=1783632907018;turbo=0;user-id=141981764;user-type= :twitchdev!twitchdev@twitchdev.tmi.twitch.tv PRIVMSG #twitch :[Y A Y Yes GIF by Djemilah Birnie]";
+        let msg = parse_privmsg(line).unwrap();
+        assert_eq!(msg.login, "twitchdev");
+        assert_eq!(msg.body, "[Y A Y Yes GIF by Djemilah Birnie]");
     }
 
     #[test]
@@ -1902,5 +1918,16 @@ mod tests {
         assert!(!is_userstate_line(
             "@display-name=Alice :alice!alice@alice.tmi.twitch.tv PRIVMSG #c :look at USERSTATE"
         ));
+    }
+
+    #[test]
+    fn tagged_ping_gets_pong_payload() {
+        assert_eq!(irc_verb("PING :tmi.twitch.tv"), "PING");
+        assert_eq!(irc_verb("@foo=bar PING :tmi.twitch.tv"), "PING");
+        assert_eq!(pong_for_ping("PING :tmi.twitch.tv"), "PONG :tmi.twitch.tv");
+        assert_eq!(
+            pong_for_ping("@foo=bar PING :tmi.twitch.tv"),
+            "PONG :tmi.twitch.tv"
+        );
     }
 }
