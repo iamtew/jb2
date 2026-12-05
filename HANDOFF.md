@@ -1,79 +1,71 @@
-# Internal player handoff
+# Internal speaker as product default
 
-Landed on `master`. Operator switch, off by default.
+Campaign on `master`. Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.md](AGENTS.md). Audio foot-gun: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
 
-Pear stays the default speaker. Public README / Quick Start stay pear-only.
+## Goal
 
-Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
+JB2 plays YouTube audio itself. Operators install JB2 + WebView2 Runtime, Login if age-gated, and stream. Pear-desktop is an **optional fallback** behind the YouTube tab checkbox, not a setup step. Stream Deck / Streamer.bot keep talking to JB2 on port 42420 (`/cmd/jb/*` and `/cmd/ytmd/*`).
 
-## Current
+## Chosen
 
-Levels 0–7 landed, plus a foot-gun pass. Switch lives on Control Panel **YouTube**. Login is a visible WebView2; cookies are `youtube.cookies` beside sqlite.
+- New / empty stores: `internalPlayer` default **on**.
+- Existing `jb2.sqlite` with `false` is **not** migrated. This box stays pear until Meat Bag flips the YouTube tab and Restarts.
+- Pear stays in the tree as fallback (`applied` false): Allow, JWT, queue slave, overlay WS 26538.
+- HTTP API stays. `/cmd/ytmd/*` is a compatibility alias onto the current speaker, not “talk to pear directly”.
 
-Speaker routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until restart. Seed add/remove stay on the local hub. Seek is the original Range GET + rodio `try_seek`. Admin seek bar ignores SSE ticks while the thumb is down. `n` unwraps even without `s`. `lastError` is real.
+## Non-goals (this campaign)
 
-Tray **Restart** stops HTTP, drops the single-instance mutex, spawns this exe, then quits. Internal queue is JB2’s list: play by index, previous/current/next on the panel, new rodio sink per track, `event: queue` refresh on auto-advance. Volume pill next to Chat cmds; `internalVolume` 0–100 on config, rodio `set_volume`; pear only gets existing `POST /api/v1/volume`.
+- Delete pear client, queue slave, `-ytmd_host` / `-ytmd_port`, or overlay 26538 WS.
+- Live speaker switch without Restart.
+- Likes, shuffle, repeat, fullscreen, mute, gapless, video on stream.
+- Any “robustness” rewrite of [`src/ytplay/audio.rs`](src/ytplay/audio.rs) Range / seek fill.
 
-Cookie-only InnerTube failed the bot-check live-check. WEB posts send **SAPISIDHASH** + Origin. Login window opens YouTube Music after SAPISID so Music cookies exist. YouTube tab shows a session card (channel, @handle, email, photo). Play errors stay off the speaker line.
+## Phases
 
-**Stream rejected** was the googlevideo Range probe plus Music Origin on ANDROID/TV (player 400). Play now takes plaintext AAC from IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first, WEB_REMIX last. No preflight GET. googlevideo always sends Range.
-
-**Next (code):** none from this slice.
-
-**Next (Meat Bag):** Restart JB2, play a few queued tracks. Also still: tray Restart, volume pill.
-
-Agents: update this file when a slice lands. Keep the spec in sync.
-
-## Levels
-
-| Level | Status | Done when |
+| Phase | Status | Done when |
 |-------|--------|-----------|
-| 0 docs | done | This file, spec, AGENTS note. |
-| 1 switch | done | `internalPlayer` default false. Off = pear. On = skip pear. |
-| 2 play one | done | Hidden WebView2 cipher unwrap, InnerTube player, rodio AAC, pause/seek, `event: song`. |
-| 3 search / !sr | done | InnerTube search + songrequest + Add/Now. Watch URLs as audio. |
-| 4 queue / seed | done | Local queue only. Next/prev/seed. No pear queue writes. |
-| 5 overlay | done | Overlay + admin now-playing from `/api/events` `song` when internal. |
-| 6 YouTube tab | done | Control Panel tab owns the switch, status, Login / Remove login. Settings checkbox is gone. |
-| 7 session | done | Netscape cookies + SAPISIDHASH. Login dumps SAPISID then Music. Card from `account_menu`. |
+| 0 charter | landed | This file + AGENTS note the campaign. |
+| 1 HTTP compat | not started | Internal `/cmd/ytmd` maps toggle-play, ±10s, volume. `seed_status` reads the hub. |
+| 2 default on | not started | New/empty store default true (`serde default_true`). Stored `false` stays false. |
+| 3 product copy | not started | README, docs site, Home/About/YouTube tab: JB2 plays audio; pear is optional fallback. |
+| 4 live check | Meat Bag | This box: speaker on → Restart → two+ tracks, overlay, `!sr`, dock seek/volume, `/cmd/jb/songinfo` + `/cmd/ytmd/next`. |
 
-128 unit tests green at last land. Live stream check: Login → card shows channel → play without LOGIN_REQUIRED.
+**Next (code):** phase 1.
 
-## Speaker (chosen)
+**Next (Meat Bag):** after phase 2+3, live check above. Silence or 403 → `git checkout <last-playing> -- src/ytplay/audio.rs`. Do not rewrite Range fill.
+
+Agents: update the phase table when a slice lands. Keep the spec in sync.
+
+## Regression watch
+
+Live audio is the play check. Unit tests passing is not.
+
+2026-12-05: seek-bar “robustness” set `want` on decoder `SeekFrom::End`, restarted googlevideo Range at EOF, 403, no music. Restore from the last commit that actually played.
+
+Do not stack seek-coalesce / fill-loop rewrites on a working stream.
+
+## Speaker (landed, levels 0–7)
 
 Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in a **hidden** 1×1 WebView2 → rodio (AAC in MP4 only). No YouTube UI. Viz is WASAPI loopback on the default device.
 
-Out of scope: IFrame as decoder, mpv/yt-dlp sidecar, plugin loader, replacing pear as the default.
+Routing follows `applied` (boot snapshot). sqlite `internalPlayer` is the tab checkbox until Restart. Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
 
-Cipher WebView2 is **not** the login window. Login (level 7) is a **visible** WebView2. Two jobs, two views.
+`#youtube` owns the switch (`POST /api/config`). Status is `GET /api/internal/status`. Overlay/admin pick the feed from `GET /api/ytmd` (`internalPlayer: true` → SSE `event: song` + `/api/internal/now`; else 26538 WS).
 
-## Control Panel tab (level 6)
+## Session
 
-`#youtube` mirrors Twitch. Switch is `POST /api/config` `{internalPlayer}`. Status is `GET /api/internal/status` (`internalPlayer`, `applied`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError`). “Restart to apply” when sqlite ≠ process snapshot. Do not scrape `/api/ytmd`.
-
-## Session (level 7)
-
-Unsigned InnerTube still works with no file. Age-gated / `LOGIN_REQUIRED` need Login.
+Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need Login.
 
 1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks the **channel that should play music**. After SAPISID, the window loads YouTube Music, then they close it.
-2. Poll cookies (`music.youtube.com`, `youtube.com`, `www.youtube.com`, `google.com`, `accounts.google.com`) until `SAPISID` / `__Secure-3PAPISID`.
-3. Write Netscape `youtube.cookies` beside `jb2.sqlite`. Never git. Never `public_json`.
-4. InnerTube WEB posts send `Cookie` plus `Authorization: SAPISIDHASH …` and Origin. Cipher unwrap stays the hidden `sig` view.
-5. Channel name, handle, email, photo from InnerTube `account/account_menu`.
-6. **Remove login** (`POST /api/internal/logout`) deletes the file, clears the in-memory header, and flags the next login window to `DeleteAllCookies` on the WebView2 profile. The netscape file is not the login WebView store; without that wipe, Login opens already signed in. Does not flip `internalPlayer`.
+2. Poll cookies until `SAPISID` / `__Secure-3PAPISID`. Write Netscape `youtube.cookies`. Never git. Never `public_json`.
+3. **Remove login** deletes the file, clears the in-memory header, and flags the next login window to `DeleteAllCookies`. Does not flip `internalPlayer`.
 
-No pasted cookies. No Google OAuth client in JB2. One cookie file. Cookie-only failed LOGIN_REQUIRED; SAPISIDHASH is required.
+## Known gaps
 
-## Known gaps (code already landed)
-
-- Restart required after toggling `internalPlayer`. Routing follows `applied`. Live switch is YAGNI until someone hates the restart.
+- Restart required after toggling `internalPlayer`.
 - Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play.
-- rodio/symphonia: AAC in MP4 only. Opus/WebM is skipped on purpose.
-- `GET /api/internal/player-script` is `204` until InnerTube has fetched player JS (`prime` on first play or first script poll).
-- `event: song` only after the internal hub has actually played (`generation > 0`) so pear mode is not spammed.
-- Overlay/admin: internal uses SSE `song` + `GET /api/internal/now`. Pear still uses 26538 WS. Overlay/admin still pick the feed from `/api/ytmd` (the YouTube tab does not).
-- Live check still needed: Restart from the tray, two-plus queued tracks with audio, volume pill.
-- **Do not "harden" googlevideo Range / rodio seek** without a live play. 2026-12-05: seek-bar robustness set `want` on `SeekFrom::End`, restarted Range at EOF, 403, no audio. Restore is `git checkout <last-playing> -- src/ytplay/audio.rs`. Rule: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
+- rodio/symphonia: AAC in MP4 only. Opus/WebM skipped on purpose.
+- like / dislike / shuffle / repeat / fullscreen / mute stay `"command not used"` on the internal speaker.
 
 ## Files
 
@@ -88,6 +80,6 @@ No pasted cookies. No Google OAuth client in JB2. One cookie file. Cookie-only f
 | [`webroot/admin/app.js`](webroot/admin/app.js) | flag save; SSE `song` when `/api/ytmd` says internal |
 | [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
 
-## Out of scope until a later line says otherwise
+## Later (not this campaign)
 
-Likes, shuffle, fullscreen, gapless, video on stream, library/liked playlists as a product, plugin loader, documenting this in Quick Start.
+Delete pear client, queue slave, CLI ytmd host/port, overlay 26538 WS. Split InnerTube parsers out of `src/ytmd/`. Only after internal has been the daily speaker without a fallback need.
