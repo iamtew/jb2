@@ -1,0 +1,324 @@
+//! Optional Google session for InnerTube. Netscape file beside sqlite, one Cookie header.
+
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+const ACCOUNT_URL: &str = "https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false";
+
+#[derive(Clone, Debug, Default)]
+pub struct CookieRow {
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub expires: i64,
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Snapshot {
+    pub signed_in: bool,
+    pub account: String,
+}
+
+struct Slot {
+    path: PathBuf,
+    cookie: String,
+    account: String,
+}
+
+static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
+
+pub fn bind(path: PathBuf) {
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let rows = parse_netscape(&text);
+    let cookie = cookie_header_from(&rows);
+    let mut slot = SLOT.lock().expect("youtube session");
+    *slot = Some(Slot {
+        path,
+        cookie: cookie.clone(),
+        account: String::new(),
+    });
+    drop(slot);
+    if looks_ready(&rows) {
+        refresh_account();
+    }
+}
+
+pub fn snapshot() -> Snapshot {
+    let slot = SLOT.lock().expect("youtube session");
+    match slot.as_ref() {
+        Some(s) if looks_ready_header(&s.cookie) => Snapshot {
+            signed_in: true,
+            account: s.account.clone(),
+        },
+        _ => Snapshot::default(),
+    }
+}
+
+pub fn cookie_header() -> Option<String> {
+    let slot = SLOT.lock().expect("youtube session");
+    slot.as_ref()
+        .map(|s| s.cookie.clone())
+        .filter(|c| !c.is_empty())
+}
+
+pub fn logout() {
+    let mut slot = SLOT.lock().expect("youtube session");
+    if let Some(s) = slot.as_mut() {
+        let _ = fs::remove_file(&s.path);
+        s.cookie.clear();
+        s.account.clear();
+    }
+}
+
+pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
+    if !looks_ready(rows) {
+        return Err("YouTube login did not finish (no SAPISID cookie)".into());
+    }
+    let text = write_netscape(rows);
+    let cookie = cookie_header_from(rows);
+    {
+        let mut slot = SLOT.lock().expect("youtube session");
+        let s = slot
+            .as_mut()
+            .ok_or_else(|| "youtube session path not set".to_string())?;
+        fs::write(&s.path, text).map_err(|e| format!("youtube cookies: {e}"))?;
+        s.cookie = cookie;
+        s.account.clear();
+    }
+    refresh_account();
+    Ok(())
+}
+
+pub fn looks_ready(rows: &[CookieRow]) -> bool {
+    rows.iter().any(|r| is_session_cookie(&r.name))
+}
+
+fn looks_ready_header(header: &str) -> bool {
+    header.split(';').any(|part| {
+        let name = part.trim().split('=').next().unwrap_or("");
+        is_session_cookie(name)
+    })
+}
+
+fn is_session_cookie(name: &str) -> bool {
+    name == "SAPISID" || name == "__Secure-3PAPISID"
+}
+
+fn cookie_header_from(rows: &[CookieRow]) -> String {
+    let mut map = HashMap::new();
+    for row in rows {
+        if row.name.is_empty() {
+            continue;
+        }
+        map.insert(row.name.clone(), row.value.clone());
+    }
+    let mut parts: Vec<_> = map
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    parts.sort();
+    parts.join("; ")
+}
+
+pub fn parse_netscape(text: &str) -> Vec<CookieRow> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || (line.starts_with('#') && !line.starts_with("#HttpOnly_")) {
+            continue;
+        }
+        let http_only = line.starts_with("#HttpOnly_");
+        let raw = if http_only {
+            &line["#HttpOnly_".len()..]
+        } else {
+            line
+        };
+        let cols: Vec<&str> = raw.split('\t').collect();
+        if cols.len() < 7 {
+            continue;
+        }
+        out.push(CookieRow {
+            domain: cols[0].to_string(),
+            path: cols[2].to_string(),
+            secure: cols[3].eq_ignore_ascii_case("TRUE"),
+            expires: cols[4].parse().unwrap_or(0),
+            name: cols[5].to_string(),
+            value: cols[6].to_string(),
+        });
+        let _ = http_only;
+    }
+    out
+}
+
+fn write_netscape(rows: &[CookieRow]) -> String {
+    let mut out = String::from("# Netscape HTTP Cookie File\n# JB2 YouTube session. Not for git.\n");
+    for row in rows {
+        let flag = if row.domain.starts_with('.') { "TRUE" } else { "FALSE" };
+        let secure = if row.secure { "TRUE" } else { "FALSE" };
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            row.domain, flag, row.path, secure, row.expires, row.name, row.value
+        ));
+    }
+    out
+}
+
+fn refresh_account() {
+    let Some(cookie) = cookie_header() else {
+        return;
+    };
+    let body = serde_json::json!({
+        "context": {
+            "client": {
+                "clientName": "WEB_REMIX",
+                "clientVersion": "1.20250409.01.00",
+                "hl": "en"
+            }
+        }
+    });
+    let Ok(resp) = ureq::post(ACCOUNT_URL)
+        .set("Content-Type", "application/json")
+        .set("User-Agent", crate::ytmd::INNERTUBE_UA)
+        .set("Origin", "https://music.youtube.com")
+        .set("Cookie", &cookie)
+        .set("X-Goog-Api-Format-Version", "2")
+        .timeout(Duration::from_secs(15))
+        .send_json(body)
+    else {
+        return;
+    };
+    let Ok(v) = resp.into_json::<Value>() else {
+        return;
+    };
+    if let Some(name) = account_name_from(&v) {
+        if let Ok(mut slot) = SLOT.lock() {
+            if let Some(s) = slot.as_mut() {
+                s.account = name;
+            }
+        }
+    }
+}
+
+pub fn account_name_from(v: &Value) -> Option<String> {
+    if let Some(obj) = v.as_object() {
+        if let Some(name) = obj.get("accountName") {
+            if let Some(s) = name.get("simpleText").and_then(Value::as_str) {
+                let s = s.trim();
+                if !s.is_empty() {
+                    return Some(s.to_string());
+                }
+            }
+            if let Some(s) = name
+                .get("runs")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|r| r.get("text"))
+                .and_then(Value::as_str)
+            {
+                let s = s.trim();
+                if !s.is_empty() {
+                    return Some(s.to_string());
+                }
+            }
+        }
+        for child in obj.values() {
+            if let Some(s) = account_name_from(child) {
+                return Some(s);
+            }
+        }
+    } else if let Some(arr) = v.as_array() {
+        for child in arr {
+            if let Some(s) = account_name_from(child) {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+pub fn cookie_path_for(store_path: &Path) -> PathBuf {
+    store_path.with_file_name("youtube.cookies")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn netscape_roundtrip_and_sapisid_header() {
+        let rows = vec![
+            CookieRow {
+                domain: ".youtube.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 2000000000,
+                name: "SAPISID".into(),
+                value: "abc".into(),
+            },
+            CookieRow {
+                domain: ".youtube.com".into(),
+                path: "/".into(),
+                secure: true,
+                expires: 2000000000,
+                name: "SID".into(),
+                value: "xyz".into(),
+            },
+        ];
+        assert!(looks_ready(&rows));
+        let text = write_netscape(&rows);
+        let parsed = parse_netscape(&text);
+        assert_eq!(parsed.len(), 2);
+        let header = cookie_header_from(&parsed);
+        assert!(header.contains("SAPISID=abc"));
+        assert!(header.contains("SID=xyz"));
+    }
+
+    #[test]
+    fn account_name_from_menu() {
+        let v = json!({
+            "actions": [{
+                "openPopupAction": {
+                    "popup": {
+                        "multiPageMenuRenderer": {
+                            "header": {
+                                "activeAccountHeaderRenderer": {
+                                    "accountName": { "simpleText": "Mikael" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }]
+        });
+        assert_eq!(account_name_from(&v).as_deref(), Some("Mikael"));
+    }
+
+    #[test]
+    fn logout_deletes_cookie_file() {
+        let dir = std::env::temp_dir().join(format!("jb2-yt-sess-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("youtube.cookies");
+        let rows = vec![CookieRow {
+            domain: ".youtube.com".into(),
+            path: "/".into(),
+            secure: true,
+            expires: 0,
+            name: "SID".into(),
+            value: "x".into(),
+        }];
+        fs::write(&path, write_netscape(&rows)).expect("write");
+        bind(path.clone());
+        assert!(cookie_header().unwrap().contains("SID=x"));
+        logout();
+        assert!(!path.exists());
+        assert!(cookie_header().is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

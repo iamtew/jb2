@@ -1295,6 +1295,10 @@ impl Store {
         })
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn get(&self) -> Result<Config, String> {
         let guard = self.inner.lock().expect("config lock");
         Ok(guard.cfg.clone())

@@ -761,6 +761,9 @@ function renderYoutubeStatus(data) {
   if (internalPlayerInput && typeof data?.internalPlayer === 'boolean') {
     internalPlayerInput.checked = data.internalPlayer;
   }
+  if (youtubeLogoutButton) {
+    youtubeLogoutButton.disabled = !data?.signedIn;
+  }
 }
 
 async function loadYoutubePanel() {
@@ -795,6 +798,25 @@ if (internalPlayerInput) {
     try {
       await saveYoutubeSwitch();
       setYoutubeFeedback('Saved. Restart JB2 to apply the speaker.');
+    } catch (err) {
+      setYoutubeFeedback(err.message);
+    }
+  });
+}
+
+if (youtubeLogoutButton) {
+  youtubeLogoutButton.addEventListener('click', async () => {
+    if (!window.confirm('Remove the YouTube login? Age-gated tracks will fail until you sign in again. The speaker switch stays as it is.')) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/internal/logout', { method: 'POST' });
+      const payload = await response.json();
+      if (!response.ok || payload.exitCode !== 0) {
+        throw new Error(payload.message || 'Unable to remove YouTube login');
+      }
+      renderYoutubeStatus(payload.data || {});
+      setYoutubeFeedback('YouTube login removed.');
     } catch (err) {
       setYoutubeFeedback(err.message);
     }

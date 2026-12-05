@@ -93,6 +93,7 @@ impl App {
     pub fn new(store: Store, ytmd: Client, webroot: PathBuf) -> Arc<Self> {
         let events = EventBus::new();
         let player = ytplay::Hub::new(events.clone());
+        ytplay::session::bind(ytplay::session::cookie_path_for(store.path()));
         let loaded = store.get().ok();
         let overlay_live = loaded
             .as_ref()
@@ -380,6 +381,10 @@ Transfer-Encoding: chunked\r\n\
             ("GET", "/api/internal/player-script") => self.player_script(),
             ("GET", "/api/internal/now") => Dispatch::Json(200, Envelope::ok_data(self.player.now())),
             ("GET", "/api/internal/status") => Dispatch::Json(200, Envelope::ok_data(self.internal_status())),
+            ("POST", "/api/internal/logout") => {
+                ytplay::session::logout();
+                Dispatch::Json(200, Envelope::ok_data(self.internal_status()))
+            }
             ("GET", "/api/overlay") => self.overlay_get(),
             ("GET", "/api/audio") => Dispatch::Json(200, Envelope::ok_data(self.audio.snapshot())),
             ("GET", "/api/audio/devices") => {
@@ -435,11 +440,12 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn internal_status(&self) -> Value {
+        let session = ytplay::session::snapshot();
         json!({
             "internalPlayer": self.internal_player(),
             "applied": self.applied_internal,
-            "signedIn": false,
-            "account": "",
+            "signedIn": session.signed_in,
+            "account": session.account,
             "lastError": "",
         })
     }

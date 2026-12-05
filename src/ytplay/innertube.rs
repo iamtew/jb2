@@ -135,11 +135,13 @@ impl Innertube {
         if self.player_js().is_some() {
             return;
         }
-        let Ok(resp) = ureq::get("https://music.youtube.com/")
-            .set("User-Agent", UA_WEB)
-            .set("Accept-Language", "en")
-            .timeout(Duration::from_secs(15))
-            .call()
+        let Ok(resp) = attach_cookie(
+            ureq::get("https://music.youtube.com/")
+                .set("User-Agent", UA_WEB)
+                .set("Accept-Language", "en")
+                .timeout(Duration::from_secs(15)),
+        )
+        .call()
         else {
             return;
         };
@@ -152,10 +154,12 @@ impl Innertube {
             }
         }
         if let Some(js_url) = extract_player_js_url(&text) {
-            if let Ok(js) = ureq::get(&js_url)
-                .set("User-Agent", UA_WEB)
-                .timeout(Duration::from_secs(20))
-                .call()
+            if let Ok(js) = attach_cookie(
+                ureq::get(&js_url)
+                    .set("User-Agent", UA_WEB)
+                    .timeout(Duration::from_secs(20)),
+            )
+            .call()
             {
                 if let Ok(js) = js.into_string() {
                     if let Some(sts) = extract_player_sts(&js) {
@@ -249,9 +253,11 @@ pub fn audio_get(
     start: u64,
 ) -> Result<(Box<dyn std::io::Read + Send>, Option<u64>, Option<f64>), String> {
     let web = ua == UA_WEB || ua == UA_TV;
-    let mut req = ureq::get(url)
-        .set("User-Agent", ua)
-        .timeout(Duration::from_secs(30));
+    let mut req = attach_cookie(
+        ureq::get(url)
+            .set("User-Agent", ua)
+            .timeout(Duration::from_secs(30)),
+    );
     if web {
         req = req
             .set("Origin", ORIGIN)
@@ -287,12 +293,21 @@ fn parse_byte_len(content_range: Option<&str>, content_length: Option<&str>, sta
         .map(|n| start.saturating_add(n))
 }
 
+fn attach_cookie(req: ureq::Request) -> ureq::Request {
+    match super::session::cookie_header() {
+        Some(c) => req.set("Cookie", &c),
+        None => req,
+    }
+}
+
 fn post_json(url: &str, body: Value, ua: Option<&str>) -> Result<Value, String> {
-    let mut req = ureq::post(url)
-        .set("Content-Type", "application/json")
-        .set("User-Agent", ua.unwrap_or(UA_WEB))
-        .set("X-Goog-Api-Format-Version", "2")
-        .timeout(Duration::from_secs(15));
+    let mut req = attach_cookie(
+        ureq::post(url)
+            .set("Content-Type", "application/json")
+            .set("User-Agent", ua.unwrap_or(UA_WEB))
+            .set("X-Goog-Api-Format-Version", "2")
+            .timeout(Duration::from_secs(15)),
+    );
     if ua == Some(UA_WEB) || ua == Some(UA_TV) {
         req = req.set("Origin", ORIGIN);
     }
@@ -324,10 +339,12 @@ fn resolve_stream(stream: &PickedStream) -> Result<String, String> {
 
 fn stream_alive(url: &str, ua: &str) -> bool {
     let web = ua == UA_WEB || ua == UA_TV;
-    let mut req = ureq::get(url)
-        .set("User-Agent", ua)
-        .set("Range", "bytes=0-2047")
-        .timeout(Duration::from_secs(8));
+    let mut req = attach_cookie(
+        ureq::get(url)
+            .set("User-Agent", ua)
+            .set("Range", "bytes=0-2047")
+            .timeout(Duration::from_secs(8)),
+    );
     if web {
         req = req
             .set("Origin", ORIGIN)

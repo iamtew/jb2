@@ -2,6 +2,7 @@
 
 mod audio;
 mod innertube;
+pub mod session;
 pub mod sig;
 
 use crate::events::EventBus;
