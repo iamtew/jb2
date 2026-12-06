@@ -178,6 +178,21 @@ html[data-theme="wine"] {
   --row: #3a182c;
 }
 
+/* Near-black CRT: phosphor green vs amber, charcoal not mint. */
+html[data-theme="cyber"] {
+  --page-bg: #050806;
+  --panel-bg: #101410;
+  --border: rgba(61, 255, 112, 0.42);
+  --text: #d4ead6;
+  --muted: #7a8c7e;
+  --cyan: #3dff70;
+  --orange: #ffb347;
+  --ink: #020403;
+  --control: #1a221c;
+  --field: #080a09;
+  --row: #141816;
+}
+
 * {
   box-sizing: border-box;
 }
