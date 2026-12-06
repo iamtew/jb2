@@ -120,7 +120,9 @@ const clearQueueOnRequestCheckbox = document.getElementById('clearQueueOnRequest
 const seedPlaylistList = document.getElementById('seedPlaylistList');
 const seedBusy = document.getElementById('seedBusy');
 const confirmDialog = document.getElementById('confirmDialog');
+const confirmDialogTitle = document.getElementById('confirmDialogTitle');
 const confirmDialogText = document.getElementById('confirmDialogText');
+const confirmDialogCancel = document.getElementById('confirmDialogCancel');
 const confirmDialogOk = document.getElementById('confirmDialogOk');
 const seedPage = document.getElementById('page-seed');
 const seedPurgeInFlight = new Set();
@@ -829,9 +831,16 @@ if (twitchDisconnectButton) {
   });
 }
 
-function confirmInApp(message, okLabel) {
+function confirmInApp(message, okLabel, opts) {
   if (!confirmDialog || !confirmDialogText || !confirmDialogOk) return Promise.resolve(false);
+  if (confirmDialog.open) return Promise.resolve(false);
+  const title = String(opts?.title || '').trim();
+  if (confirmDialogTitle) {
+    confirmDialogTitle.textContent = title;
+    confirmDialogTitle.hidden = !title;
+  }
   confirmDialogText.textContent = message;
+  if (confirmDialogCancel) confirmDialogCancel.textContent = opts?.cancelLabel || 'Cancel';
   confirmDialogOk.textContent = okLabel || 'OK';
   confirmDialog.returnValue = 'cancel';
   return new Promise((resolve) => {
@@ -858,6 +867,66 @@ if (twitchLogoutButton) {
 function setYoutubeFeedback(text) {
   if (youtubeFormFeedback) {
     youtubeFormFeedback.textContent = text;
+  }
+}
+
+const YT_LOGIN_PROMPT_KEY = 'jb2-youtube-login-prompt';
+let youtubeLoginPromptError = '';
+let youtubeStatusOnPause = false;
+
+function youtubeErrorNeedsLogin(err) {
+  const s = String(err || '').toLowerCase();
+  return s.includes('login_required') || s.includes('signed-in youtube') || s.includes('age-gated') || s.includes('age restricted');
+}
+
+function maybePromptYoutubeLogin(data) {
+  const signedIn = Boolean(data?.signedIn);
+  if (signedIn) {
+    try {
+      localStorage.removeItem(YT_LOGIN_PROMPT_KEY);
+    } catch (e) {}
+    youtubeLoginPromptError = '';
+    return;
+  }
+  if (!confirmDialog || confirmDialog.open) return;
+  const err = String(data?.lastError || '').trim();
+  let show = false;
+  try {
+    show = !localStorage.getItem(YT_LOGIN_PROMPT_KEY);
+  } catch (e) {
+    show = true;
+  }
+  if (!show && err && youtubeErrorNeedsLogin(err) && err !== youtubeLoginPromptError) {
+    show = true;
+  }
+  if (!show) return;
+  if (err && youtubeErrorNeedsLogin(err)) youtubeLoginPromptError = err;
+  promptYoutubeLogin();
+}
+
+async function promptYoutubeLogin() {
+  const ok = await confirmInApp(
+    'JB2 plays YouTube Music. Sign in so age-gated tracks and songs that require a Google session can play.',
+    'Login',
+    { title: 'Sign in to YouTube', cancelLabel: 'Not now' }
+  );
+  try {
+    localStorage.setItem(YT_LOGIN_PROMPT_KEY, '1');
+  } catch (e) {}
+  if (ok) startYoutubeLogin();
+}
+
+async function startYoutubeLogin() {
+  try {
+    const response = await fetch('/api/internal/login', { method: 'POST' });
+    const payload = await response.json();
+    if (!response.ok || payload.exitCode !== 0) {
+      throw new Error(payload.message || 'Unable to start YouTube login');
+    }
+    setYoutubeFeedback(payload.message || 'Login window opened. Pick the YouTube channel, then close it.');
+    watchYoutubeSession();
+  } catch (err) {
+    setYoutubeFeedback(err.message);
   }
 }
 
@@ -928,6 +997,7 @@ function renderYoutubeStatus(data) {
   if (account) {
     clearInterval(youtubeSessionPoll);
   }
+  maybePromptYoutubeLogin(data);
 }
 
 async function loadYoutubePanel() {
@@ -971,18 +1041,8 @@ if (internalMusicOnlyInput) {
 }
 
 if (youtubeLoginButton) {
-  youtubeLoginButton.addEventListener('click', async () => {
-    try {
-      const response = await fetch('/api/internal/login', { method: 'POST' });
-      const payload = await response.json();
-      if (!response.ok || payload.exitCode !== 0) {
-        throw new Error(payload.message || 'Unable to start YouTube login');
-      }
-      setYoutubeFeedback(payload.message || 'Login window opened. Pick the YouTube channel, then close it.');
-      watchYoutubeSession();
-    } catch (err) {
-      setYoutubeFeedback(err.message);
-    }
+  youtubeLoginButton.addEventListener('click', () => {
+    startYoutubeLogin();
   });
 }
 
@@ -1902,6 +1962,9 @@ function startAdminEvents() {
       isPlaying: !data.paused,
       position: data.position,
     });
+    const paused = Boolean(data.paused);
+    if (paused && !youtubeStatusOnPause) loadYoutubePanel();
+    youtubeStatusOnPause = paused;
   });
 }
 
@@ -3461,6 +3524,7 @@ refreshChatCmdsPill();
 fillCmdCooldownRows({});
 refreshNowPlayingFromProxy();
 refreshQueueFromProxy();
+loadYoutubePanel();
 refreshShuffleFromProxy();
 connectNowPlaying();
 startAdminEvents();

@@ -610,9 +610,10 @@
 
     <dialog id="confirmDialog" class="confirm-dialog">
       <form method="dialog" class="confirm-dialog__form">
+        <h2 id="confirmDialogTitle" class="confirm-dialog__title" hidden></h2>
         <p id="confirmDialogText" class="confirm-dialog__text"></p>
         <div class="confirm-dialog__actions">
-          <button value="cancel" type="submit">Cancel</button>
+          <button id="confirmDialogCancel" value="cancel" type="submit">Cancel</button>
           <button id="confirmDialogOk" class="confirm-dialog__ok" value="ok" type="submit">OK</button>
         </div>
       </form>
