@@ -1,6 +1,6 @@
 [package]
 name = "jb2"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2021"
 description = "JB2 — Jukeboks 2.0, Twitch song requests, in-process YouTube playback, and an OBS now-playing panel"
 license = "MIT"
