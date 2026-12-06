@@ -1985,7 +1985,8 @@ fn request_place_sentence(items: &[Value], now: &Value, video_id: &str) -> Optio
             .is_some_and(|id| id.eq_ignore_ascii_case(want))
     })?;
     let pos = tgt.saturating_sub(cur) + 1;
-    if tgt == cur {
+    // First matching id can sit before current when the same song is already in the list.
+    if tgt <= cur {
         return Some(" #1 in queue ~0:00 until play.".into());
     }
     let item_dur = |row: &Value| row.get("duration").and_then(|d| d.as_i64()).unwrap_or(0) as i32;
@@ -2417,6 +2418,14 @@ mod tests {
         assert_eq!(
             request_place_sentence(&items, &now, "new").as_deref(),
             Some(" #3 in queue ~4:20 until play.")
+        );
+        let replay = vec![
+            json!({"videoId": "old", "kind": "played", "duration": 90}),
+            json!({"videoId": "cur", "kind": "current", "duration": 180}),
+        ];
+        assert_eq!(
+            request_place_sentence(&replay, &now, "old").as_deref(),
+            Some(" #1 in queue ~0:00 until play.")
         );
     }
 
