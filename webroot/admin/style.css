@@ -208,6 +208,26 @@ html[data-theme="cyber-neon"] {
   --row: #100c18;
 }
 
+html[data-theme="cyber"] .now-playing,
+html[data-theme="cyber-neon"] .now-playing {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cyan) 35%, transparent);
+}
+
+html[data-theme="cyber"] .control-btn .icon,
+html[data-theme="cyber-neon"] .control-btn .icon {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--cyan) 55%, transparent));
+}
+
+html[data-theme="cyber"] #songRequestNow,
+html[data-theme="cyber-neon"] #songRequestNow {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 45%, transparent);
+}
+
+html[data-theme="cyber"] .tab.active,
+html[data-theme="cyber-neon"] .tab.active {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cyan) 40%, transparent);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -388,7 +408,7 @@ body {
   height: 16px;
   margin-top: -6px;
   border-radius: 50%;
-  background: var(--text);
+  background: var(--cyan);
   border: 0;
 }
 
@@ -403,7 +423,7 @@ body {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--text);
+  background: var(--cyan);
   border: 0;
 }
 
@@ -523,7 +543,7 @@ body {
 }
 
 .control-btn {
-  color: var(--text);
+  color: var(--cyan);
   min-height: var(--hit);
   min-width: 0;
   padding: 0;
@@ -535,6 +555,10 @@ body {
   height: 1.35rem;
 }
 
+.control-btn:hover:not([aria-disabled="true"]) {
+  color: color-mix(in srgb, white 28%, var(--cyan));
+}
+
 .control-btn.is-active {
   color: var(--cyan);
   border-color: var(--cyan);
@@ -543,6 +567,7 @@ body {
 
 .control-btn[aria-disabled="true"] {
   cursor: default;
+  color: var(--muted);
 }
 
 .tabs {
