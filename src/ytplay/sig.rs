@@ -14,15 +14,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 struct Job {
     payload: String,
-    reply: Sender<Result<(Option<String>, Option<String>), String>>,
+    reply: Sender<Result<(Option<String>, Option<String>, Option<String>, Option<String>), String>>,
 }
 
 static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 #[derive(Deserialize)]
-struct UnwrapOut {
+struct JobOut {
     s: Option<String>,
     n: Option<String>,
+    botguard: Option<String>,
+    pot: Option<String>,
     error: Option<String>,
 }
 
@@ -33,16 +35,44 @@ pub fn unwrap(
     if s.map(|v| v.is_empty()).unwrap_or(true) && n.map(|v| v.is_empty()).unwrap_or(true) {
         return Ok((None, None));
     }
+    let payload = serde_json::json!({ "s": s, "n": n }).to_string();
+    let (sig, nsig, _, _) = run_job(&payload, 20)?;
+    Ok((sig, nsig))
+}
+
+pub fn botguard_run(challenge: &serde_json::Value) -> Result<String, String> {
+    let payload = serde_json::json!({ "op": "botguard", "challenge": challenge }).to_string();
+    let (_, _, botguard, _) = run_job(&payload, 25)?;
+    botguard.filter(|s| !s.is_empty()).ok_or_else(|| "pot: empty botguard".to_string())
+}
+
+pub fn obtain_po_token(video_id: &str, integrity_js: &str) -> Result<String, String> {
+    let payload = serde_json::json!({
+        "op": "pot",
+        "videoId": video_id,
+        "integrity": integrity_js
+    })
+    .to_string();
+    let (_, _, _, pot) = run_job(&payload, 20)?;
+    pot.filter(|s| !s.is_empty()).ok_or_else(|| "pot: empty token".to_string())
+}
+
+fn run_job(
+    payload: &str,
+    timeout_secs: u64,
+) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
     let tx = JOBS
         .get()
         .ok_or_else(|| "cipher unwrap: WebView2 not started".to_string())?;
     let tx = tx.lock().map_err(|_| "cipher unwrap: lock")?;
     let (reply, rx) = mpsc::channel();
-    let payload = serde_json::json!({ "s": s, "n": n }).to_string();
-    tx.send(Job { payload, reply })
-        .map_err(|_| "cipher unwrap: sig thread gone")?;
+    tx.send(Job {
+        payload: payload.to_string(),
+        reply,
+    })
+    .map_err(|_| "cipher unwrap: sig thread gone")?;
     drop(tx);
-    rx.recv_timeout(Duration::from_secs(20))
+    rx.recv_timeout(Duration::from_secs(timeout_secs))
         .map_err(|_| "cipher unwrap: timeout")?
 }
 
@@ -183,7 +213,7 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(job) => {
                 let script = format!(
-                    "(async()=>{{try{{if(!window.jb2Unwrap)return{{error:'not ready'}};return await window.jb2Unwrap({});}}catch(e){{return{{error:String(e&&e.message||e)}};}}}})()",
+                    "(async()=>{{try{{if(!window.jb2Job)return{{error:'not ready'}};return await window.jb2Job({});}}catch(e){{return{{error:String(e&&e.message||e)}};}}}})()",
                     job.payload
                 );
                 let (done_tx, done_rx) = mpsc::channel();
@@ -230,16 +260,23 @@ fn pump() {
     }
 }
 
-fn parse_unwrap(raw: &str) -> Result<(Option<String>, Option<String>), String> {
+fn parse_unwrap(
+    raw: &str,
+) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
     let raw = raw.trim().trim_matches('"');
     let unescaped = raw.replace("\\\"", "\"").replace("\\\\", "\\");
-    let parsed: UnwrapOut = serde_json::from_str(&unescaped)
+    let parsed: JobOut = serde_json::from_str(&unescaped)
         .or_else(|_| serde_json::from_str(raw))
         .map_err(|e| format!("sig json: {e} {raw}"))?;
     if let Some(err) = parsed.error.filter(|e| !e.is_empty()) {
         return Err(err);
     }
-    Ok((empty_to_none(parsed.s), empty_to_none(parsed.n)))
+    Ok((
+        empty_to_none(parsed.s),
+        empty_to_none(parsed.n),
+        empty_to_none(parsed.botguard),
+        empty_to_none(parsed.pot),
+    ))
 }
 
 fn empty_to_none(s: Option<String>) -> Option<String> {

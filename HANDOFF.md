@@ -30,7 +30,7 @@ Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in
 
 Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
 
-`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. WEB_REMIX 141 403s (no poToken). Signed-in Premium 141 is TV embedded + cookies; 403 falls through to the next AAC.
+`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in Premium 141 is TVHTML5 + cookies, or WEB_REMIX with a GVS poToken from the hidden sig WebView.
 
 ## Session
 

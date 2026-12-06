@@ -49,8 +49,8 @@ impl Innertube {
 
     pub fn audio_urls(&self, video_id: &str) -> Result<Vec<PickedAudio>, String> {
         self.ensure_player_js();
-        // WEB googlevideo 403s without a poToken (itag 141 WEB_REMIX). Mobile
-        // plaintext is 140. Signed-in Premium 141 comes from TV + cookies.
+        // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
+        // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
         let signed_in = super::session::snapshot().signed_in;
         let mut attempts: Vec<(&str, Value, Option<&str>, SessionHdr)> = vec![
             (
@@ -81,13 +81,12 @@ impl Innertube {
         if signed_in {
             attempts.push((
                 PLAYER_URL_WWW,
-                self.tv_embedded(),
+                self.tvhtml5(),
                 Some(UA_TV),
                 SessionHdr::Www,
             ));
-        } else {
-            attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
         }
+        attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
         let mut last = "no playable audio URL from Innertube".to_string();
         let mut login = None;
         let mut reason = None;
@@ -139,27 +138,36 @@ impl Innertube {
                 }
             }
         }
-        ranked.sort_by(|a, b| {
-            web_cdn(a.1)
-                .cmp(&web_cdn(b.1))
-                .then_with(|| stream_order(&a.0, &b.0))
-        });
-        let play: Vec<(PickedStream, &'static str)> = ranked
+        ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
+        let need_web_141 = ranked
             .iter()
-            .filter(|(_, ua)| !web_cdn(ua))
-            .cloned()
-            .collect();
-        let ranked = if play.is_empty() { ranked } else { play };
+            .any(|(s, ua)| s.itag == 141 && web_cdn(ua))
+            && !ranked
+                .iter()
+                .any(|(s, ua)| s.itag == 141 && !web_cdn(ua));
+        let pot = if signed_in && need_web_141 {
+            mint_gvs_pot(video_id).ok()
+        } else {
+            None
+        };
         let mut out = Vec::new();
         for (stream, ua) in ranked {
             match resolve_stream(&stream) {
-                Ok(url) => out.push(PickedAudio {
-                    url,
-                    ua,
-                    itag: stream.itag,
-                    bitrate: stream.bitrate,
-                    label: format_audio_stream(stream.itag, stream.bitrate, &stream.quality),
-                }),
+                Ok(mut url) => {
+                    if web_cdn(ua) {
+                        let Some(p) = pot.as_deref() else {
+                            continue;
+                        };
+                        url = set_query(&url, "pot", p);
+                    }
+                    out.push(PickedAudio {
+                        url,
+                        ua,
+                        itag: stream.itag,
+                        bitrate: stream.bitrate,
+                        label: format_audio_stream(stream.itag, stream.bitrate, &stream.quality),
+                    });
+                }
                 Err(err) => last = err,
             }
         }
@@ -294,16 +302,13 @@ impl Innertube {
         })
     }
 
-    fn tv_embedded(&self) -> Value {
+    fn tvhtml5(&self) -> Value {
         json!({
             "client": {
-                "clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-                "clientVersion": "2.0",
+                "clientName": "TVHTML5",
+                "clientVersion": "7.20250722.16.00",
                 "hl": "en",
                 "gl": "US"
-            },
-            "thirdParty": {
-                "embedUrl": "https://www.youtube.com/"
             }
         })
     }
@@ -393,6 +398,131 @@ fn parse_byte_len(
 
 fn attach_cookie(req: ureq::Request) -> ureq::Request {
     super::session::attach_innertube(req)
+}
+
+const POT_API_KEY: &str = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
+const POT_REQUEST_KEY: &str = "O43z0dpjhgX20SCx4KAo";
+const POT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn mint_gvs_pot(video_id: &str) -> Result<String, String> {
+    let create = jnn_post(
+        "https://www.youtube.com/api/jnn/v1/Create",
+        &format!("[ \"{POT_REQUEST_KEY}\" ]"),
+    )?;
+    let challenge = parse_challenge_data(&create)?;
+    let botguard = sig::botguard_run(&challenge)?;
+    let gen = jnn_post(
+        "https://www.youtube.com/api/jnn/v1/GenerateIT",
+        &serde_json::to_string(&json!([POT_REQUEST_KEY, botguard])).map_err(|e| e.to_string())?,
+    )?;
+    let integrity = parse_integrity_js(&gen)?;
+    sig::obtain_po_token(video_id, &integrity)
+}
+
+fn jnn_post(url: &str, body: &str) -> Result<String, String> {
+    let resp = ureq::post(url)
+        .set("User-Agent", POT_UA)
+        .set("Accept", "application/json")
+        .set("Content-Type", "application/json+protobuf")
+        .set("x-goog-api-key", POT_API_KEY)
+        .set("x-user-agent", "grpc-web-javascript/0.1")
+        .timeout(Duration::from_secs(15))
+        .send_string(body)
+        .map_err(|e| format!("pot: {e}"))?;
+    if resp.status() >= 400 {
+        return Err(format!("pot HTTP {}", resp.status()));
+    }
+    resp.into_string()
+        .map_err(|e| format!("pot body: {e}"))
+}
+
+fn parse_challenge_data(raw: &str) -> Result<Value, String> {
+    let scrambled: Value = serde_json::from_str(raw).map_err(|e| format!("pot create: {e}"))?;
+    let arr = scrambled.as_array().ok_or("pot create: not array")?;
+    let challenge = if let Some(scr) = arr.get(1).and_then(Value::as_str) {
+        let text = descramble_challenge(scr)?;
+        serde_json::from_str::<Value>(&text).map_err(|e| format!("pot descramble: {e}"))?
+    } else {
+        arr.first().cloned().ok_or_else(|| "pot create: empty".to_string())?
+    };
+    let c = challenge.as_array().ok_or("pot challenge: not array")?;
+    let script = c
+        .get(1)
+        .and_then(Value::as_array)
+        .and_then(|a| a.iter().find_map(Value::as_str))
+        .unwrap_or("");
+    Ok(json!({
+        "messageId": c.first().and_then(Value::as_str).unwrap_or(""),
+        "interpreterJavascript": {
+            "privateDoNotAccessOrElseSafeScriptWrappedValue": script
+        },
+        "interpreterHash": c.get(3).and_then(Value::as_str).unwrap_or(""),
+        "program": c.get(4).and_then(Value::as_str).unwrap_or(""),
+        "globalName": c.get(5).and_then(Value::as_str).unwrap_or(""),
+        "clientExperimentsStateBlob": c.get(7).and_then(Value::as_str).unwrap_or("")
+    }))
+}
+
+fn parse_integrity_js(raw: &str) -> Result<String, String> {
+    let v: Value = serde_json::from_str(raw).map_err(|e| format!("pot generate: {e}"))?;
+    let b64 = v
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(Value::as_str)
+        .ok_or("pot generate: no token")?;
+    let bytes = yt_b64(b64)?;
+    let nums: Vec<String> = bytes.iter().map(|b| b.to_string()).collect();
+    Ok(format!("new Uint8Array([{}])", nums.join(",")))
+}
+
+fn descramble_challenge(scrambled: &str) -> Result<String, String> {
+    let bytes = yt_b64(scrambled)?;
+    let out: Vec<u8> = bytes.iter().map(|b| b.wrapping_add(97)).collect();
+    String::from_utf8(out).map_err(|_| "pot descramble: utf8".to_string())
+}
+
+fn yt_b64(s: &str) -> Result<Vec<u8>, String> {
+    let s = s.replace('-', "+").replace('_', "/").replace('.', "=");
+    let mut clean = String::with_capacity(s.len());
+    for c in s.chars() {
+        if !c.is_whitespace() {
+            clean.push(c);
+        }
+    }
+    while clean.len() % 4 != 0 {
+        clean.push('=');
+    }
+    let table = |c: u8| -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'),
+            b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes = clean.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 3 < bytes.len() {
+        if bytes[i] == b'=' {
+            break;
+        }
+        let a = table(bytes[i]).ok_or("pot b64")?;
+        let b = table(bytes[i + 1]).ok_or("pot b64")?;
+        out.push((a << 2) | (b >> 4));
+        if bytes[i + 2] != b'=' {
+            let c = table(bytes[i + 2]).ok_or("pot b64")?;
+            out.push((b << 4) | (c >> 2));
+            if bytes[i + 3] != b'=' {
+                let d = table(bytes[i + 3]).ok_or("pot b64")?;
+                out.push((c << 6) | d);
+            }
+        }
+        i += 4;
+    }
+    Ok(out)
 }
 
 fn attach_www(req: ureq::Request) -> ureq::Request {
@@ -965,6 +1095,12 @@ mod tests {
             abs_yt_url("/s/player/abc/player_es6.vflset/nl_NL/base.js"),
             "https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js"
         );
+    }
+
+    #[test]
+    fn yt_b64_and_descramble() {
+        assert_eq!(yt_b64("YQ==").expect("b64"), b"a");
+        assert_eq!(descramble_challenge("AA==").expect("scr"), "a");
     }
 
 }
