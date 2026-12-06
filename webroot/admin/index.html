@@ -460,23 +460,65 @@
           <div class="settings-block">
             <h4>Look</h4>
             <div class="settings-field">
-              <label for="themeSelect">Theme</label>
-              <select id="themeSelect">
-                <option value="">Default</option>
-                <option value="amber">Amber</option>
-                <option value="crimson">Crimson</option>
-                <option value="forest">Forest</option>
-                <option value="violet">Violet</option>
-                <option value="teal">Teal</option>
-                <option value="rose">Rose</option>
-                <option value="steel">Steel</option>
-                <option value="lime">Lime</option>
-                <option value="harbor">Harbor</option>
-                <option value="ember">Ember</option>
-                <option value="wine">Wine</option>
-                <option value="cyber">Cyber</option>
-                <option value="cyber-neon">Cyber Neon</option>
-              </select>
+              <span id="themeLabel">Theme</span>
+              <div class="theme-chips" role="group" aria-labelledby="themeLabel">
+                <button type="button" class="theme-chip theme-chip--default" data-theme-id="" aria-pressed="true">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Default
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="amber" data-theme="amber">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Amber
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="crimson" data-theme="crimson">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Crimson
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="forest" data-theme="forest">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Forest
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="violet" data-theme="violet">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Violet
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="teal" data-theme="teal">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Teal
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="rose" data-theme="rose">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Rose
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="steel" data-theme="steel">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Steel
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="lime" data-theme="lime">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Lime
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="harbor" data-theme="harbor">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Harbor
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="ember" data-theme="ember">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Ember
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="wine" data-theme="wine">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Wine
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="cyber" data-theme="cyber">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Cyber
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="cyber-neon" data-theme="cyber-neon">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Cyber Neon
+                </button>
+              </div>
             </div>
           </div>
           <div class="settings-block">

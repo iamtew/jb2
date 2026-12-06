@@ -29,7 +29,7 @@
 
 /* data-theme overrides the color tokens only. Missing attribute is Default.
    Each theme is its own room: shell hue, accent, and secondary all move. */
-html[data-theme="amber"] {
+[data-theme="amber"] {
   --page-bg: #1a1208;
   --panel-bg: #3a2a16;
   --border: rgba(255, 193, 77, 0.4);
@@ -42,7 +42,7 @@ html[data-theme="amber"] {
   --row: #2e2010;
 }
 
-html[data-theme="crimson"] {
+[data-theme="crimson"] {
   --page-bg: #12060a;
   --panel-bg: #3a1020;
   --border: rgba(255, 51, 85, 0.4);
@@ -55,7 +55,7 @@ html[data-theme="crimson"] {
   --row: #280c16;
 }
 
-html[data-theme="forest"] {
+[data-theme="forest"] {
   --page-bg: #07140c;
   --panel-bg: #143828;
   --border: rgba(61, 255, 160, 0.4);
@@ -68,7 +68,7 @@ html[data-theme="forest"] {
   --row: #102818;
 }
 
-html[data-theme="violet"] {
+[data-theme="violet"] {
   --page-bg: #120818;
   --panel-bg: #321c52;
   --border: rgba(192, 132, 252, 0.4);
@@ -81,7 +81,7 @@ html[data-theme="violet"] {
   --row: #241438;
 }
 
-html[data-theme="teal"] {
+[data-theme="teal"] {
   --page-bg: #041416;
   --panel-bg: #0c3838;
   --border: rgba(46, 240, 224, 0.4);
@@ -94,7 +94,7 @@ html[data-theme="teal"] {
   --row: #0a2c2c;
 }
 
-html[data-theme="rose"] {
+[data-theme="rose"] {
   --page-bg: #1a0c16;
   --panel-bg: #4a2040;
   --border: rgba(255, 77, 166, 0.4);
@@ -107,7 +107,7 @@ html[data-theme="rose"] {
   --row: #341428;
 }
 
-html[data-theme="steel"] {
+[data-theme="steel"] {
   --page-bg: #121418;
   --panel-bg: #2c323c;
   --border: rgba(214, 222, 238, 0.4);
@@ -120,7 +120,7 @@ html[data-theme="steel"] {
   --row: #222830;
 }
 
-html[data-theme="lime"] {
+[data-theme="lime"] {
   --page-bg: #121604;
   --panel-bg: #323e10;
   --border: rgba(214, 255, 58, 0.4);
@@ -134,7 +134,7 @@ html[data-theme="lime"] {
 }
 
 /* Cool water page, warm dock panels, ice vs lantern. */
-html[data-theme="harbor"] {
+[data-theme="harbor"] {
   --page-bg: #00303a;
   --panel-bg: #4e3d22;
   --border: rgba(62, 207, 255, 0.5);
@@ -149,7 +149,7 @@ html[data-theme="harbor"] {
 }
 
 /* Cool steel shell, gold vs fire. */
-html[data-theme="ember"] {
+[data-theme="ember"] {
   --page-bg: #0a1018;
   --panel-bg: #1a2838;
   --border: rgba(255, 194, 52, 0.42);
@@ -164,7 +164,7 @@ html[data-theme="ember"] {
 }
 
 /* Olive cellar page, burgundy panels, gold vs rose. */
-html[data-theme="wine"] {
+[data-theme="wine"] {
   --page-bg: #0c100c;
   --panel-bg: #4a1e36;
   --border: rgba(232, 196, 90, 0.42);
@@ -179,7 +179,7 @@ html[data-theme="wine"] {
 }
 
 /* Near-black CRT: phosphor on chrome only, amber second. */
-html[data-theme="cyber"] {
+[data-theme="cyber"] {
   --page-bg: #050505;
   --panel-bg: #0c0c0c;
   --border: rgba(52, 210, 96, 0.38);
@@ -194,7 +194,7 @@ html[data-theme="cyber"] {
 }
 
 /* Black CRT with electric cyan vs magenta. */
-html[data-theme="cyber-neon"] {
+[data-theme="cyber-neon"] {
   --page-bg: #04060c;
   --panel-bg: #0c0814;
   --border: rgba(0, 232, 255, 0.5);
@@ -210,7 +210,9 @@ html[data-theme="cyber-neon"] {
 
 html[data-theme="cyber"] .now-playing,
 html[data-theme="cyber-neon"] .now-playing {
-  box-shadow: 0 0 12px color-mix(in srgb, var(--cyan) 35%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
+    0 0 12px color-mix(in srgb, var(--cyan) 35%, transparent);
 }
 
 html[data-theme="cyber"] .control-btn .icon,
@@ -245,7 +247,7 @@ body {
   flex-direction: column;
   /* Accent into the top, secondary into the bottom. One wash for the whole window. */
   background: linear-gradient(
-    165deg,
+    155deg,
     color-mix(in srgb, var(--cyan) 22%, var(--page-bg)),
     var(--page-bg) 46%,
     color-mix(in srgb, var(--orange) 14%, var(--page-bg))
@@ -305,12 +307,13 @@ body {
 .now-playing,
 .panel {
   background: linear-gradient(
-    180deg,
+    165deg,
     color-mix(in srgb, var(--cyan) 14%, var(--panel-bg)),
     var(--panel-bg) 38%
   );
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
 }
 
 .now-playing {
@@ -701,7 +704,7 @@ body {
   min-height: var(--hit);
   padding: 0 10px;
   border-radius: 999px;
-  color: var(--muted);
+  color: var(--cyan);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -720,6 +723,7 @@ body {
 
 .cmd-pill.is-need {
   color: var(--muted);
+  border-color: color-mix(in srgb, var(--orange) 55%, transparent);
 }
 
 .tab-group {
@@ -1340,9 +1344,51 @@ body {
   margin-bottom: 4px;
 }
 
-#page-settings #themeSelect {
-  width: 14rem;
-  max-width: 100%;
+.theme-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit);
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+
+.theme-chip[aria-pressed="true"] {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.theme-chip__dots {
+  display: flex;
+  gap: 3px;
+}
+
+.theme-chip__dots i {
+  display: block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+
+.theme-chip__dots i:last-child {
+  background: var(--orange);
+}
+
+.theme-chip--default {
+  --cyan: #3ec8ff;
+  --orange: hsl(from var(--cyan) calc(h - 172) s calc(l * 0.89));
+  --text: #f4f5f7;
+  --field: #10161e;
+  --border: rgba(255, 255, 255, 0.14);
 }
 
 #page-settings .song-limits {

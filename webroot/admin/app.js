@@ -174,7 +174,7 @@ const cmdHistoryLog = document.getElementById('cmdHistoryLog');
 const importFileInput = document.getElementById('importFileInput');
 const importConfigButton = document.getElementById('importConfigButton');
 const importFeedback = document.getElementById('importFeedback');
-const themeSelect = document.getElementById('themeSelect');
+const themeChips = document.querySelectorAll('.theme-chip');
 const aboutVersion = document.getElementById('aboutVersion');
 
 let adminEvents = null;
@@ -3064,7 +3064,9 @@ function applyTheme(id) {
   } catch (_) {
     /* private mode */
   }
-  if (themeSelect) themeSelect.value = theme;
+  themeChips.forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.themeId === theme ? 'true' : 'false');
+  });
 }
 
 function initTheme() {
@@ -3077,9 +3079,9 @@ function initTheme() {
   applyTheme(stored);
 }
 
-if (themeSelect) {
-  themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
-}
+themeChips.forEach((btn) => {
+  btn.addEventListener('click', () => applyTheme(btn.dataset.themeId || ''));
+});
 
 if (showPreviousInput) {
   showPreviousInput.checked = readShowPrevious();
