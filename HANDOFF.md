@@ -12,7 +12,7 @@ None.
 
 Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear is gone. Stored `internalPlayer=false` migrates on. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are hub aliases on 42420.
 
-Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
+Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (narrow: group menus; wide: all page tabs, outline around groups; hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
 `just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts a **throwaway** JB2: temp sqlite, spare port, `-quiet`, `-bind 127.0.0.1`. Never reuse `:42420` or the Meat Bag store. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
 

@@ -268,9 +268,6 @@ function closeTabMenus() {
   document.querySelectorAll('.tab[aria-expanded="true"]').forEach((btn) => {
     btn.setAttribute('aria-expanded', 'false');
   });
-  document.querySelectorAll('.tab-menu').forEach((menu) => {
-    menu.hidden = true;
-  });
 }
 
 function markAdminNav(page) {
@@ -335,8 +332,6 @@ document.querySelectorAll('.tab[data-group]').forEach((btn) => {
     closeTabMenus();
     if (open) return;
     btn.setAttribute('aria-expanded', 'true');
-    const menu = document.getElementById(btn.getAttribute('aria-controls'));
-    if (menu) menu.hidden = false;
   });
 });
 

@@ -6,7 +6,7 @@ This is where you see the queue, connect Twitch chat, and change settings. Open 
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-Three labels along the bottom are groups: **Music** (Queue, Search, Seed), **Twitch** (Chat, Commands, login), and **Jukeboks** (Settings, YouTube, API, About). Click a group for the page list. Login is on the Twitch page, not in Chat. YouTube is the in-process speaker (on for new installs; see [YouTube](youtube.md)).
+The bottom bar is three groups: **Music** (Queue, Search, Seed), **Twitch** (Chat, Commands, login), and **Jukeboks** (Settings, YouTube, API, About). On a narrow window, click a group for the page list. On a wide window, every page is in the bar, with an outline around each group. Login is on the Twitch page, not in Chat. YouTube is the in-process speaker (on for new installs; see [YouTube](youtube.md)).
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 

@@ -480,6 +480,7 @@ body {
   padding: 0 var(--shell-right) var(--shell-bottom) var(--shell-left);
   background: transparent;
   overflow: visible;
+  container-type: inline-size;
 }
 
 .dock-compact-controls {
@@ -658,6 +659,7 @@ body {
 }
 
 .tab-menu {
+  display: none;
   position: absolute;
   bottom: 100%;
   left: 50%;
@@ -671,8 +673,8 @@ body {
   border-radius: var(--radius);
 }
 
-.tab-menu[hidden] {
-  display: none;
+.tab[aria-expanded="true"] + .tab-menu {
+  display: block;
 }
 
 .tab-menu__item {
@@ -703,6 +705,48 @@ body {
 .tab-menu__item.is-active {
   color: var(--cyan);
   background: var(--field);
+}
+
+@container (min-width: 52rem) {
+  .tab[data-group] {
+    display: none;
+  }
+
+  .tab-group {
+    display: flex;
+    margin-inline: 4px;
+    border: 1px solid color-mix(in srgb, var(--cyan) 40%, transparent);
+  }
+
+  .tab-menu {
+    display: flex;
+    position: static;
+    transform: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  .tab-menu__item {
+    width: auto;
+    padding: 0 12px;
+    gap: 6px;
+    border: 1px solid transparent;
+  }
+
+  .tab-menu__item span {
+    padding-left: 0;
+    margin-left: 0;
+    border-left: 0;
+  }
+
+  .tab-menu__item.is-active {
+    color: var(--cyan);
+    border-color: var(--cyan);
+    background: var(--field);
+  }
 }
 
 .page {

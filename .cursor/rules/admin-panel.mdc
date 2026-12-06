@@ -22,7 +22,9 @@ Seed: loading playlists or tracks needs an obvious busy state (animated progress
 
 ## Tab row
 
-Bottom row is three groups with full labels: Music, Twitch, Jukeboks. Each opens a menu of real pages (hashes unchanged). Do not put ten clipped labels on the bar.
+Narrow: three group buttons with full labels (Music, Twitch, Jukeboks). Each opens a menu of real pages (hashes unchanged). Do not put ten clipped labels on the bar.
+
+Wide: same groups, all page tabs in the bar, outline around each group. Hashes unchanged.
 
 ## Dialogs
 
