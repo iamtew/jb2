@@ -1,6 +1,6 @@
 # Agent notes
 
-Work on `master`. JB2 plays YouTube audio in-process. Stored `internalPlayer=false` is migrated on. Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
+Work on `master`. JB2 plays YouTube audio in-process. Spec: [docs/md/internal-player.md](docs/md/internal-player.md).
 
 Single-developer project. Do not create feature branches or pull requests unless explicitly asked.
 

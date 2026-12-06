@@ -10,7 +10,7 @@ None.
 
 ## Now
 
-Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Pear is gone. Stored `internalPlayer=false` migrates on. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are hub aliases on 42420.
+Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are player routes on 42420.
 
 Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (narrow: group menus; wide: all page tabs, outline around groups; hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
@@ -53,7 +53,7 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 | [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
 | [`src/ytm/`](src/ytm/) | catalog: InnerTube browse/search/playlist walkers, `/cmd/ytmd` path map |
 | [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
-| [`src/config.rs`](src/config.rs) | `internalPlayer` (always true after migrate), `internalMusicOnly`, `internalVolume` |
+| [`src/config.rs`](src/config.rs) | `internalPlayer` (on), `internalMusicOnly`, `internalVolume` |
 | [`src/server.rs`](src/server.rs) | `/api/internal/*`; `/cmd/ytmd` mapped to the hub |
 | [`src/tray.rs`](src/tray.rs) | process Restart; `-quiet`; boots hidden sig WebView2 |
 | [`scripts/docs-shots.ps1`](scripts/docs-shots.ps1) | `just screenshots` → `docs/img` |

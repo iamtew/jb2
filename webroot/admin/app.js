@@ -20,7 +20,7 @@ const commands = [
   { name: 'queue', path: '/cmd/ytmd/queue', methods: ['GET', 'POST', 'PATCH', 'DELETE'], description: 'Get queue info or modify the queue' },
   { name: 'queue-next', path: '/cmd/ytmd/queue/next', methods: ['GET'], description: 'Next queue row (unused)' },
   { name: 'queue-index', path: '/cmd/ytmd/queue/{index}', methods: ['PATCH', 'DELETE'], description: 'Move or remove a queue item by index' },
-  { name: 'search', path: '/cmd/ytmd/search', methods: ['POST'], description: 'Pear search (use /cmd/jb/search on the internal speaker)' },
+  { name: 'search', path: '/cmd/ytmd/search', methods: ['POST'], description: 'Search' },
   { name: 'chat-commands', path: '/cmd/jb/commands', methods: ['GET'], description: 'Twitch chat commands on/off status' },
   { name: 'chat-commands-on', path: '/cmd/jb/commands/on', methods: ['GET'], description: 'Enable Twitch chat commands' },
   { name: 'chat-commands-off', path: '/cmd/jb/commands/off', methods: ['GET'], description: 'Disable Twitch chat commands' },
@@ -1002,7 +1002,7 @@ function watchYoutubeSession() {
 
 if (youtubeLogoutButton) {
   youtubeLogoutButton.addEventListener('click', async () => {
-    if (!await confirmInApp('Remove the YouTube login? Age-gated tracks will fail until you sign in again. The speaker switch stays as it is.', 'Remove login')) {
+    if (!await confirmInApp('Remove the YouTube login? Age-gated tracks will fail until you sign in again.', 'Remove login')) {
       return;
     }
     try {

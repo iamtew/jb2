@@ -4,8 +4,6 @@ JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then *
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-A settings file that still had the old speaker-off flag is turned on the next time JB2 starts.
-
 ## Playback
 
 Music-only (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
@@ -16,7 +14,9 @@ Play errors sit under the speaker line, not inside the account name.
 
 ## Login
 
-A Google session is optional. Unsigned play still works for tracks that do not need a login. Age-gated tracks and ones that return `LOGIN_REQUIRED` fail until you sign in.
+A Google session is recommended. Unsigned play still works for tracks that do not need a login. Age-gated tracks and ones that return `LOGIN_REQUIRED` fail until you sign in.
+
+The Control Panel asks you to sign in on first open if there is no Google session. **Login** opens a window; **Not now** leaves the queue usable. The same prompt comes back if a play fails because a login is required.
 
 **Login** opens a window. Pick the **YouTube channel that should play music**, then close it. The session card shows that channel, `@handle`, email, and photo.
 

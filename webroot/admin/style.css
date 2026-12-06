@@ -1153,11 +1153,6 @@ body {
   gap: 8px;
 }
 
-#page-youtube.is-speaker-off .youtube-depend {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
 #page-youtube .youtube-logout {
   color: var(--orange);
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));

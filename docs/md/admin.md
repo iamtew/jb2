@@ -6,7 +6,7 @@ This is where you see the queue, connect Twitch chat, and change settings. Open 
   <p>Tray menu. The marked row is Control Panel.</p>
 </div>
 
-The bottom bar is three groups: **Music** (Queue, Search, Seed), **Twitch** (Chat, Commands, login), and **Jukeboks** (Settings, YouTube, API, About). On a narrow window, click a group for the page list. On a wide window, every page is in the bar, with an outline around each group. Login is on the Twitch page, not in Chat. YouTube is the in-process speaker (on for new installs; see [YouTube](youtube.md)).
+The bottom bar is three groups: **Music** (Queue, Search, Seed), **Twitch** (Chat, Commands, login), and **Jukeboks** (Settings, YouTube, API, About). On a narrow window, click a group for the page list. On a wide window, every page is in the bar, with an outline around each group. Login is on the Twitch page, not in Chat. YouTube is the in-process speaker (see [YouTube](youtube.md)).
 
 ![Control Panel, on the queue page](../img/admin-queue.png)
 
@@ -68,7 +68,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card, Login / Remove login, then Music-only. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card, Login / Remove login, then Music-only. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
 
 ## Settings
 

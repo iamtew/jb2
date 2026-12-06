@@ -4,7 +4,7 @@ Public page: [YouTube](youtube.md). This file is the operator spec.
 
 JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This backend is the speaker plus search for `videoId`s.
 
-Stored `internalPlayer=false` is migrated on load. The off path is gone. `/cmd/ytmd/*` is a compatibility alias onto the hub.
+`/cmd/ytmd/*` is a player route onto the hub.
 
 ## Speaker
 
@@ -15,9 +15,7 @@ Extract + rodio (background, no YouTube window):
 3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread, always with a Range header. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 
-A Google session is optional. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies.
-
-Not this spec: IFrame/watch-page as decoder, mpv/yt-dlp, likes, shuffle, fullscreen, gapless, video on stream.
+A Google session is recommended. Age-gated and `LOGIN_REQUIRED` tracks fail with a clear message until Login has written cookies. Unsigned play still works for tracks that do not need a login.
 
 ## Search and requests
 
@@ -39,16 +37,18 @@ Song and position on JB2 `/api/events` (`event: song`). Overlay and admin use th
 
 YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then Music-only. Play errors sit under the speaker line, not inside the account name. Music-only applies immediately.
 
-`GET /api/internal/status` is `internalPlayer` (always true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
+On first open with no Google session, an in-app dialog asks to sign in. **Not now** dismisses it; the same dialog returns if a play fails because a login is required.
+
+`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
 
 ## Session
 
-Optional Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-quality itags.
+Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-quality itags.
 
 - **Login:** visible WebView2, YouTube channel switcher, then YouTube Music. Operator picks the **channel that should play music** and closes the window. The session card must show that channel.
 - Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube WEB calls send `Cookie` plus `SAPISIDHASH` (Cookie-only was not enough for the bot-check).
 - Cipher unwrap stays the hidden 1×1 WebView2. Login is a second, visible view.
 - **Remove login** deletes the cookie file and wipes the login WebView cookies so the next Login starts signed out.
-- Unsigned must keep working when no file is present.
+- Unsigned still works when no file is present.
 
-See [HANDOFF.md](../../HANDOFF.md) for leftover Control Panel polish. Catalog walkers: [`src/ytm/`](../../src/ytm/).
+Catalog walkers: [`src/ytm/`](../../src/ytm/).

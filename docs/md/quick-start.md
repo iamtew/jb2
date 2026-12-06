@@ -56,7 +56,7 @@ In your Twitch chat, type `!sr` and a song name. Click **Queue**, the list icon 
 
 ## 3. YouTube login (optional)
 
-Unsigned play works for tracks that do not need a Google session. Age-gated tracks and ones that return `LOGIN_REQUIRED` fail until you sign in.
+Unsigned play works for tracks that do not need a Google session. Age-gated tracks and ones that return `LOGIN_REQUIRED` fail until you sign in. The Control Panel asks you to sign in on first open; **Not now** leaves the queue usable.
 
 Open Control Panel → **YouTube**. Click **Login**. Pick the **YouTube channel that should play music**, then close the window. The session card must show that channel. **Remove login** forgets it. You do not paste cookies. See [YouTube](youtube.md).
 

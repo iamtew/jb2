@@ -32,7 +32,7 @@ You only need these if you start `jb2.exe` yourself and want a different default
 | `-config` | `jb2.sqlite` in that same directory | The settings file |
 | `-quiet` | off | Skip Open on start pages and the tray toast for this launch. Settings stay as stored. |
 
-Overlay and Control Panel take now-playing from JB2 (`GET /api/events` `event: song` and `GET /api/internal/now`). `GET /api/ytmd` reports `internalPlayer: true`.
+Overlay and Control Panel take now-playing from JB2 (`GET /api/events` `event: song` and `GET /api/internal/now`).
 
 On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off. `-quiet` skips both for this launch (`just screenshots` uses it).
 
