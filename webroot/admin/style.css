@@ -193,6 +193,21 @@ html[data-theme="cyber"] {
   --row: #101010;
 }
 
+/* Black CRT with electric cyan vs magenta. */
+html[data-theme="cyber-neon"] {
+  --page-bg: #04060c;
+  --panel-bg: #0c0814;
+  --border: rgba(0, 232, 255, 0.5);
+  --text: #e8f4ff;
+  --muted: #7a88a0;
+  --cyan: #00e8ff;
+  --orange: #ff2ec8;
+  --ink: #010104;
+  --control: #16122a;
+  --field: #08080c;
+  --row: #100c18;
+}
+
 * {
   box-sizing: border-box;
 }

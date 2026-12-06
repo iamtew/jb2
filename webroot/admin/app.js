@@ -102,6 +102,7 @@ const THEME_IDS = new Set([
   'ember',
   'wine',
   'cyber',
+  'cyber-neon',
 ]);
 const songRequestInput = document.getElementById('songRequestInput');
 const songRequestForm = document.getElementById('songRequestForm');

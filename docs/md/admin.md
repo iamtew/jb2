@@ -76,7 +76,7 @@ Control Panel → YouTube is the in-process speaker. The page matches Twitch: sp
 
 Settings is grouped: **Look**, **Queue**, **Open on start**, **Playback**, **Song limits**, and **Import**.
 
-The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime, Harbor, Ember, Wine, Cyber. A stored high-contrast id falls back to Default.
+The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime, Harbor, Ember, Wine, Cyber, Cyber Neon. A stored high-contrast id falls back to Default.
 
 **Show previous** is stored in this browser (`localStorage` key `jb2-admin-previous-open`), not in `jb2.sqlite`, and it is not part of the save bar. Off (the default) folds played songs under **Previous** on the Queue page. On leaves that list open and keeps the current song on screen. The Queue **Previous** button writes the same choice.
 
