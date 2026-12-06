@@ -133,46 +133,49 @@ html[data-theme="lime"] {
   --row: #262e0c;
 }
 
+/* Cool water page, warm dock panels, ice vs lantern. */
 html[data-theme="harbor"] {
-  --page-bg: #061018;
-  --panel-bg: #163048;
-  --border: rgba(94, 200, 255, 0.38);
-  --text: #eef6fb;
-  --muted: #9ab4c4;
-  --cyan: #5ec8ff;
-  --orange: #e8a04a;
-  --ink: #041018;
-  --control: #1c3c54;
-  --field: #0a1c28;
-  --row: #102838;
+  --page-bg: #00303a;
+  --panel-bg: #4e3d22;
+  --border: rgba(62, 207, 255, 0.5);
+  --text: #eef6fa;
+  --muted: #8a9aa8;
+  --cyan: #3ecfff;
+  --orange: #ff8c2a;
+  --ink: #061014;
+  --control: #5a4a28;
+  --field: #0a2830;
+  --row: #3e3018;
 }
 
+/* Cool steel shell, gold vs fire. */
 html[data-theme="ember"] {
-  --page-bg: #100c0a;
-  --panel-bg: #2a2218;
-  --border: rgba(230, 195, 90, 0.38);
-  --text: #f6f0e6;
-  --muted: #c4b49a;
-  --cyan: #e6c35a;
-  --orange: #d45a2a;
-  --ink: #0c0806;
-  --control: #3a3020;
-  --field: #18120c;
-  --row: #221a12;
+  --page-bg: #0a1018;
+  --panel-bg: #1a2838;
+  --border: rgba(255, 194, 52, 0.42);
+  --text: #f3efe8;
+  --muted: #8b96a6;
+  --cyan: #ffc234;
+  --orange: #ff3d18;
+  --ink: #080c12;
+  --control: #243044;
+  --field: #101820;
+  --row: #172030;
 }
 
+/* Olive cellar page, burgundy panels, gold vs rose. */
 html[data-theme="wine"] {
-  --page-bg: #140810;
-  --panel-bg: #3a1830;
-  --border: rgba(224, 112, 176, 0.38);
-  --text: #f8eef4;
-  --muted: #d0b0c4;
-  --cyan: #e070b0;
-  --orange: #d4b56a;
-  --ink: #10060c;
-  --control: #4a2440;
-  --field: #1c0c18;
-  --row: #2a1424;
+  --page-bg: #0c100c;
+  --panel-bg: #4a1e36;
+  --border: rgba(232, 196, 90, 0.42);
+  --text: #f6efe6;
+  --muted: #b8a898;
+  --cyan: #e8c45a;
+  --orange: #ff5a9a;
+  --ink: #0a0808;
+  --control: #5a2844;
+  --field: #141810;
+  --row: #3a182c;
 }
 
 * {
