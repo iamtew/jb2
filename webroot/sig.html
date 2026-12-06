@@ -5,6 +5,7 @@
     <title>JB2 sig</title>
   </head>
   <body>
+    <script src="/pot.js"></script>
     <script>
       // Hidden WebView2 page. Loads YouTube player JS from JB2 and
       // calls its signature / n-throttling functions. Not a music player.
@@ -140,113 +141,12 @@
         };
       };
 
-      function loadBotGuard(challengeData) {
-        this.vm = this[challengeData.globalName];
-        this.program = challengeData.program;
-        this.vmFunctions = {};
-        if (!this.vm) throw new Error("botguard: VM missing");
-        if (!this.vm.a) throw new Error("botguard: no program loader");
-        const self = this;
-        this.syncSnapshotFunction = this.vm.a(
-          this.program,
-          function (asyncSnapshotFunction) {
-            self.vmFunctions = { asyncSnapshotFunction: asyncSnapshotFunction };
-          },
-          true,
-          this.userInteractionElement,
-          function () {},
-          [[], []]
-        )[0];
-        return new Promise(function (resolve, reject) {
-          let i = 0;
-          const id = setInterval(function () {
-            if (self.vmFunctions.asyncSnapshotFunction) {
-              clearInterval(id);
-              resolve(self);
-            } else if (i >= 10000) {
-              clearInterval(id);
-              reject(new Error("botguard: snapshot timeout"));
-            }
-            i += 1;
-          }, 1);
-        });
-      }
-
-      function snapshot(args) {
-        const self = this;
-        return new Promise(function (resolve, reject) {
-          if (!self.vmFunctions.asyncSnapshotFunction) {
-            return reject(new Error("botguard: no snapshot"));
-          }
-          self.vmFunctions.asyncSnapshotFunction(function (response) {
-            resolve(response);
-          }, [
-            args.contentBinding,
-            args.signedTimestamp,
-            args.webPoSignalOutput,
-            args.skipPrivacyBuffer,
-          ]);
-        });
-      }
-
-      function runBotGuard(challengeData) {
-        const interpreterJavascript =
-          challengeData.interpreterJavascript &&
-          challengeData.interpreterJavascript
-            .privateDoNotAccessOrElseSafeScriptWrappedValue;
-        if (!interpreterJavascript) throw new Error("botguard: no VM script");
-        new Function(interpreterJavascript)();
-        const webPoSignalOutput = [];
-        return loadBotGuard.call(window, {
-          globalName: challengeData.globalName,
-          program: challengeData.program,
-        }).then(function () {
-          return snapshot.call(window, { webPoSignalOutput: webPoSignalOutput });
-        }).then(function (botguardResponse) {
-          window.__webPoSignalOutput = webPoSignalOutput;
-          return { webPoSignalOutput: webPoSignalOutput, botguardResponse: botguardResponse };
-        });
-      }
-
-      function obtainPoToken(webPoSignalOutput, integrityToken, identifier) {
-        const getMinter = webPoSignalOutput && webPoSignalOutput[0];
-        if (!getMinter) throw new Error("botguard: no minter");
-        const mintCallback = getMinter(integrityToken);
-        if (typeof mintCallback !== "function") throw new Error("botguard: mint failed");
-        const result = mintCallback(identifier);
-        if (!(result instanceof Uint8Array)) throw new Error("botguard: bad pot");
-        return result;
-      }
-
-      function u8ToB64Url(u8) {
-        let bin = "";
-        for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
-        return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
-      }
-
-      function stringToU8(s) {
-        const out = new Uint8Array(s.length);
-        for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 255;
-        return out;
-      }
-
       window.jb2Job = async function (payload) {
-        if (payload && payload.op === "botguard") {
-          const out = await runBotGuard(payload.challenge);
-          const bg = out.botguardResponse;
-          return {
-            botguard: typeof bg === "string" ? bg : JSON.stringify(bg || ""),
-          };
-        }
-        if (payload && payload.op === "pot") {
-          const integrity = new Uint8Array(payload.integrityBytes || []);
-          const id = String(payload.videoId || "");
-          const u8 = obtainPoToken(
-            window.__webPoSignalOutput,
-            integrity,
-            stringToU8(id)
-          );
-          return { pot: u8ToB64Url(u8) };
+        if (payload && (payload.op === "botguard" || payload.op === "pot")) {
+          if (typeof window.jb2PotJob !== "function") {
+            throw new Error("pot helpers missing");
+          }
+          return await window.jb2PotJob(payload);
         }
         return await window.jb2Unwrap(payload);
       };

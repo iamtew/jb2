@@ -91,6 +91,7 @@ impl Innertube {
         let mut login = None;
         let mut reason = None;
         let mut ranked: Vec<(PickedStream, &'static str)> = Vec::new();
+        let mut gvs_bind = video_id.to_string();
         let sts = self
             .sts
             .lock()
@@ -113,6 +114,16 @@ impl Innertube {
             match post_json(url, body, ua, session) {
                 Ok(v) => {
                     let ua_s = ua.unwrap_or(UA_WEB);
+                    let itags: Vec<i64> = ranked_audio_streams(&v).iter().map(|s| s.itag).collect();
+                    if let Some(id) = datasync_id(&v) {
+                        gvs_bind = id;
+                    }
+                    crate::log(format!(
+                        "player itags {} {itags:?} poToken={} playability={:?}",
+                        client_tag(ua_s),
+                        v.to_string().contains("poToken"),
+                        playability_reason(&v)
+                    ));
                     for stream in ranked_audio_streams(&v) {
                         if ranked.iter().any(|(s, _)| s.url == stream.url) {
                             continue;
@@ -132,6 +143,11 @@ impl Innertube {
                     }
                 }
                 Err(err) => {
+                    crate::log(format!(
+                        "player {} err {}",
+                        client_tag(ua.unwrap_or(UA_WEB)),
+                        err.chars().take(160).collect::<String>()
+                    ));
                     if reason.is_none() && login.is_none() {
                         last = err;
                     }
@@ -141,7 +157,7 @@ impl Innertube {
         ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
         let web_141 = ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
         let pot = if signed_in && web_141 {
-            match mint_gvs_pot(video_id) {
+            match mint_gvs_pot(video_id, &gvs_bind) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     crate::log(format!("gvs pot: {e}"));
@@ -156,11 +172,15 @@ impl Innertube {
             match resolve_stream(&stream) {
                 Ok(mut url) => {
                     if web_cdn(ua) {
-                        let Some(p) = pot.as_deref() else {
+                        if stream.itag != 141 {
                             continue;
-                        };
-                        url = set_query(&url, "pot", p);
-                        url = set_query(&url, "potc", "1");
+                        }
+                        if let Some(p) = pot.as_deref() {
+                            url = set_query(&url, "pot", p);
+                            url = set_query(&url, "potc", "1");
+                        } else if !signed_in {
+                            continue;
+                        }
                     }
                     out.push(PickedAudio {
                         url,
@@ -338,6 +358,32 @@ impl Innertube {
     }
 }
 
+fn client_tag(ua: &str) -> &'static str {
+    if ua == UA_WEB {
+        "WEB_REMIX"
+    } else if ua == UA_TV {
+        "TVHTML5"
+    } else if ua == UA_ANDROID_YT {
+        "ANDROID"
+    } else if ua == UA_ANDROID_VR {
+        "ANDROID_VR"
+    } else if ua == UA_IOS_PROD {
+        "IOS_PRODUCER"
+    } else if ua == UA_VISION {
+        "VISIONOS"
+    } else {
+        "other"
+    }
+}
+
+fn datasync_id(v: &Value) -> Option<String> {
+    v.pointer("/responseContext/mainAppWebResponseContext/datasyncId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn web_cdn(ua: &str) -> bool {
     ua == UA_WEB
 }
@@ -368,7 +414,14 @@ pub fn audio_get(
     }
     req = req.set("Range", &format!("bytes={start}-"));
     let resp = req.call().map_err(|e| match e {
-        ureq::Error::Status(code, _) => format!("stream HTTP {code}"),
+        ureq::Error::Status(code, resp) => {
+            let body = resp.into_string().unwrap_or_default();
+            let body: String = body.chars().take(160).collect();
+            format!(
+                "stream HTTP {code} {} {body}",
+                if url.contains("pot=") { "pot" } else { "nopot" }
+            )
+        }
         other => format!("stream: {other}"),
     })?;
     let status = resp.status();
@@ -413,19 +466,52 @@ const POT_API_KEY: &str = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
 const POT_REQUEST_KEY: &str = "O43z0dpjhgX20SCx4KAo";
 const POT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-fn mint_gvs_pot(video_id: &str) -> Result<String, String> {
+fn mint_gvs_pot(video_id: &str, binding: &str) -> Result<String, String> {
     let create = jnn_post(
         "https://www.youtube.com/api/jnn/v1/Create",
         &format!("[ \"{POT_REQUEST_KEY}\" ]"),
     )?;
     let challenge = parse_challenge_data(&create)?;
-    let botguard = sig::botguard_run(&challenge)?;
+    crate::log(format!(
+        "gvs challenge global={} script={} program={}",
+        challenge
+            .get("globalName")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+        challenge
+            .pointer("/interpreterJavascript/privateDoNotAccessOrElseSafeScriptWrappedValue")
+            .and_then(Value::as_str)
+            .map(|s| s.len())
+            .unwrap_or(0),
+        challenge
+            .get("program")
+            .and_then(Value::as_str)
+            .map(|s| s.len())
+            .unwrap_or(0)
+    ));
+    crate::log(format!(
+        "gvs bind len={} datasync={}",
+        binding.len(),
+        binding.contains("||")
+    ));
+    let botguard = sig::botguard_run(&challenge, video_id, binding)?;
     let gen = jnn_post(
         "https://www.youtube.com/api/jnn/v1/GenerateIT",
         &serde_json::to_string(&json!([POT_REQUEST_KEY, botguard])).map_err(|e| e.to_string())?,
     )?;
-    let integrity = parse_integrity_bytes(&gen)?;
-    sig::obtain_po_token(video_id, &integrity)
+    let integrity = parse_integrity_bytes(&gen).map_err(|e| {
+        crate::log(format!(
+            "gvs generate raw {}",
+            gen.chars().take(180).collect::<String>()
+        ));
+        e
+    })?;
+    crate::log(format!(
+        "gvs generate fallback={} integrity={}",
+        generate_has_fallback(&gen),
+        integrity.len()
+    ));
+    sig::obtain_po_token(binding, &integrity)
 }
 
 fn jnn_post(url: &str, body: &str) -> Result<String, String> {
@@ -435,7 +521,8 @@ fn jnn_post(url: &str, body: &str) -> Result<String, String> {
         .set("Content-Type", "application/json+protobuf")
         .set("x-goog-api-key", POT_API_KEY)
         .set("x-user-agent", "grpc-web-javascript/0.1")
-        .set("Origin", WWW_ORIGIN)
+        .set("Origin", ORIGIN)
+        .set("Referer", "https://music.youtube.com/")
         .timeout(Duration::from_secs(15));
     if let Some(c) = super::session::cookie_header() {
         req = req.set("Cookie", &c);
@@ -486,6 +573,18 @@ fn parse_challenge_data(raw: &str) -> Result<Value, String> {
         "globalName": c.get(5).and_then(Value::as_str).unwrap_or(""),
         "clientExperimentsStateBlob": c.get(7).and_then(Value::as_str).unwrap_or("")
     }))
+}
+
+fn generate_has_fallback(raw: &str) -> bool {
+    serde_json::from_str::<Value>(strip_xssi(raw))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .and_then(|a| a.get(3).cloned())
+        .and_then(|v| match v {
+            Value::String(s) => Some(!s.is_empty()),
+            _ => Some(false),
+        })
+        .unwrap_or(false)
 }
 
 fn parse_integrity_bytes(raw: &str) -> Result<Vec<u8>, String> {
@@ -998,6 +1097,16 @@ fn playability_reason(v: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn datasync_from_player() {
+        let v = json!({
+            "responseContext": {
+                "mainAppWebResponseContext": { "datasyncId": "abc||def" }
+            }
+        });
+        assert_eq!(datasync_id(&v).as_deref(), Some("abc||def"));
+    }
 
     #[test]
     fn pick_audio_url_prefers_audio_bitrate() {

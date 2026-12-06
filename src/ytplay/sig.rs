@@ -3,7 +3,11 @@
 use serde::Deserialize;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+const POT_JS: &str = include_str!("../../webroot/pot.js");
+// HTML on www.youtube.com. /about/ redirects to about.youtube (wrong origin).
+const YT_ORIGIN_PAGE: &str = "https://www.youtube.com/t/terms";
 
 #[cfg(windows)]
 use windows::Win32::Foundation::HWND;
@@ -40,10 +44,54 @@ pub fn unwrap(
     Ok((sig, nsig))
 }
 
-pub fn botguard_run(challenge: &serde_json::Value) -> Result<String, String> {
-    let payload = serde_json::json!({ "op": "botguard", "challenge": challenge }).to_string();
-    let (_, _, botguard, _) = run_job(&payload, 25)?;
-    botguard.filter(|s| !s.is_empty()).ok_or_else(|| "pot: empty botguard".to_string())
+pub fn botguard_run(
+    challenge: &serde_json::Value,
+    video_id: &str,
+    binding: &str,
+) -> Result<String, String> {
+    let script = challenge
+        .pointer("/interpreterJavascript/privateDoNotAccessOrElseSafeScriptWrappedValue")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if script.is_empty() {
+        return Err("pot: empty VM script".into());
+    }
+    let global = challenge
+        .get("globalName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let program = challenge
+        .get("program")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let hash = challenge
+        .get("interpreterHash")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    run_job(
+        &serde_json::json!({
+            "op": "loadvm",
+            "script": script,
+            "globalName": global,
+            "interpreterHash": hash,
+            "page": format!("https://music.youtube.com/watch?v={video_id}")
+        })
+        .to_string(),
+        20,
+    )?;
+    let (_, _, botguard, _) = run_job(
+        &serde_json::json!({
+            "op": "botguard",
+            "program": program,
+            "globalName": global,
+            "videoId": binding
+        })
+        .to_string(),
+        25,
+    )?;
+    botguard
+        .filter(|s| !s.is_empty() && s != "\"\"")
+        .ok_or_else(|| "pot: empty botguard".to_string())
 }
 
 pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, String> {
@@ -145,7 +193,7 @@ fn hidden_parent() -> Result<HWND, String> {
 fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     use webview2_com::{
         CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler,
-        CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
+        CreateCoreWebView2EnvironmentCompletedHandler,
         Microsoft::Web::WebView2::Win32::*,
     };
     use windows::Win32::Foundation::E_POINTER;
@@ -200,6 +248,9 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
             .CoreWebView2()
             .map_err(|e| format!("WebView2 core: {e}"))?
     };
+    if let Err(e) = seed_session_cookies(&webview) {
+        crate::log(format!("sig cookies: {e}"));
+    }
     let wide = CoTaskMemPWSTR::from(url.as_str());
     unsafe {
         webview
@@ -208,45 +259,268 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     }
     crate::log("internal player: hidden WebView2 ready for cipher unwrap");
 
+    let mut on_youtube = false;
     loop {
         pump();
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(job) => {
-                let script = format!(
-                    "(async()=>{{try{{if(!window.jb2Job)return{{error:'not ready'}};return await window.jb2Job({});}}catch(e){{return{{error:String(e&&e.message||e)}};}}}})()",
-                    job.payload
-                );
-                let (done_tx, done_rx) = mpsc::channel();
-                let js = script.clone();
-                let wv = webview.clone();
-                let posted = ExecuteScriptCompletedHandler::wait_for_async_operation(
-                    Box::new(move |handler| unsafe {
-                        let js = CoTaskMemPWSTR::from(js.as_str());
-                        wv.ExecuteScript(*js.as_ref().as_pcwstr(), &handler)
-                            .map_err(webview2_com::Error::WindowsError)
-                    }),
-                    Box::new(move |error_code, result| {
-                        let out = if error_code.is_err() {
-                            Err(format!("exec: {error_code:?}"))
-                        } else {
-                            parse_unwrap(&result)
-                        };
-                        let _ = done_tx.send(out);
-                        error_code
-                    }),
-                );
-                let result = match posted {
-                    Ok(()) => done_rx
-                        .recv_timeout(Duration::from_secs(20))
-                        .unwrap_or_else(|_| Err("exec timeout".into())),
-                    Err(e) => Err(format!("ExecuteScript: {e}")),
+                let op = payload_op(&job.payload);
+                let pot = matches!(op, "botguard" | "pot" | "loadvm");
+                crate::log(format!(
+                    "sig job op={op} prefix={}",
+                    job.payload.chars().take(40).collect::<String>()
+                ));
+                if pot && !on_youtube {
+                    if let Err(e) = navigate_wait(&webview, YT_ORIGIN_PAGE) {
+                        let _ = job.reply.send(Err(e));
+                        continue;
+                    }
+                    on_youtube = true;
+                } else if !pot && on_youtube {
+                    if let Err(e) = navigate_wait(&webview, &url) {
+                        let _ = job.reply.send(Err(e));
+                        continue;
+                    }
+                    on_youtube = false;
+                }
+                let result = if op == "loadvm" {
+                    run_loadvm(&webview, &job.payload)
+                } else if pot {
+                    run_pot_poll(&webview, &job.payload, 25)
+                } else {
+                    let arg = js_json_parse_arg(&job.payload);
+                    let script = format!(
+                        "(async()=>{{try{{if(!window.jb2Job)return{{error:'not ready'}};return await window.jb2Job(JSON.parse({arg}));}}catch(e){{return{{error:String(e&&e.message||e)}};}}}})()"
+                    );
+                    exec_js(&webview, &script, 20, false)
                 };
+                if pot {
+                    match &result {
+                        Ok((_, _, bg, p)) => crate::log(format!(
+                            "sig pot ok op={op} botguard_len={} pot_len={}",
+                            bg.as_ref().map(|s| s.len()).unwrap_or(0),
+                            p.as_ref().map(|s| s.len()).unwrap_or(0)
+                        )),
+                        Err(e) => crate::log(format!("sig pot err op={op}: {e}")),
+                    }
+                }
                 let _ = job.reply.send(result);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
         }
     }
+}
+
+fn seed_session_cookies(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+) -> Result<(), String> {
+    use webview2_com::CoTaskMemPWSTR;
+    use windows::core::Interface;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+
+    let Some(header) = super::session::cookie_header() else {
+        return Ok(());
+    };
+    let wv2: ICoreWebView2_2 = webview
+        .cast()
+        .map_err(|e| format!("cookie iface: {e}"))?;
+    let mgr = unsafe { wv2.CookieManager().map_err(|e| format!("cookie mgr: {e}"))? };
+    let mut n = 0u32;
+    for part in header.split(';') {
+        let Some((name, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        let domain = ".youtube.com";
+        let cookie = unsafe {
+            let name_w = CoTaskMemPWSTR::from(name);
+            let value_w = CoTaskMemPWSTR::from(value);
+            let domain_w = CoTaskMemPWSTR::from(domain);
+            let path_w = CoTaskMemPWSTR::from("/");
+            mgr.CreateCookie(
+                *name_w.as_ref().as_pcwstr(),
+                *value_w.as_ref().as_pcwstr(),
+                *domain_w.as_ref().as_pcwstr(),
+                *path_w.as_ref().as_pcwstr(),
+            )
+            .map_err(|e| format!("create cookie: {e}"))?
+        };
+        unsafe {
+            mgr.AddOrUpdateCookie(&cookie)
+                .map_err(|e| format!("set cookie: {e}"))?;
+        }
+        n += 1;
+    }
+    crate::log(format!("sig cookies seeded {n}"));
+    Ok(())
+}
+
+fn payload_op(payload: &str) -> &str {
+    if payload.contains("\"op\":\"loadvm\"") {
+        "loadvm"
+    } else if payload.contains("\"op\":\"botguard\"") {
+        "botguard"
+    } else if payload.contains("\"op\":\"pot\"") {
+        "pot"
+    } else {
+        "sig"
+    }
+}
+
+fn run_loadvm(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    payload: &str,
+) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+    let v: serde_json::Value =
+        serde_json::from_str(payload).map_err(|e| format!("loadvm json: {e}"))?;
+    let script = v
+        .get("script")
+        .and_then(|s| s.as_str())
+        .ok_or_else(|| "loadvm: no script".to_string())?;
+    let global = v.get("globalName").and_then(|s| s.as_str()).unwrap_or("");
+    if let Some(page) = v.get("page").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) {
+        navigate_wait(webview, page)?;
+    }
+    let _ = exec_js(webview, POT_JS, 10, false);
+    crate::log(format!(
+        "sig loadvm script={} global={global}",
+        script.len()
+    ));
+    let _ = exec_js(webview, script, 10, false);
+    let check = format!(
+        "(function(){{var n={}; var g=n&&window[n]; return {{botguard:(g&&g.a)?'ok':'missing',host:location.href}};}})()",
+        serde_json::to_string(global).unwrap_or_else(|_| "\"\"".into())
+    );
+    exec_js(webview, &check, 5, true)
+}
+
+fn run_pot_poll(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    payload: &str,
+    timeout_secs: u64,
+) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+    let _ = exec_js(webview, POT_JS, 10, false);
+    let arg = js_json_parse_arg(payload);
+    // YouTube pages break ExecuteScript's Promise wait (result is `{}`). Fire and poll.
+    let start = format!(
+        "(function(){{window.__jb2PotOut=null;window.__jb2PotErr=null;window.jb2PotJob(JSON.parse({arg})).then(function(r){{window.__jb2PotOut=r;}},function(e){{window.__jb2PotErr=String(e&&e.message||e);}});return {{wait:true}};}})()"
+    );
+    let kicked = exec_raw(webview, &start, 5)?;
+    crate::log(format!("sig pot start {kicked}"));
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    loop {
+        pump();
+        let raw = exec_raw(
+            webview,
+            "(function(){if(window.__jb2PotErr)return {error:String(window.__jb2PotErr),href:location.href}; if(window.__jb2PotOut)return window.__jb2PotOut; return {wait:true};})()",
+            5,
+        )?;
+        if !raw.contains("\"wait\":true") && raw != "{}" && raw != "null" {
+            crate::log(format!("sig pot poll len={}", raw.len()));
+            return parse_unwrap(&raw);
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("pot: snapshot timeout {raw}"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn js_json_parse_arg(json: &str) -> String {
+    serde_json::to_string(json).unwrap_or_else(|_| "\"{}\"".into())
+}
+
+fn exec_js(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    script: &str,
+    timeout_secs: u64,
+    log_raw: bool,
+) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+    let raw = exec_raw(webview, script, timeout_secs)?;
+    if log_raw {
+        crate::log(format!(
+            "sig exec raw len={} {}",
+            raw.len(),
+            raw.chars().take(220).collect::<String>()
+        ));
+    }
+    parse_unwrap(&raw)
+}
+
+fn exec_raw(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    script: &str,
+    timeout_secs: u64,
+) -> Result<String, String> {
+    use webview2_com::{
+        CoTaskMemPWSTR, ExecuteScriptCompletedHandler,
+    };
+    let (done_tx, done_rx) = mpsc::channel();
+    let js = script.to_string();
+    let wv = webview.clone();
+    let posted = ExecuteScriptCompletedHandler::wait_for_async_operation(
+        Box::new(move |handler| unsafe {
+            let js = CoTaskMemPWSTR::from(js.as_str());
+            wv.ExecuteScript(*js.as_ref().as_pcwstr(), &handler)
+                .map_err(webview2_com::Error::WindowsError)
+        }),
+        Box::new(move |error_code, result| {
+            let out = if error_code.is_err() {
+                Err(format!("exec: {error_code:?}"))
+            } else {
+                Ok(result.to_string())
+            };
+            let _ = done_tx.send(out);
+            error_code
+        }),
+    );
+    match posted {
+        Ok(()) => done_rx
+            .recv_timeout(Duration::from_secs(timeout_secs))
+            .unwrap_or_else(|_| Err("exec timeout".into())),
+        Err(e) => Err(format!("ExecuteScript: {e}")),
+    }
+}
+
+fn navigate_wait(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    url: &str,
+) -> Result<(), String> {
+    use webview2_com::{CoTaskMemPWSTR, NavigationCompletedEventHandler};
+    let (tx, rx) = mpsc::channel();
+    let done = tx;
+    let handler = NavigationCompletedEventHandler::create(Box::new(move |_sender, _args| {
+        let _ = done.send(());
+        Ok(())
+    }));
+    let mut token = Default::default();
+    unsafe {
+        webview
+            .add_NavigationCompleted(&handler, &mut token)
+            .map_err(|e| format!("nav handler: {e}"))?;
+        let wide = CoTaskMemPWSTR::from(url);
+        webview
+            .Navigate(*wide.as_ref().as_pcwstr())
+            .map_err(|e| format!("navigate: {e}"))?;
+    }
+    let start = Instant::now();
+    loop {
+        pump();
+        if rx.try_recv().is_ok() {
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(15) {
+            let _ = unsafe { webview.remove_NavigationCompleted(token) };
+            return Err("navigate timeout".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = unsafe { webview.remove_NavigationCompleted(token) };
+    std::thread::sleep(Duration::from_millis(400));
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -263,11 +537,7 @@ fn pump() {
 fn parse_unwrap(
     raw: &str,
 ) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
-    let raw = raw.trim().trim_matches('"');
-    let unescaped = raw.replace("\\\"", "\"").replace("\\\\", "\\");
-    let parsed: JobOut = serde_json::from_str(&unescaped)
-        .or_else(|_| serde_json::from_str(raw))
-        .map_err(|e| format!("sig json: {e} {raw}"))?;
+    let parsed: JobOut = job_out_from_exec(raw)?;
     if let Some(err) = parsed.error.filter(|e| !e.is_empty()) {
         return Err(err);
     }
@@ -279,6 +549,54 @@ fn parse_unwrap(
     ))
 }
 
+fn job_out_from_exec(raw: &str) -> Result<JobOut, String> {
+    let raw = raw.trim();
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
+        match v {
+            serde_json::Value::String(inner) => serde_json::from_str(&inner).map_err(|e| {
+                format!(
+                    "sig json: {e} {}",
+                    inner.chars().take(240).collect::<String>()
+                )
+            }),
+            serde_json::Value::Object(_) => serde_json::from_value(v).map_err(|e| e.to_string()),
+            serde_json::Value::Null => Err("sig json: null".into()),
+            other => Err(format!("sig json: {other}")),
+        }
+    } else {
+        let unescaped = raw.trim_matches('"').replace("\\\"", "\"").replace("\\\\", "\\");
+        serde_json::from_str(&unescaped).map_err(|e| {
+            format!(
+                "sig json: {e} {}",
+                raw.chars().take(240).collect::<String>()
+            )
+        })
+    }
+}
+
 fn empty_to_none(s: Option<String>) -> Option<String> {
     s.filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_exec_object() {
+        let out = parse_unwrap(r#"{"botguard":"abc","pot":""}"#).expect("obj");
+        assert_eq!(out.2.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn parse_exec_string_wrapped() {
+        let out = parse_unwrap(r#""{\"botguard\":\"abc\"}""#).expect("str");
+        assert_eq!(out.2.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn parse_exec_error() {
+        let err = parse_unwrap(r#"{"error":"botguard: empty snapshot"}"#).unwrap_err();
+        assert!(err.contains("empty snapshot"));
+    }
 }

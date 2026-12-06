@@ -463,7 +463,14 @@ impl Hub {
             let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
             match audio::live_decode(buf) {
                 Ok(d) => {
-                    crate::log(format!("speaker {label}"));
+                    crate::log(format!(
+                        "speaker {label} {}",
+                        if picked.ua == innertube::UA_WEB {
+                            "web"
+                        } else {
+                            "plain"
+                        }
+                    ));
                     opened = Some((d, itag, bitrate, label));
                     break;
                 }
