@@ -945,17 +945,21 @@ function syncYoutubeDependents(signedIn) {
   if (youtubeLogoutButton) youtubeLogoutButton.disabled = !signedIn;
 }
 
-function renderYoutubeStatus(data) {
+function applyYoutubeSpeaker(data) {
   if (youtubeStatusLine) {
     const stream = String(data?.audioStream || '').trim();
     youtubeStatusLine.textContent = stream ? `Speaker: JB2 · ${stream}` : 'Speaker: JB2';
     youtubeStatusLine.classList.add('seed-status--active');
   }
-  if (youtubePlayError) {
-    const err = String(data?.lastError || '').trim();
+  if (youtubePlayError && Object.prototype.hasOwnProperty.call(data || {}, 'lastError')) {
+    const err = String(data.lastError || '').trim();
     youtubePlayError.hidden = !err;
     youtubePlayError.textContent = err ? `Play: ${err}` : '';
   }
+}
+
+function renderYoutubeStatus(data) {
+  applyYoutubeSpeaker(data);
   const signedIn = Boolean(data?.signedIn);
   const account = String(data?.account || '').trim();
   const handle = String(data?.handle || '').trim();
@@ -1968,6 +1972,7 @@ function startAdminEvents() {
       isPlaying: !data.paused,
       position: data.position,
     });
+    applyYoutubeSpeaker(data);
     const paused = Boolean(data.paused);
     if (paused && !youtubeStatusOnPause) loadYoutubePanel();
     youtubeStatusOnPause = paused;

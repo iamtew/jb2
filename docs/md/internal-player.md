@@ -29,7 +29,7 @@ JB2’s list is the only queue (previous / current / upcoming, play-from-row, la
 
 ## Now-playing
 
-Song and position on JB2 `/api/events` (`event: song`). Overlay and admin use that, plus `GET /api/internal/now` on connect.
+Song and position on JB2 `/api/events` (`event: song`), including `audioStream` / `lastError` so the YouTube speaker line updates without a refresh. Overlay and admin use that, plus `GET /api/internal/now` on connect.
 
 `GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet.
 

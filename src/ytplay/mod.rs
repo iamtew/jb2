@@ -130,7 +130,11 @@ impl Hub {
             "paused": g.paused,
             "position": pos,
             "duration": total,
-            "hasSignal": g.index.is_some()
+            "hasSignal": g.index.is_some(),
+            "audioItag": g.audio_itag,
+            "audioBitrate": g.audio_bitrate,
+            "audioStream": g.audio_stream,
+            "lastError": g.last_error,
         })
     }
 
