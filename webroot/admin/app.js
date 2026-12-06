@@ -947,7 +947,8 @@ function syncYoutubeDependents(signedIn) {
 
 function renderYoutubeStatus(data) {
   if (youtubeStatusLine) {
-    youtubeStatusLine.textContent = 'Speaker: JB2';
+    const stream = String(data?.audioStream || '').trim();
+    youtubeStatusLine.textContent = stream ? `Speaker: JB2 · ${stream}` : 'Speaker: JB2';
     youtubeStatusLine.classList.add('seed-status--active');
   }
   if (youtubePlayError) {

@@ -55,6 +55,9 @@ struct Inner {
     last_unmuted: i32,
     /// Playhead to publish while `audio` is taken out for a blocking seek.
     seek_pos: Option<f64>,
+    audio_itag: i64,
+    audio_bitrate: i64,
+    audio_stream: String,
 }
 
 pub struct Hub {
@@ -77,6 +80,9 @@ impl Hub {
                 volume: 1.0,
                 last_unmuted: 100,
                 seek_pos: None,
+                audio_itag: 0,
+                audio_bitrate: 0,
+                audio_stream: String::new(),
             }),
             events,
         });
@@ -179,6 +185,11 @@ impl Hub {
 
     pub fn last_error(&self) -> String {
         self.inner.lock().expect("player").last_error.clone()
+    }
+
+    pub fn audio_stream(&self) -> (i64, i64, String) {
+        let g = self.inner.lock().expect("player");
+        (g.audio_itag, g.audio_bitrate, g.audio_stream.clone())
     }
 
     pub fn set_last_error(&self, err: impl Into<String>) {
@@ -426,7 +437,7 @@ impl Hub {
 
     fn finish_play(&self, load: (Track, u64, Innertube)) -> Result<(), String> {
         let (meta, gen, innertube) = load;
-        let (url, ua) = match innertube.audio_url(&meta.video_id) {
+        let picked = match innertube.audio_url(&meta.video_id) {
             Ok(v) => v,
             Err(e) => {
                 self.fail_play(gen, &e);
@@ -439,7 +450,10 @@ impl Hub {
                 return Ok(());
             }
         }
-        let buf = audio::HttpSeekBuf::start(url, ua, 0);
+        let itag = picked.itag;
+        let bitrate = picked.bitrate;
+        let label = picked.label;
+        let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
         let decoder = match audio::live_decode(buf) {
             Ok(d) => d,
             Err(e) => {
@@ -458,6 +472,7 @@ impl Hub {
                     g.loading = false;
                     g.paused = true;
                     g.last_error = e.clone();
+                    clear_stream(&mut g);
                     return Err(e);
                 }
             };
@@ -470,12 +485,16 @@ impl Hub {
                 g.loading = false;
                 g.paused = true;
                 g.last_error = e.clone();
+                clear_stream(&mut g);
                 return Err(e);
             }
             apply_sink(&mut audio, &g);
             g.audio = Some(audio);
             g.loading = false;
             g.last_error.clear();
+            g.audio_itag = itag;
+            g.audio_bitrate = bitrate;
+            g.audio_stream = label;
         }
         self.emit_song();
         self.emit_queue_refresh();
@@ -488,6 +507,7 @@ impl Hub {
             g.loading = false;
             g.paused = true;
             g.last_error = err.to_string();
+            clear_stream(&mut g);
         }
     }
 
@@ -514,6 +534,12 @@ impl Hub {
     fn emit_queue_refresh(&self) {
         self.events.emit("queue", &json!({"refresh": true}));
     }
+}
+
+fn clear_stream(g: &mut Inner) {
+    g.audio_itag = 0;
+    g.audio_bitrate = 0;
+    g.audio_stream.clear();
 }
 
 fn pause_end(g: &mut Inner) {
@@ -553,6 +579,7 @@ fn begin_play(g: &mut Inner, idx: usize) -> Result<(Track, u64, Innertube), Stri
     g.generation += 1;
     g.audio = None;
     g.seek_pos = None;
+    clear_stream(g);
     Ok((g.queue[idx].clone(), g.generation, g.innertube.clone()))
 }
 
@@ -616,6 +643,9 @@ mod tests {
             volume: 1.0,
             last_unmuted: 100,
             seek_pos: None,
+            audio_itag: 0,
+            audio_bitrate: 0,
+            audio_stream: String::new(),
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -656,6 +686,9 @@ mod tests {
             volume: 1.0,
             last_unmuted: 100,
             seek_pos: None,
+            audio_itag: 0,
+            audio_bitrate: 0,
+            audio_stream: String::new(),
         };
         clear_upcoming_seed(&mut g);
         assert_eq!(
@@ -682,6 +715,9 @@ mod tests {
             volume: 1.0,
             last_unmuted: 100,
             seek_pos: None,
+            audio_itag: 0,
+            audio_bitrate: 0,
+            audio_stream: String::new(),
         };
         assert_eq!(insert_slot(&g), 2);
     }
@@ -754,6 +790,9 @@ mod tests {
             volume: 1.0,
             last_unmuted: 100,
             seek_pos: Some(42.0),
+            audio_itag: 0,
+            audio_bitrate: 0,
+            audio_stream: String::new(),
         };
         let (_, gen1, _) = begin_play(&mut g, 1).expect("first");
         assert_eq!(g.index, Some(1));
@@ -778,6 +817,9 @@ mod tests {
             volume: 1.0,
             last_unmuted: 100,
             seek_pos: Some(10.0),
+            audio_itag: 0,
+            audio_bitrate: 0,
+            audio_stream: String::new(),
         };
         assert!(!is_ended(&g));
     }

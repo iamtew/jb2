@@ -11,7 +11,7 @@ JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This bac
 Extract + rodio (background, no YouTube window):
 
 1. InnerTube `player` for the current `videoId`. IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first (plaintext AAC). WEB_REMIX last, with session headers. Do not send Music Origin or SAPISIDHASH on the mobile clients (that 400s the player).
-2. Prefer a plaintext AAC-in-MP4 URL. Ciphered 141-class AAC is unwrapped by a 1×1 hidden WebView2 that runs YouTube player JS (`s` / `n` only). That view is not the music player. Do not Range-probe googlevideo before play (that was `Stream rejected`).
+2. Unsigned play uses plaintext AAC (itag 140, ~128 kbps). Signed-in play always asks WEB_REMIX and picks the highest AAC bitrate listed — itag 141 (~256 kbps) when Music Premium lists it. Ciphered AAC is unwrapped by a 1×1 hidden WebView2 that runs YouTube player JS (`s` / `n` only). That view is not the music player. Do not Range-probe googlevideo before play (that was `Stream rejected`). The YouTube speaker line shows itag, codec, kbps, and quality (not a bare itag).
 3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread, always with a Range header. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 
@@ -39,11 +39,11 @@ YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: sp
 
 On first open with no Google session, an in-app dialog asks to sign in. **Not now** dismisses it; the same dialog returns if a play fails because a login is required.
 
-`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
+`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure), `audioItag`, `audioBitrate`, `audioStream` (e.g. `itag 141 · AAC 256 kbps · high (Premium)`). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
 
 ## Session
 
-Google login for age-gated / `LOGIN_REQUIRED` tracks and some higher-quality itags.
+Google login for age-gated / `LOGIN_REQUIRED` tracks and Premium AAC (itag 141).
 
 - **Login:** visible WebView2, YouTube channel switcher, then YouTube Music. Operator picks the **channel that should play music** and closes the window. The session card must show that channel.
 - Cookies land in `youtube.cookies` next to the operator store (not sqlite public config, not git). InnerTube WEB calls send `Cookie` plus `SAPISIDHASH` (Cookie-only was not enough for the bot-check).

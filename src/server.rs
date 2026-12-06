@@ -450,6 +450,7 @@ Transfer-Encoding: chunked\r\n\
 
     fn internal_status(&self) -> Value {
         let session = ytplay::session::snapshot();
+        let (audio_itag, audio_bitrate, audio_stream) = self.player.audio_stream();
         json!({
             "internalPlayer": true,
             "applied": true,
@@ -464,6 +465,9 @@ Transfer-Encoding: chunked\r\n\
             "email": session.email,
             "photo": session.photo,
             "lastError": self.player.last_error(),
+            "audioItag": audio_itag,
+            "audioBitrate": audio_bitrate,
+            "audioStream": audio_stream,
         })
     }
 

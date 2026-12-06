@@ -38,10 +38,12 @@ impl Innertube {
         self.player_js.lock().ok().and_then(|s| s.clone())
     }
 
-    pub fn audio_url(&self, video_id: &str) -> Result<(String, &'static str), String> {
+    pub fn audio_url(&self, video_id: &str) -> Result<PickedAudio, String> {
         self.ensure_player_js();
         // WEB session headers on ANDROID/TV 400 the player. WEB googlevideo
         // wants a poToken we do not mint; producer/VR give plaintext AAC.
+        // Signed-in Premium 141 is on WEB_REMIX; do not stop on IOS 140 then.
+        let signed_in = super::session::snapshot().signed_in;
         let attempts = [
             (PLAYER_URL_WWW, self.ios_producer(), Some(UA_IOS_PROD), false),
             (PLAYER_URL_WWW, self.android_vr(), Some(UA_ANDROID_VR), false),
@@ -81,7 +83,8 @@ impl Innertube {
                         }
                         ranked.push((stream, ua_s));
                     }
-                    if ranked.iter().any(|(s, _)| s.audio && s.sig.is_none()) {
+                    let plaintext_ok = ranked.iter().any(|(s, _)| unsigned_plaintext_ok(s));
+                    if !signed_in && plaintext_ok {
                         break;
                     }
                     if let Some(why) = playability_reason(&v) {
@@ -102,7 +105,19 @@ impl Innertube {
         ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
         for (stream, ua) in ranked {
             match resolve_stream(&stream) {
-                Ok(url) => return Ok((url, ua)),
+                Ok(url) => {
+                    return Ok(PickedAudio {
+                        url,
+                        ua,
+                        itag: stream.itag,
+                        bitrate: stream.bitrate,
+                        label: format_audio_stream(
+                            stream.itag,
+                            stream.bitrate,
+                            &stream.quality,
+                        ),
+                    });
+                }
                 Err(err) => last = err,
             }
         }
@@ -378,12 +393,22 @@ struct ParsedCipher {
     sp: String,
 }
 
+pub struct PickedAudio {
+    pub url: String,
+    pub ua: &'static str,
+    pub itag: i64,
+    pub bitrate: i64,
+    pub label: String,
+}
+
 #[derive(Clone)]
 struct PickedStream {
+    itag: i64,
     bitrate: i64,
     url: String,
     audio: bool,
     sig: Option<SigNeed>,
+    quality: String,
 }
 
 fn parse_cipher(raw: &str) -> Option<ParsedCipher> {
@@ -506,11 +531,17 @@ fn stream_from_fmt(fmt: &Value) -> Option<PickedStream> {
     if !audio && !muxed {
         return None;
     }
+    let itag = fmt.get("itag").and_then(Value::as_i64).unwrap_or(0);
     let bitrate = fmt
         .get("bitrate")
         .or_else(|| fmt.get("averageBitrate"))
         .and_then(Value::as_i64)
         .unwrap_or(0);
+    let quality = fmt
+        .get("audioQuality")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let cipher_raw = fmt
         .get("signatureCipher")
         .or_else(|| fmt.get("cipher"))
@@ -536,11 +567,63 @@ fn stream_from_fmt(fmt: &Value) -> Option<PickedStream> {
         None
     };
     Some(PickedStream {
+        itag,
         bitrate,
         url,
         audio,
         sig,
+        quality,
     })
+}
+
+fn unsigned_plaintext_ok(s: &PickedStream) -> bool {
+    s.audio && s.sig.is_none() && s.itag != 139 && (s.itag == 140 || s.bitrate >= 128_000)
+}
+
+pub fn format_audio_stream(itag: i64, bitrate: i64, audio_quality: &str) -> String {
+    let kbps = if bitrate > 0 {
+        (bitrate + 500) / 1000
+    } else {
+        match itag {
+            139 => 48,
+            140 => 128,
+            141 => 256,
+            _ => 0,
+        }
+    };
+    let codec = if itag == 139 { "AAC HE" } else { "AAC" };
+    let quality = quality_word(itag, audio_quality);
+    let mut out = format!("itag {itag} · {codec}");
+    if kbps > 0 {
+        out.push_str(&format!(" {kbps} kbps"));
+    }
+    if !quality.is_empty() {
+        out.push_str(" · ");
+        out.push_str(quality);
+    }
+    if itag == 141 {
+        out.push_str(" (Premium)");
+    }
+    out
+}
+
+fn quality_word(itag: i64, raw: &str) -> &'static str {
+    let upper = raw.to_ascii_uppercase();
+    if upper.ends_with("HIGH") || upper == "HIGH" {
+        return "high";
+    }
+    if upper.ends_with("MEDIUM") || upper == "MEDIUM" {
+        return "medium";
+    }
+    if upper.ends_with("LOW") || upper == "LOW" {
+        return "low";
+    }
+    match itag {
+        139 => "low",
+        140 => "medium",
+        141 => "high",
+        _ => "",
+    }
 }
 
 fn extract_player_js_url(html: &str) -> Option<String> {
@@ -634,17 +717,20 @@ fn ranked_audio_streams(v: &Value) -> Vec<PickedStream> {
 }
 
 fn stream_order(a: &PickedStream, b: &PickedStream) -> std::cmp::Ordering {
-    fn rank(s: &PickedStream) -> u8 {
-        if s.audio && s.sig.is_none() {
-            0
-        } else if s.audio {
+    fn kind(s: &PickedStream) -> u8 {
+        if !s.audio {
+            2
+        } else if s.itag == 139 {
             1
         } else {
-            2
+            0
         }
     }
-    match rank(a).cmp(&rank(b)) {
-        std::cmp::Ordering::Equal => b.bitrate.cmp(&a.bitrate),
+    match kind(a).cmp(&kind(b)) {
+        std::cmp::Ordering::Equal => match b.bitrate.cmp(&a.bitrate) {
+            std::cmp::Ordering::Equal => a.sig.is_some().cmp(&b.sig.is_some()),
+            other => other,
+        },
         other => other,
     }
 }
@@ -687,19 +773,70 @@ mod tests {
     }
 
     #[test]
-    fn plaintext_aac_before_ciphered() {
+    fn ciphered_256k_beats_plaintext_128k() {
         let v = json!({
             "streamingData": {
                 "adaptiveFormats": [
-                    {"mimeType": "audio/mp4", "bitrate": 128_000, "url": "http://aac"},
-                    {"mimeType": "audio/mp4", "bitrate": 256_000,
+                    {"itag": 140, "mimeType": "audio/mp4", "bitrate": 128_000, "url": "http://aac"},
+                    {"itag": 141, "mimeType": "audio/mp4", "bitrate": 256_000,
                      "signatureCipher": "s=abc%3D&sp=sig&url=http://googlevideo.com/videoplayback?n=xyz"}
                 ]
             }
         });
         let picked = ranked_audio_streams(&v).into_iter().next().expect("stream");
-        assert_eq!(picked.url, "http://aac");
+        assert_eq!(picked.itag, 141);
+        assert!(picked.sig.is_some());
+    }
+
+    #[test]
+    fn itag_139_loses_to_140() {
+        let v = json!({
+            "streamingData": {
+                "adaptiveFormats": [
+                    {"itag": 139, "mimeType": "audio/mp4", "bitrate": 48_000, "url": "http://he"},
+                    {"itag": 140, "mimeType": "audio/mp4", "bitrate": 128_000,
+                     "signatureCipher": "s=abc%3D&sp=sig&url=http://googlevideo.com/videoplayback?n=xyz"}
+                ]
+            }
+        });
+        let picked = ranked_audio_streams(&v).into_iter().next().expect("stream");
+        assert_eq!(picked.itag, 140);
+    }
+
+    #[test]
+    fn plaintext_tie_at_same_bitrate() {
+        let v = json!({
+            "streamingData": {
+                "adaptiveFormats": [
+                    {"itag": 140, "mimeType": "audio/mp4", "bitrate": 128_000,
+                     "signatureCipher": "s=abc%3D&sp=sig&url=http://googlevideo.com/videoplayback?n=xyz"},
+                    {"itag": 140, "mimeType": "audio/mp4", "bitrate": 128_000, "url": "http://plain"}
+                ]
+            }
+        });
+        let picked = ranked_audio_streams(&v).into_iter().next().expect("stream");
+        assert_eq!(picked.url, "http://plain");
         assert!(picked.sig.is_none());
+    }
+
+    #[test]
+    fn stream_label_names_settings() {
+        assert_eq!(
+            format_audio_stream(141, 256_000, "AUDIO_QUALITY_HIGH"),
+            "itag 141 · AAC 256 kbps · high (Premium)"
+        );
+        assert_eq!(
+            format_audio_stream(140, 128_000, ""),
+            "itag 140 · AAC 128 kbps · medium"
+        );
+        assert_eq!(
+            format_audio_stream(139, 48_000, ""),
+            "itag 139 · AAC HE 48 kbps · low"
+        );
+        assert_eq!(
+            format_audio_stream(999, 192_000, ""),
+            "itag 999 · AAC 192 kbps"
+        );
     }
 
     #[test]
