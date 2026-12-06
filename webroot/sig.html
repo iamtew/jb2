@@ -233,10 +233,13 @@
       window.jb2Job = async function (payload) {
         if (payload && payload.op === "botguard") {
           const out = await runBotGuard(payload.challenge);
-          return { botguard: String(out.botguardResponse || "") };
+          const bg = out.botguardResponse;
+          return {
+            botguard: typeof bg === "string" ? bg : JSON.stringify(bg || ""),
+          };
         }
         if (payload && payload.op === "pot") {
-          const integrity = eval(String(payload.integrity || "null"));
+          const integrity = new Uint8Array(payload.integrityBytes || []);
           const id = String(payload.videoId || "");
           const u8 = obtainPoToken(
             window.__webPoSignalOutput,

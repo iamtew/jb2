@@ -463,10 +463,14 @@ impl Hub {
             let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
             match audio::live_decode(buf) {
                 Ok(d) => {
+                    crate::log(format!("speaker {label}"));
                     opened = Some((d, itag, bitrate, label));
                     break;
                 }
-                Err(e) => last = e,
+                Err(e) => {
+                    crate::log(format!("speaker skip itag {itag}: {e}"));
+                    last = e;
+                }
             }
         }
         let Some((decoder, itag, bitrate, label)) = opened else {

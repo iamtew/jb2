@@ -46,11 +46,11 @@ pub fn botguard_run(challenge: &serde_json::Value) -> Result<String, String> {
     botguard.filter(|s| !s.is_empty()).ok_or_else(|| "pot: empty botguard".to_string())
 }
 
-pub fn obtain_po_token(video_id: &str, integrity_js: &str) -> Result<String, String> {
+pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, String> {
     let payload = serde_json::json!({
         "op": "pot",
         "videoId": video_id,
-        "integrity": integrity_js
+        "integrityBytes": integrity
     })
     .to_string();
     let (_, _, _, pot) = run_job(&payload, 20)?;

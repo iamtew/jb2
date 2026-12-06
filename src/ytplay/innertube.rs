@@ -139,14 +139,15 @@ impl Innertube {
             }
         }
         ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
-        let need_web_141 = ranked
-            .iter()
-            .any(|(s, ua)| s.itag == 141 && web_cdn(ua))
-            && !ranked
-                .iter()
-                .any(|(s, ua)| s.itag == 141 && !web_cdn(ua));
-        let pot = if signed_in && need_web_141 {
-            mint_gvs_pot(video_id).ok()
+        let web_141 = ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
+        let pot = if signed_in && web_141 {
+            match mint_gvs_pot(video_id) {
+                Ok(p) => Some(p),
+                Err(e) => {
+                    crate::log(format!("gvs pot: {e}"));
+                    None
+                }
+            }
         } else {
             None
         };
@@ -159,6 +160,7 @@ impl Innertube {
                             continue;
                         };
                         url = set_query(&url, "pot", p);
+                        url = set_query(&url, "potc", "1");
                     }
                     out.push(PickedAudio {
                         url,
@@ -171,6 +173,13 @@ impl Innertube {
                 Err(err) => last = err,
             }
         }
+        crate::log(format!(
+            "audio pick {video_id}: {}",
+            out.iter()
+                .map(|p| format!("{}k itag {}", (p.bitrate + 500) / 1000, p.itag))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
         if !out.is_empty() {
             return Ok(out);
         }
@@ -415,29 +424,42 @@ fn mint_gvs_pot(video_id: &str) -> Result<String, String> {
         "https://www.youtube.com/api/jnn/v1/GenerateIT",
         &serde_json::to_string(&json!([POT_REQUEST_KEY, botguard])).map_err(|e| e.to_string())?,
     )?;
-    let integrity = parse_integrity_js(&gen)?;
+    let integrity = parse_integrity_bytes(&gen)?;
     sig::obtain_po_token(video_id, &integrity)
 }
 
 fn jnn_post(url: &str, body: &str) -> Result<String, String> {
-    let resp = ureq::post(url)
+    let mut req = ureq::post(url)
         .set("User-Agent", POT_UA)
         .set("Accept", "application/json")
         .set("Content-Type", "application/json+protobuf")
         .set("x-goog-api-key", POT_API_KEY)
         .set("x-user-agent", "grpc-web-javascript/0.1")
-        .timeout(Duration::from_secs(15))
-        .send_string(body)
-        .map_err(|e| format!("pot: {e}"))?;
+        .set("Origin", WWW_ORIGIN)
+        .timeout(Duration::from_secs(15));
+    if let Some(c) = super::session::cookie_header() {
+        req = req.set("Cookie", &c);
+    }
+    let resp = req.send_string(body).map_err(|e| format!("pot: {e}"))?;
     if resp.status() >= 400 {
         return Err(format!("pot HTTP {}", resp.status()));
     }
-    resp.into_string()
-        .map_err(|e| format!("pot body: {e}"))
+    let text = resp.into_string().map_err(|e| format!("pot body: {e}"))?;
+    Ok(strip_xssi(&text).to_string())
+}
+
+fn strip_xssi(raw: &str) -> &str {
+    let raw = raw.trim();
+    raw.strip_prefix(")]}'")
+        .map(str::trim_start)
+        .unwrap_or(raw)
 }
 
 fn parse_challenge_data(raw: &str) -> Result<Value, String> {
-    let scrambled: Value = serde_json::from_str(raw).map_err(|e| format!("pot create: {e}"))?;
+    let raw = strip_xssi(raw);
+    let scrambled: Value = serde_json::from_str(raw).map_err(|e| {
+        format!("pot create: {e} ({})", raw.chars().take(160).collect::<String>())
+    })?;
     let arr = scrambled.as_array().ok_or("pot create: not array")?;
     let challenge = if let Some(scr) = arr.get(1).and_then(Value::as_str) {
         let text = descramble_challenge(scr)?;
@@ -451,6 +473,9 @@ fn parse_challenge_data(raw: &str) -> Result<Value, String> {
         .and_then(Value::as_array)
         .and_then(|a| a.iter().find_map(Value::as_str))
         .unwrap_or("");
+    if script.is_empty() {
+        return Err("pot create: empty VM script".into());
+    }
     Ok(json!({
         "messageId": c.first().and_then(Value::as_str).unwrap_or(""),
         "interpreterJavascript": {
@@ -463,16 +488,15 @@ fn parse_challenge_data(raw: &str) -> Result<Value, String> {
     }))
 }
 
-fn parse_integrity_js(raw: &str) -> Result<String, String> {
+fn parse_integrity_bytes(raw: &str) -> Result<Vec<u8>, String> {
+    let raw = strip_xssi(raw);
     let v: Value = serde_json::from_str(raw).map_err(|e| format!("pot generate: {e}"))?;
     let b64 = v
         .as_array()
         .and_then(|a| a.first())
         .and_then(Value::as_str)
         .ok_or("pot generate: no token")?;
-    let bytes = yt_b64(b64)?;
-    let nums: Vec<String> = bytes.iter().map(|b| b.to_string()).collect();
-    Ok(format!("new Uint8Array([{}])", nums.join(",")))
+    yt_b64(b64)
 }
 
 fn descramble_challenge(scrambled: &str) -> Result<String, String> {
