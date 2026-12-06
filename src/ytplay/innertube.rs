@@ -17,6 +17,15 @@ const UA_ANDROID_VR: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (
 const UA_IOS_PROD: &str =
     "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
 const UA_VISION: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+const UA_TV: &str = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
+const WWW_ORIGIN: &str = "https://www.youtube.com";
+
+#[derive(Clone, Copy)]
+enum SessionHdr {
+    None,
+    Music,
+    Www,
+}
 
 #[derive(Clone)]
 pub struct Innertube {
@@ -38,19 +47,47 @@ impl Innertube {
         self.player_js.lock().ok().and_then(|s| s.clone())
     }
 
-    pub fn audio_url(&self, video_id: &str) -> Result<PickedAudio, String> {
+    pub fn audio_urls(&self, video_id: &str) -> Result<Vec<PickedAudio>, String> {
         self.ensure_player_js();
-        // WEB session headers on ANDROID/TV 400 the player. WEB googlevideo
-        // wants a poToken we do not mint; producer/VR give plaintext AAC.
-        // Signed-in Premium 141 is on WEB_REMIX; do not stop on IOS 140 then.
+        // WEB googlevideo 403s without a poToken (itag 141 WEB_REMIX). Mobile
+        // plaintext is 140. Signed-in Premium 141 comes from TV + cookies.
         let signed_in = super::session::snapshot().signed_in;
-        let attempts = [
-            (PLAYER_URL_WWW, self.ios_producer(), Some(UA_IOS_PROD), false),
-            (PLAYER_URL_WWW, self.android_vr(), Some(UA_ANDROID_VR), false),
-            (PLAYER_URL_WWW, self.android(), Some(UA_ANDROID_YT), false),
-            (PLAYER_URL_WWW, self.visionos(), Some(UA_VISION), false),
-            (PLAYER_URL, self.web_remix(), Some(UA_WEB), true),
+        let mut attempts: Vec<(&str, Value, Option<&str>, SessionHdr)> = vec![
+            (
+                PLAYER_URL_WWW,
+                self.ios_producer(),
+                Some(UA_IOS_PROD),
+                SessionHdr::None,
+            ),
+            (
+                PLAYER_URL_WWW,
+                self.android_vr(),
+                Some(UA_ANDROID_VR),
+                SessionHdr::None,
+            ),
+            (
+                PLAYER_URL_WWW,
+                self.android(),
+                Some(UA_ANDROID_YT),
+                SessionHdr::None,
+            ),
+            (
+                PLAYER_URL_WWW,
+                self.visionos(),
+                Some(UA_VISION),
+                SessionHdr::None,
+            ),
         ];
+        if signed_in {
+            attempts.push((
+                PLAYER_URL_WWW,
+                self.tv_embedded(),
+                Some(UA_TV),
+                SessionHdr::Www,
+            ));
+        } else {
+            attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
+        }
         let mut last = "no playable audio URL from Innertube".to_string();
         let mut login = None;
         let mut reason = None;
@@ -61,7 +98,7 @@ impl Innertube {
             .ok()
             .and_then(|slot| *slot)
             .unwrap_or_else(signature_timestamp);
-        for (url, context, ua, web_session) in attempts {
+        for (url, context, ua, session) in attempts {
             let body = json!({
                 "context": context,
                 "videoId": video_id,
@@ -74,7 +111,7 @@ impl Innertube {
                     }
                 }
             });
-            match post_json(url, body, ua, web_session) {
+            match post_json(url, body, ua, session) {
                 Ok(v) => {
                     let ua_s = ua.unwrap_or(UA_WEB);
                     for stream in ranked_audio_streams(&v) {
@@ -102,24 +139,32 @@ impl Innertube {
                 }
             }
         }
-        ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
+        ranked.sort_by(|a, b| {
+            web_cdn(a.1)
+                .cmp(&web_cdn(b.1))
+                .then_with(|| stream_order(&a.0, &b.0))
+        });
+        let play: Vec<(PickedStream, &'static str)> = ranked
+            .iter()
+            .filter(|(_, ua)| !web_cdn(ua))
+            .cloned()
+            .collect();
+        let ranked = if play.is_empty() { ranked } else { play };
+        let mut out = Vec::new();
         for (stream, ua) in ranked {
             match resolve_stream(&stream) {
-                Ok(url) => {
-                    return Ok(PickedAudio {
-                        url,
-                        ua,
-                        itag: stream.itag,
-                        bitrate: stream.bitrate,
-                        label: format_audio_stream(
-                            stream.itag,
-                            stream.bitrate,
-                            &stream.quality,
-                        ),
-                    });
-                }
+                Ok(url) => out.push(PickedAudio {
+                    url,
+                    ua,
+                    itag: stream.itag,
+                    bitrate: stream.bitrate,
+                    label: format_audio_stream(stream.itag, stream.bitrate, &stream.quality),
+                }),
                 Err(err) => last = err,
             }
+        }
+        if !out.is_empty() {
+            return Ok(out);
         }
         if let Some(why) = login {
             return Err(format!(
@@ -138,7 +183,7 @@ impl Innertube {
             "context": self.web_remix(),
             "query": query
         });
-        post_json(SEARCH_URL, body, Some(UA_WEB), true)
+        post_json(SEARCH_URL, body, Some(UA_WEB), SessionHdr::Music)
     }
 
     fn ensure_player_js(&self) {
@@ -249,6 +294,20 @@ impl Innertube {
         })
     }
 
+    fn tv_embedded(&self) -> Value {
+        json!({
+            "client": {
+                "clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                "clientVersion": "2.0",
+                "hl": "en",
+                "gl": "US"
+            },
+            "thirdParty": {
+                "embedUrl": "https://www.youtube.com/"
+            }
+        })
+    }
+
     fn visionos(&self) -> Value {
         json!({
             "client": {
@@ -265,6 +324,14 @@ impl Innertube {
     }
 }
 
+fn web_cdn(ua: &str) -> bool {
+    ua == UA_WEB
+}
+
+fn session_cdn(ua: &str) -> bool {
+    ua == UA_WEB || ua == UA_TV
+}
+
 pub fn audio_get(
     url: &str,
     ua: &str,
@@ -275,16 +342,21 @@ pub fn audio_get(
     let mut req = ureq::get(url)
         .set("User-Agent", ua)
         .timeout(Duration::from_secs(30));
-    if web {
+    if session_cdn(ua) {
         if let Some(c) = cookie.filter(|c| !c.is_empty()) {
             req = req.set("Cookie", c);
         }
+    }
+    if web {
         req = req
             .set("Origin", ORIGIN)
             .set("Referer", "https://music.youtube.com/");
     }
     req = req.set("Range", &format!("bytes={start}-"));
-    let resp = req.call().map_err(|e| format!("stream: {e}"))?;
+    let resp = req.call().map_err(|e| match e {
+        ureq::Error::Status(code, _) => format!("stream HTTP {code}"),
+        other => format!("stream: {other}"),
+    })?;
     let status = resp.status();
     if !(status == 200 || status == 206) {
         return Err(format!("stream HTTP {status}"));
@@ -323,16 +395,37 @@ fn attach_cookie(req: ureq::Request) -> ureq::Request {
     super::session::attach_innertube(req)
 }
 
-fn post_json(url: &str, body: Value, ua: Option<&str>, web_session: bool) -> Result<Value, String> {
+fn attach_www(req: ureq::Request) -> ureq::Request {
+    let mut req = req.set("Origin", WWW_ORIGIN).set("Referer", "https://www.youtube.com/");
+    let Some(c) = super::session::cookie_header() else {
+        return req;
+    };
+    req = req.set("Cookie", &c);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    if let Some(h) = super::session::sapisidhash(&c, WWW_ORIGIN, ts) {
+        req = req.set("Authorization", &h);
+    }
+    req
+}
+
+fn post_json(
+    url: &str,
+    body: Value,
+    ua: Option<&str>,
+    session: SessionHdr,
+) -> Result<Value, String> {
     let mut req = ureq::post(url)
         .set("Content-Type", "application/json")
         .set("User-Agent", ua.unwrap_or(UA_WEB))
         .set("X-Goog-Api-Format-Version", "2")
         .timeout(Duration::from_secs(15));
-    req = if web_session {
-        attach_cookie(req)
-    } else {
-        req.set("Origin", "https://www.youtube.com")
+    req = match session {
+        SessionHdr::Music => attach_cookie(req),
+        SessionHdr::Www => attach_www(req),
+        SessionHdr::None => req.set("Origin", WWW_ORIGIN),
     };
     let resp = req.send_json(body).map_err(|e| e.to_string())?;
     if resp.status() >= 400 {
@@ -393,6 +486,7 @@ struct ParsedCipher {
     sp: String,
 }
 
+#[derive(Clone)]
 pub struct PickedAudio {
     pub url: String,
     pub ua: &'static str,

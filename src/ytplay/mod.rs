@@ -437,7 +437,7 @@ impl Hub {
 
     fn finish_play(&self, load: (Track, u64, Innertube)) -> Result<(), String> {
         let (meta, gen, innertube) = load;
-        let picked = match innertube.audio_url(&meta.video_id) {
+        let picks = match innertube.audio_urls(&meta.video_id) {
             Ok(v) => v,
             Err(e) => {
                 self.fail_play(gen, &e);
@@ -450,16 +450,24 @@ impl Hub {
                 return Ok(());
             }
         }
-        let itag = picked.itag;
-        let bitrate = picked.bitrate;
-        let label = picked.label;
-        let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
-        let decoder = match audio::live_decode(buf) {
-            Ok(d) => d,
-            Err(e) => {
-                self.fail_play(gen, &e);
-                return Err(e);
+        let mut last = "no playable audio URL from Innertube".to_string();
+        let mut opened = None;
+        for picked in picks {
+            let itag = picked.itag;
+            let bitrate = picked.bitrate;
+            let label = picked.label;
+            let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
+            match audio::live_decode(buf) {
+                Ok(d) => {
+                    opened = Some((d, itag, bitrate, label));
+                    break;
+                }
+                Err(e) => last = e,
             }
+        }
+        let Some((decoder, itag, bitrate, label)) = opened else {
+            self.fail_play(gen, &last);
+            return Err(last);
         };
         {
             let mut g = self.inner.lock().expect("player");
