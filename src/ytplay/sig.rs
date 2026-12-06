@@ -283,16 +283,14 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
                     }
                     on_youtube = false;
                 }
+                // ExecuteScript does not wait on the page Promise (result is `{}`).
+                // Fire the job and poll, same as the pot mint.
                 let result = if op == "loadvm" {
                     run_loadvm(&webview, &job.payload)
                 } else if pot {
-                    run_pot_poll(&webview, &job.payload, 25)
+                    run_page_poll(&webview, &job.payload, 25, "jb2PotJob")
                 } else {
-                    let arg = js_json_parse_arg(&job.payload);
-                    let script = format!(
-                        "(async()=>{{try{{if(!window.jb2Job)return{{error:'not ready'}};return await window.jb2Job(JSON.parse({arg}));}}catch(e){{return{{error:String(e&&e.message||e)}};}}}})()"
-                    );
-                    exec_js(&webview, &script, 20, false)
+                    run_page_poll(&webview, &job.payload, 25, "jb2Job")
                 };
                 if pot {
                     match &result {
@@ -302,6 +300,15 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
                             p.as_ref().map(|s| s.len()).unwrap_or(0)
                         )),
                         Err(e) => crate::log(format!("sig pot err op={op}: {e}")),
+                    }
+                } else {
+                    match &result {
+                        Ok((s, n, _, _)) => crate::log(format!(
+                            "sig unwrap s_len={} n_len={}",
+                            s.as_ref().map(|v| v.len()).unwrap_or(0),
+                            n.as_ref().map(|v| v.len()).unwrap_or(0)
+                        )),
+                        Err(e) => crate::log(format!("sig unwrap err: {e}")),
                     }
                 }
                 let _ = job.reply.send(result);
@@ -397,16 +404,18 @@ fn run_loadvm(
     exec_js(webview, &check, 5, true)
 }
 
-fn run_pot_poll(
+fn run_page_poll(
     webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
     payload: &str,
     timeout_secs: u64,
+    entry: &str,
 ) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
     let _ = exec_js(webview, POT_JS, 10, false);
     let arg = js_json_parse_arg(payload);
+    let entry_js = serde_json::to_string(entry).unwrap_or_else(|_| "\"\"".into());
     // YouTube pages break ExecuteScript's Promise wait (result is `{}`). Fire and poll.
     let start = format!(
-        "(function(){{window.__jb2PotOut=null;window.__jb2PotErr=null;window.jb2PotJob(JSON.parse({arg})).then(function(r){{window.__jb2PotOut=r;}},function(e){{window.__jb2PotErr=String(e&&e.message||e);}});return {{wait:true}};}})()"
+        "(function(){{window.__jb2PotOut=null;window.__jb2PotErr=null;var fn=window[{entry_js}];if(typeof fn!=='function'){{window.__jb2PotErr='missing '+{entry_js};return {{wait:true}};}}fn(JSON.parse({arg})).then(function(r){{window.__jb2PotOut=r;}},function(e){{window.__jb2PotErr=String(e&&e.message||e);}});return {{wait:true}};}})()"
     );
     let kicked = exec_raw(webview, &start, 5)?;
     crate::log(format!("sig pot start {kicked}"));

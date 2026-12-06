@@ -91,7 +91,6 @@ impl Innertube {
         let mut login = None;
         let mut reason = None;
         let mut ranked: Vec<(PickedStream, &'static str)> = Vec::new();
-        let mut gvs_bind = video_id.to_string();
         let sts = self
             .sts
             .lock()
@@ -115,9 +114,6 @@ impl Innertube {
                 Ok(v) => {
                     let ua_s = ua.unwrap_or(UA_WEB);
                     let itags: Vec<i64> = ranked_audio_streams(&v).iter().map(|s| s.itag).collect();
-                    if let Some(id) = datasync_id(&v) {
-                        gvs_bind = id;
-                    }
                     crate::log(format!(
                         "player itags {} {itags:?} poToken={} playability={:?}",
                         client_tag(ua_s),
@@ -157,7 +153,8 @@ impl Innertube {
         ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
         let web_141 = ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
         let pot = if signed_in && web_141 {
-            match mint_gvs_pot(video_id, &gvs_bind) {
+            // GVS pot= is bound to the video id. datasyncId is a session token and 403s the CDN.
+            match mint_gvs_pot(video_id, video_id) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     crate::log(format!("gvs pot: {e}"));
@@ -170,25 +167,36 @@ impl Innertube {
         let mut out = Vec::new();
         for (stream, ua) in ranked {
             match resolve_stream(&stream) {
-                Ok(mut url) => {
+                Ok(url) => {
+                    let label = format_audio_stream(stream.itag, stream.bitrate, &stream.quality);
                     if web_cdn(ua) {
                         if stream.itag != 141 {
                             continue;
                         }
-                        if let Some(p) = pot.as_deref() {
-                            url = set_query(&url, "pot", p);
-                            url = set_query(&url, "potc", "1");
-                        } else if !signed_in {
-                            continue;
+                        // Premium GVS does not require pot. Try the player URL, then the minted pot.
+                        let bare = drop_query(&drop_query(&url, "pot"), "potc");
+                        crate::log(format!(
+                            "web 141 keys {}",
+                            query_pairs(bare.split_once('?').map(|(_, q)| q).unwrap_or(""))
+                                .into_iter()
+                                .map(|(k, _)| k)
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        ));
+                        if signed_in || pot.is_some() {
+                            out.push(picked(bare, ua, &stream, label.clone()));
                         }
+                        if let Some(p) = pot.as_deref() {
+                            out.push(picked(
+                                set_query(&set_query(&url, "pot", p), "potc", "1"),
+                                ua,
+                                &stream,
+                                label,
+                            ));
+                        }
+                    } else {
+                        out.push(picked(url, ua, &stream, label));
                     }
-                    out.push(PickedAudio {
-                        url,
-                        ua,
-                        itag: stream.itag,
-                        bitrate: stream.bitrate,
-                        label: format_audio_stream(stream.itag, stream.bitrate, &stream.quality),
-                    });
                 }
                 Err(err) => last = err,
             }
@@ -376,6 +384,7 @@ fn client_tag(ua: &str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 fn datasync_id(v: &Value) -> Option<String> {
     v.pointer("/responseContext/mainAppWebResponseContext/datasyncId")
         .and_then(Value::as_str)
@@ -784,6 +793,38 @@ fn query_param(url: &str, key: &str) -> Option<String> {
         .find(|(k, _)| k == key)
         .map(|(_, v)| v)
         .filter(|s| !s.is_empty())
+}
+
+fn drop_query(url: &str, key: &str) -> String {
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    let pairs: Vec<(String, String)> = query_pairs(query)
+        .into_iter()
+        .filter(|(k, _)| k != key)
+        .collect();
+    if pairs.is_empty() {
+        return base.to_string();
+    }
+    let mut out = String::from(base);
+    out.push('?');
+    for (i, (k, v)) in pairs.iter().enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
+        out.push_str(&percent_encode(k));
+        out.push('=');
+        out.push_str(&percent_encode(v));
+    }
+    out
+}
+
+fn picked(url: String, ua: &'static str, stream: &PickedStream, label: String) -> PickedAudio {
+    PickedAudio {
+        url,
+        ua,
+        itag: stream.itag,
+        bitrate: stream.bitrate,
+        label,
+    }
 }
 
 fn set_query(url: &str, key: &str, val: &str) -> String {

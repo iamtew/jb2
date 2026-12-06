@@ -11,7 +11,7 @@ JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This bac
 Extract + rodio (background, no YouTube window):
 
 1. InnerTube `player` for the current `videoId`. IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first (plaintext AAC). Signed-in adds TVHTML5 with cookies, then WEB_REMIX. Do not send Music Origin or SAPISIDHASH on the mobile clients (that 400s the player).
-2. Unsigned play uses plaintext AAC (itag 140, ~128 kbps). Signed-in play tries WEB_REMIX itag 141 first: hidden WebView2 copies `youtube.cookies`, runs BotGuard on a music.youtube.com watch page, mints a GVS `pot=` bound to InnerTube `datasyncId`. Cipher unwrap is `s` / `n` in that same 1×1 view — not a music player. Do not Range-probe googlevideo before play. If 141 403s, try the next AAC (plaintext 140). The YouTube speaker line shows itag, codec, kbps, and quality.
+2. Unsigned play uses plaintext AAC (itag 140, ~128 kbps). Signed-in play tries WEB_REMIX itag 141 first. Cipher unwrap is `s` / `n` in the hidden 1×1 view: the player script's URL helper writes `sig`, and its `/n/` helper rewrites `n`. ExecuteScript does not wait on that Promise, so the view polls. Open that URL with no `pot` (a Premium session 403s if a minted pot is attached). Do not Range-probe googlevideo before play. If 141 403s, try the next AAC (plaintext 140). The YouTube speaker line shows itag, codec, kbps, and quality.
 3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread, always with a Range header. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 

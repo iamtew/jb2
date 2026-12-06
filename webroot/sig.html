@@ -29,116 +29,50 @@
         throw new Error("no player script");
       }
 
-      function extractFn(js, name) {
-        const pats = [
-          new RegExp("function\\s+" + name + "\\s*\\("),
-          new RegExp(
-            "(?:var|let|const|,|;)\\s*" + name + "\\s*=\\s*function\\s*\\("
-          ),
-        ];
-        let start = -1;
-        for (const re of pats) {
-          const m = re.exec(js);
-          if (m) {
-            start = m.index;
-            break;
-          }
-        }
-        if (start < 0) return null;
-        const brace = js.indexOf("{", start);
-        if (brace < 0) return null;
-        let depth = 0;
-        let quote = null;
-        let escape = false;
-        for (let i = brace; i < js.length; i++) {
-          const c = js[i];
-          if (quote) {
-            if (escape) escape = false;
-            else if (c === "\\") escape = true;
-            else if (c === quote) quote = null;
-            continue;
-          }
-          if (c === "'" || c === '"' || c === "`") {
-            quote = c;
-            continue;
-          }
-          if (c === "{") depth++;
-          else if (c === "}") {
-            depth--;
-            if (depth === 0) return js.slice(start, i + 1);
-          }
-        }
-        return null;
-      }
-
-      function findSigName(js) {
-        const pats = [
-          /([$\w]+)=function\(a\)\{a=a\.split\(""\)/,
-          /([$\w]+)=function\(([$\w]+)\)\{\2=\2\.split\(""\)/,
-          /function ([$\w]+)\(a\)\{a=a\.split\(""\)/,
-        ];
-        for (const re of pats) {
-          const m = js.match(re);
-          if (m) return m[1];
-        }
-        return null;
-      }
-
-      function findNsig(js) {
-        const m = js.match(
-          /\.get\("n"\)\)&&\(([$\w]+)=([$\w]+)(?:\[(\d+)\])?\(/
-        );
-        if (m) return { name: m[2], idx: m[3] ? +m[3] : null };
-        const m2 = js.match(/([$\w]+)=\[index\.m3u8\]/);
-        if (m2) return { name: m2[1], idx: null };
-        return null;
-      }
-
-      function resolveFn(js, name, idx) {
-        let fn = globalThis[name];
-        if (idx != null && Array.isArray(fn)) fn = fn[idx];
-        if (typeof fn === "function") return fn;
-        const code = extractFn(js, name);
-        if (!code) return null;
-        try {
-          const made = new Function(code + "; return " + name + ";")();
-          if (idx != null && Array.isArray(made)) return made[idx];
-          if (typeof made === "function") return made;
-        } catch (_) {}
-        return null;
-      }
-
       async function prime() {
         if (primed) return playerSource;
-        const js = await loadPlayerJs();
+        let js = await loadPlayerJs();
+        // aQ / fXa are locals of the player IIFE. Hang them on _yt_player before it closes.
+        if (!js.includes("g.jb2aQ=aQ")) {
+          if (!js.includes("})(_yt_player)")) throw new Error("player has no export site");
+          js = js.replace(
+            "})(_yt_player)",
+            "g.jb2aQ=aQ;g.jb2n=fXa;})(_yt_player)"
+          );
+        }
         try {
           (0, eval)(js);
-        } catch (_) {}
+        } catch (e) {
+          throw new Error("player eval: " + (e && e.message ? e.message : e));
+        }
         primed = true;
+        playerSource = js;
         return js;
       }
 
-      function run(fn, arg) {
-        if (typeof fn !== "function" || arg == null || arg === "") return arg;
-        const out = fn(arg);
-        if (typeof out !== "string" || !out) return arg;
-        if (out.indexOf("enhanced_except_") === 0) return arg;
-        return out;
-      }
-
       window.jb2Unwrap = async function (payload) {
-        const js = await prime();
-        const sName = findSigName(js);
-        const nInfo = findNsig(js);
-        const sigFn = sName ? resolveFn(js, sName, null) : null;
-        const nFn = nInfo ? resolveFn(js, nInfo.name, nInfo.idx) : null;
+        await prime();
+        const aQ = window._yt_player && window._yt_player.jb2aQ;
+        const fixN = window._yt_player && window._yt_player.jb2n;
         const sIn = payload && payload.s ? String(payload.s) : "";
         const nIn = payload && payload.n ? String(payload.n) : "";
-        if (sIn && !sigFn) throw new Error("no sig function");
-        return {
-          s: sIn ? run(sigFn, sIn) : "",
-          n: nIn ? run(nFn, nIn) : "",
-        };
+        if (sIn && typeof aQ !== "function") throw new Error("no sig function");
+        let sOut = "";
+        if (sIn) {
+          const url = aQ("https://www.youtube.com/watch?v=yt", "s", sIn);
+          const got = url && typeof url.get === "function" ? url.get("s") : "";
+          sOut = got ? decodeURIComponent(got) : "";
+          if (!sOut || sOut === sIn) throw new Error("sig unchanged");
+        }
+        let nOut = "";
+        if (nIn) {
+          if (typeof fixN !== "function") throw new Error("no n function");
+          const fixed = String(fixN("https://www.youtube.com/videoplayback/n/" + nIn + "/"));
+          const m = fixed.match(/\/n\/([^/]+)/);
+          nOut = m && m[1] ? m[1] : "";
+          if (!nOut || nOut === nIn) throw new Error("n unchanged");
+        }
+        return { s: sOut, n: nOut };
       };
 
       window.jb2Job = async function (payload) {
