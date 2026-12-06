@@ -1096,6 +1096,11 @@ body {
   gap: 8px;
 }
 
+#page-settings .settings-block + .settings-block {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
 #page-settings .open-on-start {
   display: flex;
   flex-direction: column;

@@ -74,11 +74,11 @@ Control Panel → YouTube is the in-process speaker. The page matches Twitch: sp
 
 ![Settings](../img/admin-settings.png)
 
-Settings is grouped: **Look**, **Open on start**, **Playback**, **Song limits**, and **Import**.
+Settings is grouped: **Look**, **Queue**, **Open on start**, **Playback**, **Song limits**, and **Import**.
 
 The theme picker is stored in this browser (`localStorage` key `jb2-admin-theme`), not in the settings file `jb2.sqlite`. Choices: Default, Amber, Crimson, Forest, Violet, Teal, Rose, Steel, Lime. A stored high-contrast id falls back to Default.
 
-**Show played songs** is stored in this browser (`localStorage` key `jb2-admin-previous-open`), not in `jb2.sqlite`, and it is not part of the save bar. Off (the default) hides songs already played. The Queue **Previous** button writes the same choice.
+**Show previous** is stored in this browser (`localStorage` key `jb2-admin-previous-open`), not in `jb2.sqlite`, and it is not part of the save bar. Off (the default) folds played songs under **Previous** on the Queue page. On leaves that list open and keeps the current song on screen. The Queue **Previous** button writes the same choice.
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up. `-quiet` on the command line skips that for this launch only.
 
