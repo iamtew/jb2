@@ -55,98 +55,98 @@
 
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
 [data-theme="grove"] {
-  --page-bg: #07140c;
-  --panel-bg: #2a1844;
+  --page-bg: #06100a;
+  --panel-bg: #221438;
   --border: rgba(214, 255, 58, 0.42);
   --text: #f3f6ee;
-  --muted: #b1bcad;
+  --muted: #9fa99c;
   --cyan: #d6ff3a;
   --orange: #ff4da6;
-  --ink: #041208;
-  --control: #3a2460;
-  --field: #0c1c14;
-  --row: #221438;
-  --floor: 0 12px 28px color-mix(in srgb, var(--orange) 50%, transparent);
+  --ink: #030f07;
+  --control: #301e4f;
+  --field: #0a1710;
+  --row: #1c102e;
+  --floor: 0 12px 28px color-mix(in srgb, var(--orange) 40%, transparent);
 }
 
 /* Steel page, crimson dock, ice vs blood. Crimson stripe on the bar. */
 [data-theme="siren"] {
-  --page-bg: #121418;
-  --panel-bg: #3a1020;
+  --page-bg: #0f1014;
+  --panel-bg: #300d1a;
   --border: rgba(46, 240, 224, 0.45);
   --text: #f2f4f8;
-  --muted: #a9b1bc;
+  --muted: #989fa9;
   --cyan: #2ef0e0;
   --orange: #ff3355;
-  --ink: #08080c;
-  --control: #521428;
-  --field: #1a1e26;
-  --row: #2c1018;
+  --ink: #07070a;
+  --control: #431021;
+  --field: #15191f;
+  --row: #240d14;
   --stripe: inset 3px 0 0 var(--orange);
 }
 
 /* Amber page, teal dock, gold vs ice. Wide gold lamp along the floor. */
 [data-theme="hearth"] {
-  --page-bg: #1a1208;
-  --panel-bg: #0c3838;
+  --page-bg: #150f07;
+  --panel-bg: #0a2e2e;
   --border: rgba(255, 193, 77, 0.45);
   --text: #f7f1e6;
-  --muted: #d3c7b3;
+  --muted: #beb3a1;
   --cyan: #ffc14d;
   --orange: #2ef0e0;
-  --ink: #1a1004;
-  --control: #145050;
-  --field: #24180c;
-  --row: #0a2c2c;
-  --lamp: radial-gradient(120% 70% at 50% 110%, color-mix(in srgb, var(--cyan) 28%, transparent), transparent 55%);
+  --ink: #150d03;
+  --control: #104242;
+  --field: #1e140a;
+  --row: #082424;
+  --lamp: radial-gradient(120% 70% at 50% 110%, color-mix(in srgb, var(--cyan) 22%, transparent), transparent 55%);
 }
 
 /* Night water, brass dock. Ice vs lantern. Wet glint, not a white wash. */
 [data-theme="harbor"] {
-  --page-bg: #041018;
-  --panel-bg: #3a2c16;
+  --page-bg: #030d14;
+  --panel-bg: #302412;
   --border: rgba(90, 220, 255, 0.55);
   --text: #f4f8fb;
-  --muted: #a8b8c4;
+  --muted: #97a6b0;
   --cyan: #5ae4ff;
   --orange: #ff9a1f;
-  --ink: #041014;
-  --control: #4a3818;
-  --field: #071820;
-  --row: #2c2210;
-  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 38%, transparent), transparent 22%);
+  --ink: #030d10;
+  --control: #3d2e14;
+  --field: #06141a;
+  --row: #241c0d;
+  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 28%, transparent), transparent 22%);
 }
 
 /* Cool steel shell, gold vs fire. Coals along the inside bottom of panels. */
 [data-theme="ember"] {
-  --page-bg: #0a1018;
-  --panel-bg: #1a2838;
+  --page-bg: #080d14;
+  --panel-bg: #15212e;
   --border: rgba(255, 194, 52, 0.42);
   --text: #f3efe8;
-  --muted: #b6bdc7;
+  --muted: #a4aab3;
   --cyan: #ffc234;
   --orange: #ff3d18;
-  --ink: #080c12;
-  --control: #243044;
-  --field: #101820;
-  --row: #172030;
-  --coals: inset 0 -12px 22px color-mix(in srgb, var(--orange) 45%, transparent);
+  --ink: #070a0f;
+  --control: #1e2738;
+  --field: #0d141a;
+  --row: #131a27;
+  --coals: inset 0 -12px 22px color-mix(in srgb, var(--orange) 36%, transparent);
 }
 
 /* Olive cellar page, burgundy panels, gold vs rose. Small gold sconce up high. */
 [data-theme="wine"] {
-  --page-bg: #0c100c;
-  --panel-bg: #4a1e36;
+  --page-bg: #0a0d0a;
+  --panel-bg: #3d192c;
   --border: rgba(232, 196, 90, 0.42);
   --text: #f6efe6;
-  --muted: #cdc1b6;
+  --muted: #b8aea4;
   --cyan: #e8c45a;
   --orange: #ff5a9a;
-  --ink: #0a0808;
-  --control: #5a2844;
-  --field: #141810;
-  --row: #3a182c;
-  --lamp: radial-gradient(42% 36% at 50% 0%, color-mix(in srgb, var(--cyan) 32%, transparent), transparent 70%);
+  --ink: #080707;
+  --control: #4a2138;
+  --field: #10140d;
+  --row: #301424;
+  --lamp: radial-gradient(42% 36% at 50% 0%, color-mix(in srgb, var(--cyan) 24%, transparent), transparent 70%);
 }
 
 /* Near-black CRT: phosphor on the title, scanlines over the page, amber second. */
