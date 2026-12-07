@@ -7,30 +7,30 @@
 }
 
 :root {
-  /* Default is the chrome room: lifted steel, copper, a hard highlight, the loud glow. */
+  /* Default is the chrome room: dim steel, copper, a soft highlight. */
   --page-bg: #06080d;
-  --panel-bg: #243044;
+  --panel-bg: #1a2432;
   --panel-alt: rgba(255, 255, 255, 0.05);
-  --border: rgba(186, 214, 236, 0.35);
+  --border: rgba(186, 214, 236, 0.22);
   --text: #f4f7fb;
-  --muted: #c3cbd5;
+  --muted: #8f9aaa;
   --cyan: #5ad4ff;
   --orange: #ff7a2a;
   --accent: var(--cyan);
   --ink: #071016;
-  --control: #31445c;
+  --control: #263448;
   --field: #121a26;
   --row: #1a2433;
   --radius: 0;
   --gap: 0;
   --hit: 28px;
-  --glow: 22px;
-  --glow-a: 55%;
+  --glow: 16px;
+  --glow-a: 42%;
   --icon-glow: 7px;
-  --edge: color-mix(in srgb, white 58%, transparent);
-  --sheen: linear-gradient(180deg, color-mix(in srgb, white 38%, transparent), transparent 22%);
-  --lamp: radial-gradient(80% 50% at 50% -10%, color-mix(in srgb, white 16%, transparent), transparent 60%);
-  --floor: 0 14px 36px color-mix(in srgb, var(--cyan) 45%, transparent);
+  --edge: color-mix(in srgb, white 22%, transparent);
+  --sheen: linear-gradient(180deg, color-mix(in srgb, white 14%, transparent), transparent 22%);
+  --lamp: radial-gradient(80% 50% at 50% -10%, color-mix(in srgb, white 7%, transparent), transparent 60%);
+  --floor: 0 14px 36px color-mix(in srgb, var(--cyan) 28%, transparent);
   --stripe: 0 0 0 transparent;
   --coals: 0 0 0 transparent;
   --title-shadow: none;
@@ -1431,7 +1431,7 @@ body {
   --orange: #ff7a2a;
   --text: #f4f7fb;
   --field: #121a26;
-  --border: rgba(186, 214, 236, 0.35);
+  --border: rgba(186, 214, 236, 0.22);
 }
 
 #page-settings .song-limits {
