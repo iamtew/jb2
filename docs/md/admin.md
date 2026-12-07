@@ -16,23 +16,23 @@ The address, if the tray will not open it, is in [Overview](overview.md). `local
 
 The current song comes from JB2 (`GET /api/events` `event: song`, plus `GET /api/internal/now` on connect). JB2 also pushes its own changes over that live update stream: `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Opening or focusing a page does a one-shot GET; leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
-The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Those addresses are on this PC. See [HTTP](http.md).
+The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add / Play now stay live. Those addresses are on this PC. See [HTTP](http.md).
 
 ## Player
 
 Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Like, shuffle, and fullscreen on the API page are unused. Mute is `POST /cmd/ytmd/toggle-mute` (no Control Panel button). A queue row from chat ends with the viewer's name.
 
-**Add** queues a search. **Now** plays it immediately (`now=1` on the song-request call). The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
+The dock field is **Request song…**. **Add** and **Play now** are icon buttons on each suggestion row (the dock popup and the Search page), not buttons beside the field. **Play now** is `now=1` on the song-request call. The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
 ## Search
 
 ![Search](../img/admin-search.png)
 
-Control Panel → Search is the full YouTube Music lookup: more hits than the dock, thumbs, duration, kind chips, and per-row Add / Now. Albums, artists, and playlists still drill into a track list. The dock field stays as the quick path.
+Control Panel → Search is the full YouTube Music lookup: more hits than the dock, thumbs, duration, kind chips (All, Songs, Albums, Artists, Playlists), and per-row Add / Play now. Albums, artists, and playlists still drill into a track list. The dock field stays as the quick path.
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks in the Control Panel, then removes upcoming tracks. The current song and history stay.
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. With those rows shown, the whole list still scrolls as one, and the page jumps so the current song sits in the middle. Drag a row by its handle to reorder. **Clear** asks in the Control Panel, then removes upcoming tracks. The current song and history stay. The list survives a restart. See [Requests](requests.md).
 
 JB2's list is the queue. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 
@@ -68,7 +68,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then Music-only and audio quality (Low, Normal, High, with itag, codec, bitrate, and who can select it). On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only** and audio quality (Low, Normal, High, with itag, codec, bitrate, and who can select it). On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
 
 ## Settings
 
@@ -82,13 +82,15 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up. `-quiet` on the command line skips that for this launch only.
 
-**Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. Control Panel **Now** still starts it right away. See [Requests](requests.md).
+**Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. **Play now** on a suggestion row still starts it right away. It does not start a queue restored after restart. See [Requests](requests.md).
+
+**Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts. Seed filler stays quiet. The same video does not announce twice, and pressing play on a restored row stays quiet.
 
 Max song duration, queue caps, the blacklist, banned video ids, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 
-The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request. Banned video ids block that upload even when the title does not match. `0` on either queue cap means no cap. Caps count songs still waiting. Add and Now on this panel are not capped.
+The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request. **Ban a YouTube video id** blocks that upload even when the title does not match. **Max songs waiting (0 = no cap)** and **Max waiting per viewer (0 = no cap)** count songs still waiting. `0` means no cap. Add and Play now on this panel are not capped.
 
 Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch.
 

@@ -1,20 +1,20 @@
 # YouTube
 
-JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then Music-only and audio quality.
+JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then **YouTube Music only** and audio quality.
 
 ![YouTube speaker](../img/admin-youtube.png)
 
 ## Playback
 
-Music-only (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
+**YouTube Music only** (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
 
 The session card shows **Premium** or **Free** once YouTube has said which account this is. Until then it shows neither.
 
 **Audio quality** is three rows. Each row names the itag, the codec, the bitrate, and who can use it:
 
-- **Low** — itag 139, AAC HE, 48 kbps. Anyone, including signed out. Least data.
+- **Low** — itag 139, AAC HE, 48 kbps. Anyone, including signed out. Least data. If 139 will not decode, play uses Normal.
 - **Normal** — itag 140, AAC, 128 kbps. Anyone. This is the default when nothing is saved and the account is not Premium.
-- **High** — itag 141, AAC, 256 kbps. Premium only. The row stays visible and disabled for a free or signed-out session.
+- **High** — itag 141, AAC, 256 kbps. Premium only. The row stays visible and disabled for a free or signed-out session. If 141 will not open, play uses Normal.
 
 The choice applies from the next track. The speaker line keeps showing the itag that is playing now.
 
