@@ -183,6 +183,29 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
             Start-Sleep -Milliseconds 300
         }
         if (-not $painted) { Write-Host "chrome not painted; shooting $([IO.Path]::GetFileName($path)) anyway" }
+        # First open asks for YouTube login. The manual shows the page, not that dialog.
+        $dismissLogin = @'
+(function () {
+  var state = document.getElementById('youtubeSessionState');
+  var text = state ? state.textContent : '';
+  var ready = text.indexOf('Google') !== -1 || text.indexOf('channel') !== -1 || text.indexOf('Cookies') !== -1;
+  if (!ready) return false;
+  try { localStorage.setItem('jb2-youtube-login-prompt', '1'); } catch (e) {}
+  var dlg = document.getElementById('confirmDialog');
+  if (dlg && dlg.open) dlg.close();
+  return !(dlg && dlg.open);
+})()
+'@
+        $cleared = $false
+        $clearUntil = (Get-Date).AddSeconds(8)
+        while ((Get-Date) -lt $clearUntil) {
+            $id++
+            Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $dismissLogin; returnByValue = $true } $ct
+            $reply = Wait-Cdp $ws $id $ct
+            if ($reply.result.result.value -eq $true) { $cleared = $true; break }
+            Start-Sleep -Milliseconds 200
+        }
+        if (-not $cleared) { Write-Host "login dialog still open; shooting $([IO.Path]::GetFileName($path)) anyway" }
         if ($Url -like '*/admin/#search') {
             $id++
             # Show a real lookup. Setting the value does not fire input, so call the search directly.
