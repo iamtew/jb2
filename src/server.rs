@@ -1816,6 +1816,11 @@ Transfer-Encoding: chunked\r\n\
                 if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {
                     resp = resp.with_header(h);
                 }
+                // The Control Panel keeps a cached app.js otherwise, so a refresh
+                // still shows the old command names.
+                if let Ok(h) = Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]) {
+                    resp = resp.with_header(h);
+                }
                 log_http(method, path, 200, "");
                 let _ = request.respond(resp);
             }

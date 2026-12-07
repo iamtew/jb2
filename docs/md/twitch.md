@@ -30,7 +30,7 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 ## Chat commands
 
-`!jb` / `!jukeboks` replies `@nick Jukeboks, request a song!` plus the command list.
+`!jb` / `!jukeboks` replies `@nick Jukeboks, request a song!` plus every alias pair, including `!jb` / `!jukeboks`.
 
 `!songrequest` / `!sr`, `!queue` / `!q`, `!song` / `!songinfo` / `!si`, `!when` / `!w`, `!wrongsong` / `!ws`. Mods and the broadcaster can `!skip` / `!sk`. `!when` says when that viewer's next waiting song plays. `!wrongsong` removes their latest song that has not started. `!skip` is the same as Next on the dock. `!jb` lists the same set.
 

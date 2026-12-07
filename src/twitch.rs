@@ -692,7 +692,7 @@ fn mention(nick: &str) -> String {
 
 fn jb_reply(nick: &str) -> String {
     format!(
-        "{}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song, !w / !when, !ws / !wrongsong. Mods: !sk / !skip",
+        "{}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip",
         mention(nick)
     )
 }
@@ -1951,7 +1951,7 @@ mod tests {
         assert!(!privmsg_is_mod(":a!a@a.tmi.twitch.tv PRIVMSG #c :!skip"));
         assert_eq!(
             jb_reply("tew020"),
-            "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song, !w / !when, !ws / !wrongsong. Mods: !sk / !skip"
+            "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip"
         );
         assert_eq!(
             format!(
