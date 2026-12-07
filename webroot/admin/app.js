@@ -30,9 +30,9 @@ const CHAT_COMMAND_ROWS = [
   { id: 'sr', aliases: '!sr / !songrequest' },
   { id: 'q', aliases: '!q / !queue' },
   { id: 'si', aliases: '!si / !song / !songinfo' },
-  { id: 'when', aliases: '!when' },
-  { id: 'wrongsong', aliases: '!wrongsong' },
-  { id: 'skip', aliases: '!skip (mods)' },
+  { id: 'when', aliases: '!w / !when' },
+  { id: 'wrongsong', aliases: '!ws / !wrongsong' },
+  { id: 'skip', aliases: '!sk / !skip (mods)' },
   { id: 'jb', aliases: '!jb / !jukeboks' },
 ];
 
@@ -1186,7 +1186,7 @@ function setCmdFeedback(text) {
 }
 
 function isChatCommandText(text) {
-  return /^(?:!sr|!songrequest|!q|!queue|!si|!songinfo|!song|!when|!wrongsong|!skip|!jb|!jukeboks)(?:\s|$)/i.test(String(text || '').trim());
+  return /^(?:!sr|!songrequest|!q|!queue|!si|!songinfo|!song|!when|!wrongsong|!ws|!skip|!sk|!w|!jb|!jukeboks)(?:\s|$)/i.test(String(text || '').trim());
 }
 
 function safeHttpsUrl(value) {

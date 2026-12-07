@@ -692,7 +692,7 @@ fn mention(nick: &str) -> String {
 
 fn jb_reply(nick: &str) -> String {
     format!(
-        "{}Jukeboks, request a song! !sr <song>, !q, !song, !when, !wrongsong. Mods: !skip",
+        "{}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song, !w / !when, !ws / !wrongsong. Mods: !sk / !skip",
         mention(nick)
     )
 }
@@ -837,9 +837,9 @@ pub fn canonical_command(cmd: &str) -> Option<&'static str> {
         "queue" | "q" => Some("q"),
         "songinfo" | "si" | "song" => Some("si"),
         "jb" | "jukeboks" => Some("jb"),
-        "when" => Some("when"),
-        "wrongsong" => Some("wrongsong"),
-        "skip" => Some("skip"),
+        "when" | "w" => Some("when"),
+        "wrongsong" | "ws" => Some("wrongsong"),
+        "skip" | "sk" => Some("skip"),
         _ => None,
     }
 }
@@ -1933,8 +1933,11 @@ mod tests {
         assert_eq!(canonical_command("jb"), Some("jb"));
         assert_eq!(canonical_command("jukeboks"), Some("jb"));
         assert_eq!(canonical_command("when"), Some("when"));
+        assert_eq!(canonical_command("w"), Some("when"));
         assert_eq!(canonical_command("wrongsong"), Some("wrongsong"));
+        assert_eq!(canonical_command("ws"), Some("wrongsong"));
         assert_eq!(canonical_command("skip"), Some("skip"));
+        assert_eq!(canonical_command("sk"), Some("skip"));
         assert_eq!(canonical_command("help"), None);
         assert!(privmsg_is_mod(
             "@badges=moderator/1,subscriber/0 :m!m@m.tmi.twitch.tv PRIVMSG #c :!skip"
@@ -1948,7 +1951,7 @@ mod tests {
         assert!(!privmsg_is_mod(":a!a@a.tmi.twitch.tv PRIVMSG #c :!skip"));
         assert_eq!(
             jb_reply("tew020"),
-            "@tew020 Jukeboks, request a song! !sr <song>, !q, !song, !when, !wrongsong. Mods: !skip"
+            "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song, !w / !when, !ws / !wrongsong. Mods: !sk / !skip"
         );
         assert_eq!(
             format!(

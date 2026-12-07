@@ -32,7 +32,7 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 `!jb` / `!jukeboks` replies `@nick Jukeboks, request a song!` plus the command list.
 
-`!songrequest` / `!sr`, `!queue` / `!q`, `!song` / `!songinfo` / `!si`, `!when`, `!wrongsong`. Mods and the broadcaster can `!skip`. `!when` says when that viewer's next waiting song plays. `!wrongsong` removes their latest song that has not started. `!skip` is the same as Next on the dock.
+`!songrequest` / `!sr`, `!queue` / `!q`, `!song` / `!songinfo` / `!si`, `!when` / `!w`, `!wrongsong` / `!ws`. Mods and the broadcaster can `!skip` / `!sk`. `!when` says when that viewer's next waiting song plays. `!wrongsong` removes their latest song that has not started. `!skip` is the same as Next on the dock. `!jb` lists the same set.
 
 Announce now playing is off until Settings turns it on. One chat line when a request starts. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
 

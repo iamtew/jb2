@@ -22,7 +22,7 @@ Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay
 
 ### Commands and HTTP
 
-`TWITCH_COMMAND_IDS`: `sr`, `q`, `si`, `jb`, `when`, `wrongsong`, `skip`. `!song` maps to `si`. `!jb` lists the short set. The Commands page rows come from `CHAT_COMMAND_ROWS` in [`webroot/admin/app.js`](webroot/admin/app.js).
+`TWITCH_COMMAND_IDS`: `sr`, `q`, `si`, `jb`, `when`, `wrongsong`, `skip`. Short aliases share the cooldown id: `!song` → `si`, `!w` → `when`, `!ws` → `wrongsong`, `!sk` → `skip`. `!jb` lists every pair. The Commands page rows come from `CHAT_COMMAND_ROWS` in [`webroot/admin/app.js`](webroot/admin/app.js).
 
 `GET /cmd/jb/songrequest` takes optional `by=` (display name). Omitted means no requester and no per-user cap.
 
