@@ -55,26 +55,40 @@
   --scan: 0;
 }
 
-/* Black room for low light. Purple on the main controls, pink on the second action. */
+/* Black room for low light. Purple on the main controls, pink on the second action.
+   Opaque black: the metal sheet must not show through, or the page picks up its color. */
 [data-theme="dark"] {
-  --page-bg: #050308;
-  --panel-bg: #0c0a10;
-  --border: rgba(156, 124, 196, 0.28);
+  --page-bg: #000000;
+  --panel-bg: #000000;
+  --border: rgba(120, 90, 160, 0.2);
   --text: #d4d0da;
   --muted: #8a8494;
   --cyan: #9a78d0;
   --orange: #c86b98;
   --ink: #0a060c;
-  --control: #141018;
+  --control: #100c14;
   --field: #000000;
   --row: #000000;
-  --wash-a: 6%;
+  --wash-a: 0%;
   --wash-b: 0%;
   --glow: 0px;
   --glow-a: 0%;
   --icon-glow: 0px;
-  --edge: color-mix(in srgb, var(--cyan) 28%, transparent);
+  --edge: transparent;
   --floor: 0 0 0 transparent;
+}
+
+[data-theme="dark"] .admin-shell {
+  background:
+    radial-gradient(70% 28% at 50% -10%, rgba(154, 120, 208, 0.06), transparent 60%),
+    #000000;
+}
+
+[data-theme="dark"] .dock,
+[data-theme="dark"] .tabs,
+[data-theme="dark"] .now-playing,
+[data-theme="dark"] .panel {
+  background: #000000;
 }
 
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */

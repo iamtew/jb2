@@ -73,8 +73,8 @@
         grad.addColorStop(0.32, "#3d4c5c");
         grad.addColorStop(1, "#121820");
       } else if (document.documentElement.dataset.theme === "dark") {
-        grad.addColorStop(0, cssHex(page));
-        grad.addColorStop(1, cssHex(page));
+        grad.addColorStop(0, "#000000");
+        grad.addColorStop(1, "#000000");
       } else {
         const band = mix(mix(page, cyan, 0.55), { r: 255, g: 255, b: 255 }, 0.22);
         grad.addColorStop(0, cssHex(page));
