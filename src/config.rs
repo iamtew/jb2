@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub const TWITCH_COMMAND_IDS: [&str; 4] = ["sr", "q", "si", "jb"];
+pub const TWITCH_COMMAND_IDS: [&str; 7] = ["sr", "q", "si", "jb", "when", "wrongsong", "skip"];
 const COOLDOWN_CAP_SECS: i32 = 86400;
 
 fn default_true() -> bool {
@@ -69,7 +69,10 @@ fn filled_twitch_commands(
 pub const DEFAULT_BLACKLIST_ENTRY: &str = "Rick Astley";
 pub const DEFAULT_MAX_DURATION: i32 = 600;
 const MAX_DURATION_CAP: i32 = 86400;
+/// 0 means off. Anything above this stores as this.
+const MAX_QUEUE_CAP: i32 = 200;
 const KV_CONFIG: &str = "config";
+const KV_QUEUE: &str = "queue";
 pub const OVERLAY_CANVAS_1080: (i32, i32) = (1920, 1080);
 pub const OVERLAY_CANVAS_720: (i32, i32) = (1280, 720);
 
@@ -879,6 +882,18 @@ pub struct Config {
     pub blacklist: Vec<String>,
     #[serde(rename = "maxDuration")]
     pub max_duration: i32,
+    /// 0 = no cap. Unplayed requests only (not the current row, not seed).
+    #[serde(rename = "maxQueue", default)]
+    pub max_queue: i32,
+    /// 0 = no cap. Unplayed requests from one viewer. Empty requester skips this.
+    #[serde(rename = "maxPerUser", default)]
+    pub max_per_user: i32,
+    /// YouTube video ids. Separate from the substring blacklist. Empty stays empty.
+    #[serde(rename = "bannedVideoIds", default)]
+    pub banned_video_ids: Vec<String>,
+    /// One chat line when a request track starts. Off until turned on.
+    #[serde(rename = "announceNowPlaying", default)]
+    pub announce_now_playing: bool,
     #[serde(rename = "seedPlaylists", default)]
     pub seed_playlists: Vec<SeedPlaylist>,
     #[serde(rename = "clearQueueOnRequest", default)]
@@ -938,6 +953,10 @@ impl Default for Config {
         Self {
             blacklist: vec![DEFAULT_BLACKLIST_ENTRY.to_string()],
             max_duration: DEFAULT_MAX_DURATION,
+            max_queue: 0,
+            max_per_user: 0,
+            banned_video_ids: Vec::new(),
+            announce_now_playing: false,
             seed_playlists: Vec::new(),
             clear_queue_on_request: false,
             play_when_silent: true,
@@ -1005,6 +1024,9 @@ pub fn normalize(mut cfg: Config) -> Config {
     if cfg.max_duration <= 0 || cfg.max_duration > MAX_DURATION_CAP {
         cfg.max_duration = DEFAULT_MAX_DURATION;
     }
+    cfg.max_queue = clamp_queue_cap(cfg.max_queue);
+    cfg.max_per_user = clamp_queue_cap(cfg.max_per_user);
+    cfg.banned_video_ids = normalize_video_ids(cfg.banned_video_ids);
     cfg.internal_volume = cfg.internal_volume.clamp(0, 100);
     cfg.audio_quality = normalize_audio_quality(&cfg.audio_quality).to_string();
     cfg.internal_player = true;
@@ -1120,6 +1142,21 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     if let Some(n) = parsed.get("maxDuration").and_then(|v| v.as_i64()) {
         // Out-of-range becomes 0, which normalize resets to the default instead of wrapping.
         cfg.max_duration = i32::try_from(n).unwrap_or(0);
+    }
+    if let Some(n) = parsed.get("maxQueue").and_then(|v| v.as_i64()) {
+        cfg.max_queue = i32::try_from(n).unwrap_or(MAX_QUEUE_CAP);
+    }
+    if let Some(n) = parsed.get("maxPerUser").and_then(|v| v.as_i64()) {
+        cfg.max_per_user = i32::try_from(n).unwrap_or(MAX_QUEUE_CAP);
+    }
+    if let Some(list) = parsed.get("bannedVideoIds").and_then(|v| v.as_array()) {
+        cfg.banned_video_ids = list
+            .iter()
+            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+            .collect();
+    }
+    if let Some(b) = parsed.get("announceNowPlaying").and_then(|v| v.as_bool()) {
+        cfg.announce_now_playing = b;
     }
     if let Some(list) = parsed.get("seedPlaylists").and_then(|v| v.as_array()) {
         cfg.seed_playlists = list
@@ -1386,6 +1423,41 @@ impl Store {
         guard.cfg = saved.clone();
         Ok(saved)
     }
+
+    pub fn load_queue_snapshot(&self) -> Result<Option<String>, String> {
+        let guard = self.inner.lock().expect("config lock");
+        kv_get(&guard.conn, KV_QUEUE)
+    }
+
+    pub fn save_queue_snapshot(&self, raw: &str) -> Result<(), String> {
+        let guard = self.inner.lock().expect("config lock");
+        kv_set(&guard.conn, KV_QUEUE, raw)
+            .map_err(|e| format!("{}: {e}", self.path.display()))
+    }
+}
+
+fn clamp_queue_cap(n: i32) -> i32 {
+    if n <= 0 {
+        0
+    } else {
+        n.min(MAX_QUEUE_CAP)
+    }
+}
+
+fn normalize_video_ids(ids: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for id in ids {
+        let trimmed = id.trim().to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = trimmed.to_ascii_lowercase();
+        if seen.insert(key) {
+            out.push(trimmed);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1852,5 +1924,24 @@ mod tests {
         apply_patch(&mut cfg, &json!({ "audioVisualizer": { "style": "warp" } }));
         let cfg = normalize(cfg);
         assert_eq!(cfg.audio_visualizer.style, "warp");
+    }
+
+    #[test]
+    fn queue_caps_and_video_bans_normalize() {
+        let mut cfg = Config::default();
+        apply_patch(
+            &mut cfg,
+            &json!({
+                "maxQueue": 5000,
+                "maxPerUser": -3,
+                "bannedVideoIds": [" AbC ", "abc", "", "DqW"],
+                "announceNowPlaying": true
+            }),
+        );
+        let cfg = normalize(cfg);
+        assert_eq!(cfg.max_queue, 200);
+        assert_eq!(cfg.max_per_user, 0);
+        assert_eq!(cfg.banned_video_ids, vec!["AbC".to_string(), "DqW".to_string()]);
+        assert!(cfg.announce_now_playing);
     }
 }

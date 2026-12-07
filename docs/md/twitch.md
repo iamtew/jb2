@@ -32,7 +32,9 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 `!jb` / `!jukeboks` replies `@nick Jukeboks, request a song!` plus the command list.
 
-`!songrequest` / `!sr`, `!queue` / `!q`, `!songinfo` / `!si`.
+`!songrequest` / `!sr`, `!queue` / `!q`, `!song` / `!songinfo` / `!si`, `!when`, `!wrongsong`. Mods and the broadcaster can `!skip`. `!when` says when that viewer's next waiting song plays. `!wrongsong` removes their latest song that has not started. `!skip` is the same as Next on the dock.
+
+Announce now playing is off until Settings turns it on. One chat line when a request starts. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
 
 They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
 

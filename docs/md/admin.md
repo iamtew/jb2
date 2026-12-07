@@ -20,7 +20,7 @@ The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommand
 
 ## Player
 
-Previous, back 10 seconds, play, pause, forward 10 seconds, next, and shuffle. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Shuffle (and like / fullscreen on the API page) is unused. Mute is `POST /cmd/ytmd/toggle-mute` (no Control Panel button).
+Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Like, shuffle, and fullscreen on the API page are unused. Mute is `POST /cmd/ytmd/toggle-mute` (no Control Panel button). A queue row from chat ends with the viewer's name.
 
 **Add** queues a search. **Now** plays it immediately (`now=1` on the song-request call). The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
@@ -84,11 +84,11 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. Control Panel **Now** still starts it right away. See [Requests](requests.md).
 
-Max song duration, the blacklist, play-when-silent, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
+Max song duration, queue caps, the blacklist, banned video ids, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 
-The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request.
+The blacklist is a list of artist or title substrings, case-insensitive. The default entry is `Rick Astley`. A hit on the title, artist, or other checked text blocks the request. Banned video ids block that upload even when the title does not match. `0` on either queue cap means no cap. Caps count songs still waiting. Add and Now on this panel are not capped.
 
 Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch.
 

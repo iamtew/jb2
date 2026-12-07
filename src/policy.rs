@@ -42,6 +42,16 @@ pub fn check_content(
     Ok(())
 }
 
+pub fn video_banned(cfg: &Config, video_id: &str) -> bool {
+    let id = video_id.trim();
+    if id.is_empty() {
+        return false;
+    }
+    cfg.banned_video_ids
+        .iter()
+        .any(|entry| entry.eq_ignore_ascii_case(id))
+}
+
 pub fn enforce(cfg: &Config, query: &[(String, String)], body: &[u8]) -> Result<(), String> {
     let mut text = Vec::new();
     for key in ["query", "title", "artist", "name", "url"] {
@@ -199,5 +209,16 @@ mod tests {
         };
         let q = vec![("query".into(), "Never Gonna Give You Up".into())];
         assert!(enforce(&cfg, &q, b"").is_err());
+    }
+
+    #[test]
+    fn video_id_ban_ignores_case() {
+        let cfg = Config {
+            banned_video_ids: vec!["AbC123".into()],
+            ..Config::default()
+        };
+        assert!(video_banned(&cfg, "abc123"));
+        assert!(!video_banned(&cfg, "other"));
+        assert!(!video_banned(&cfg, "  "));
     }
 }

@@ -14,7 +14,7 @@ Drag the box to where you want it. The handles resize it. The left column is the
 
 OBS uses the [Overlay](overlay.md) as a browser source. **Copy Overlay URL** in the tray, and the same button on this page, copies the address. The address itself is in [Overview](overview.md) if you need to type it. `localhost` in that address means this PC.
 
-Dragging, resizing, or changing look (theme including glass, seek, opacities — how see-through the panel is — pulse, glass on or off) updates `/overlay/` live over `GET /api/events` (`event: overlay`). Releasing the pointer saves position and size. Look settings save immediately. The saved layout is `overlayLayout` in the settings file, `jb2.sqlite`, next to the program. The panel shows the live track (artist, title, album, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal.
+Dragging, resizing, or changing look (theme including glass, seek, opacities — how see-through the panel is — pulse, glass on or off) updates `/overlay/` live over `GET /api/events` (`event: overlay`). Releasing the pointer saves position and size. Look settings save immediately. The saved layout is `overlayLayout` in the settings file, `jb2.sqlite`, next to the program. The panel shows the live track (artist, title, who requested it, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal.
 
 ## Canvas
 

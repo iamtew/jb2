@@ -22,6 +22,12 @@ Blacklist entries are matched case-insensitively against the request text (title
 
 `maxDuration` defaults to 600 seconds, which is 10 minutes (cap 86400, 24 hours). A longer track is refused. If a duration is required and search does not report one, the request is blocked because the duration could not be verified.
 
+`maxQueue` and `maxPerUser` default to 0, which means no cap (stored cap 200). They count songs still waiting: not the one playing, not previous, not seed. Chat requests and Streamer.bot requests that pass `by=` are capped. Control Panel Add/Now, and Streamer.bot without `by`, are not. A full queue says `queue is full`. A viewer at their cap says `you already have N songs waiting`.
+
+Banned video ids are a separate list from the blacklist. A match says `request blocked by banned video id`.
+
+Chat stores who asked. The queue row and the overlay show that name. Add/Now leave it blank unless `by=` is set on `GET /cmd/jb/songrequest`.
+
 Chat commands also sit behind the global switch and per-command cooldowns. GCD is the cooldown for everyone. UCD is the cooldown for one viewer. See [Twitch](twitch.md). Those cooldowns do not apply to the Streamer.bot song request or Control Panel Add/Now.
 
 ## Queue order

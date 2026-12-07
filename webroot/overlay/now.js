@@ -264,7 +264,9 @@
     if (data.hasSignal) {
       setOverlayField(ui.artist, ui.artistWrap, data.artist || "");
       setOverlayField(ui.title, ui.titleWrap, data.title || "");
-      setOverlayField(ui.album, ui.albumWrap, "");
+      const by = String(data.requester || "").trim();
+      if (ui.albumWrap) ui.albumWrap.hidden = !by;
+      setOverlayField(ui.album, ui.albumWrap, by ? `requested by ${by}` : "");
       state.songDuration = Number(data.duration) || 0;
       state.position = Number(data.position) || 0;
       ui.currentTime.textContent = formatTime(state.position);

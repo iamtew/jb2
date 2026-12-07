@@ -79,6 +79,7 @@ struct CmdJob {
     id: String,
     args: String,
     nick: String,
+    staff: bool,
 }
 
 struct CmdHistory {
@@ -389,7 +390,14 @@ impl Hub {
         Ok(())
     }
 
-    pub fn try_enqueue_cmd(&self, cfg: &Config, nick: &str, id: &str, args: &str) -> bool {
+    pub fn try_enqueue_cmd(
+        &self,
+        cfg: &Config,
+        nick: &str,
+        id: &str,
+        args: &str,
+        staff: bool,
+    ) -> bool {
         if !cfg.twitch_commands_enabled {
             return false;
         }
@@ -421,6 +429,7 @@ impl Hub {
             id: id.to_string(),
             args: args.to_string(),
             nick: nick.to_string(),
+            staff,
         });
         self.jobs_cv.notify_one();
         true
@@ -661,7 +670,8 @@ fn cmd_worker(app: Arc<App>) {
         if !cfg.twitch_commands_enabled {
             continue;
         }
-        let (reply, preview, ok) = run_chat_command(&app, &job.id, &job.args, &job.nick);
+        let (reply, preview, ok) =
+            run_chat_command(&app, &job.id, &job.args, &job.nick, job.staff);
         let reply = sanitize_privmsg(&reply);
         app.twitch
             .push_history(&job.nick, &job.id, &job.args, &reply, preview, ok);
@@ -682,19 +692,25 @@ fn mention(nick: &str) -> String {
 
 fn jb_reply(nick: &str) -> String {
     format!(
-        "{}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !songinfo",
+        "{}Jukeboks, request a song! !sr <song>, !q, !song, !when, !wrongsong. Mods: !skip",
         mention(nick)
     )
 }
 
-fn run_chat_command(app: &App, id: &str, args: &str, nick: &str) -> (String, Option<Value>, bool) {
+fn run_chat_command(
+    app: &App,
+    id: &str,
+    args: &str,
+    nick: &str,
+    staff: bool,
+) -> (String, Option<Value>, bool) {
     match id {
         "jb" => (jb_reply(nick), None, true),
         "sr" => {
             if args.is_empty() {
                 ("usage: !sr <song>".to_string(), None, false)
             } else {
-                let env = app.song_request(args, false).envelope();
+                let env = app.song_request(args, false, nick).envelope();
                 let ok = env.exit_code == 0;
                 let preview = sr_preview(args, &env);
                 let mut text = envelope_text(env);
@@ -713,6 +729,29 @@ fn run_chat_command(app: &App, id: &str, args: &str, nick: &str) -> (String, Opt
             let env = app.song_info().envelope();
             let ok = env.exit_code == 0;
             (envelope_text(env), None, ok)
+        }
+        "when" => (
+            format!("{}{}", mention(nick), app.when_line(nick)),
+            None,
+            true,
+        ),
+        "wrongsong" => match app.remove_own_request(nick) {
+            Ok(track) => (
+                format!("{}removed {} from the queue.", mention(nick), track.label()),
+                None,
+                true,
+            ),
+            Err(e) => (format!("{}{e}", mention(nick)), None, false),
+        },
+        "skip" => {
+            if !staff {
+                (format!("{}mods only.", mention(nick)), None, false)
+            } else {
+                match app.chat_skip() {
+                    Ok(()) => (format!("{}skipped.", mention(nick)), None, true),
+                    Err(e) => (format!("{}{e}", mention(nick)), None, false),
+                }
+            }
         }
         _ => (String::new(), None, false),
     }
@@ -796,8 +835,11 @@ pub fn canonical_command(cmd: &str) -> Option<&'static str> {
     match cmd {
         "songrequest" | "sr" => Some("sr"),
         "queue" | "q" => Some("q"),
-        "songinfo" | "si" => Some("si"),
+        "songinfo" | "si" | "song" => Some("si"),
         "jb" | "jukeboks" => Some("jb"),
+        "when" => Some("when"),
+        "wrongsong" => Some("wrongsong"),
+        "skip" => Some("skip"),
         _ => None,
     }
 }
@@ -1121,7 +1163,9 @@ fn handle_line(
     let Ok(cfg) = app.store.get() else {
         return Ok(());
     };
-    let _ = app.twitch.try_enqueue_cmd(&cfg, &msg.display, id, &rest);
+    let _ = app
+        .twitch
+        .try_enqueue_cmd(&cfg, &msg.display, id, &rest, privmsg_is_mod(line));
     Ok(())
 }
 
@@ -1616,6 +1660,16 @@ fn is_own_privmsg(msg: &Privmsg, bot_nick: &str, display_nick: &str) -> bool {
         || (!display_nick.is_empty() && msg.login.eq_ignore_ascii_case(display_nick))
 }
 
+fn privmsg_is_mod(line: &str) -> bool {
+    let Some(raw) = irc_tag_value(line, "badges") else {
+        return false;
+    };
+    raw.split(',').any(|badge| {
+        let name = badge.split('/').next().unwrap_or("").trim();
+        name == "broadcaster" || name == "moderator"
+    })
+}
+
 fn parse_privmsg(line: &str) -> Option<Privmsg> {
     let without_tags = if line.starts_with('@') {
         line.split_once(' ')?.1
@@ -1875,12 +1929,26 @@ mod tests {
         assert_eq!(canonical_command("queue"), Some("q"));
         assert_eq!(canonical_command("si"), Some("si"));
         assert_eq!(canonical_command("songinfo"), Some("si"));
+        assert_eq!(canonical_command("song"), Some("si"));
         assert_eq!(canonical_command("jb"), Some("jb"));
         assert_eq!(canonical_command("jukeboks"), Some("jb"));
+        assert_eq!(canonical_command("when"), Some("when"));
+        assert_eq!(canonical_command("wrongsong"), Some("wrongsong"));
+        assert_eq!(canonical_command("skip"), Some("skip"));
         assert_eq!(canonical_command("help"), None);
+        assert!(privmsg_is_mod(
+            "@badges=moderator/1,subscriber/0 :m!m@m.tmi.twitch.tv PRIVMSG #c :!skip"
+        ));
+        assert!(privmsg_is_mod(
+            "@badges=broadcaster/1 :s!s@s.tmi.twitch.tv PRIVMSG #c :!skip"
+        ));
+        assert!(!privmsg_is_mod(
+            "@badges=vip/1 :v!v@v.tmi.twitch.tv PRIVMSG #c :!skip"
+        ));
+        assert!(!privmsg_is_mod(":a!a@a.tmi.twitch.tv PRIVMSG #c :!skip"));
         assert_eq!(
             jb_reply("tew020"),
-            "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !songinfo"
+            "@tew020 Jukeboks, request a song! !sr <song>, !q, !song, !when, !wrongsong. Mods: !skip"
         );
         assert_eq!(
             format!(
@@ -1895,7 +1963,7 @@ mod tests {
     fn disconnect_drops_unstarted_jobs() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a"));
+        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
         hub.disconnect();
         assert_eq!(hub.pending_jobs(), 0);
         assert!(!hub.wanted());
@@ -1906,7 +1974,7 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands_enabled = false;
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "song"));
+        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "song", false));
         assert_eq!(hub.pending_jobs(), 0);
     }
 
@@ -1915,22 +1983,22 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 30;
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a"));
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b"));
+        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
+        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false));
         hub.clear_jobs();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 0;
         cfg.twitch_commands.get_mut("sr").unwrap().ucd = 30;
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "c"));
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "sr", "d"));
+        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "c", false));
+        assert!(hub.try_enqueue_cmd(&cfg, "bob", "sr", "d", false));
     }
 
     #[test]
     fn cmd_jobs_are_fifo() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a"));
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", ""));
-        assert!(hub.try_enqueue_cmd(&cfg, "carol", "si", ""));
+        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
+        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", "", false));
+        assert!(hub.try_enqueue_cmd(&cfg, "carol", "si", "", false));
         let first = hub.pop_job().unwrap();
         assert_eq!(first.id, "sr");
         assert_eq!(first.nick, "alice");
@@ -1944,10 +2012,10 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
         for i in 0..MAX_CMD_JOBS {
-            assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", &i.to_string()));
+            assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", &i.to_string(), false));
         }
         assert_eq!(hub.pending_jobs(), MAX_CMD_JOBS);
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "too-many"));
+        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "too-many", false));
         assert_eq!(hub.pending_jobs(), MAX_CMD_JOBS);
         assert_eq!(hub.pop_job().unwrap().args, "0");
         assert_eq!(hub.pop_job().unwrap().args, "1");
@@ -1958,8 +2026,8 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 30;
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a"));
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b"));
+        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
+        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false));
         assert_eq!(hub.pending_jobs(), 1);
     }
 
@@ -1967,10 +2035,10 @@ mod tests {
     fn duplicate_command_from_same_user_is_dropped() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "Alice", "q", ""));
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "q", ""));
+        assert!(hub.try_enqueue_cmd(&cfg, "Alice", "q", "", false));
+        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "q", "", false));
         assert_eq!(hub.pending_jobs(), 1);
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", ""));
+        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", "", false));
         assert_eq!(hub.pending_jobs(), 2);
     }
 

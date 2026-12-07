@@ -44,12 +44,6 @@
         <path d="M4 5v14l12 -7l-12 -7" />
         <path d="M20 5l0 14" />
       </symbol>
-      <symbol id="arrows-shuffle" viewBox="0 0 24 24">
-        <path d="M18 4l3 3l-3 3" />
-        <path d="M18 20l3 -3l-3 -3" />
-        <path d="M3 7h3a5 5 0 0 1 5 5a5 5 0 0 0 5 5h5" />
-        <path d="M21 7h-5a4.978 4.978 0 0 0 -3 1m-4 8a4.984 4.984 0 0 1 -3 1h-3" />
-      </symbol>
       <symbol id="search" viewBox="0 0 24 24">
         <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
         <path d="M21 21l-6 -6" />
@@ -238,8 +232,7 @@
           <button id="forwardButton" class="control-btn" type="button" aria-label="Forward 10 seconds"><svg class="icon" data-icon="rewind-forward-10" aria-hidden="true"></svg></button>
           <button id="nextButton" class="control-btn" type="button" aria-label="Next"><svg class="icon" data-icon="player-skip-forward" aria-hidden="true"></svg></button>
         </section>
-        <section class="player-toggles" aria-label="Playback modes">
-          <button id="shuffleButton" class="control-btn" type="button" aria-label="Shuffle" aria-pressed="false"><svg class="icon" data-icon="arrows-shuffle" aria-hidden="true"></svg></button>
+        <section class="player-toggles" aria-label="Request a song">
           <form id="songRequestForm" class="player-toggles__form" action="#">
             <div class="search-wrap">
               <input id="songRequestInput" class="player-toggles__input" type="search" placeholder="Request song…" aria-label="Song request" autocomplete="off" aria-autocomplete="list" aria-controls="songSearchPopup" />
@@ -537,6 +530,8 @@
             <h4>Playback</h4>
             <label class="seed-checkbox"><input id="playWhenSilent" type="checkbox" checked />Play when silent</label>
             <p class="muted">On (default) starts a song request if nothing is playing. Off leaves it in the queue until you press play. Now still starts it right away.</p>
+            <label class="seed-checkbox"><input id="announceNowPlaying" type="checkbox" />Announce now playing in chat</label>
+            <p class="muted">Off (default). When on, chat gets one line each time a request starts. Seed filler stays quiet.</p>
           </div>
           <div class="settings-block song-limits">
             <h4>Song limits</h4>
@@ -544,12 +539,27 @@
               <label for="maxDurationInput">Max song duration (seconds)</label>
               <input id="maxDurationInput" type="number" min="1" step="1" value="600" />
             </div>
+            <div class="settings-field">
+              <label for="maxQueueInput">Max songs waiting (0 = no cap)</label>
+              <input id="maxQueueInput" type="number" min="0" step="1" value="0" />
+            </div>
+            <div class="settings-field">
+              <label for="maxPerUserInput">Max waiting per viewer (0 = no cap)</label>
+              <input id="maxPerUserInput" type="number" min="0" step="1" value="0" />
+            </div>
+            <p class="muted">Caps count songs still waiting, not the one playing and not seed. Add and Now on this panel are not capped. A viewer's songs are.</p>
             <label for="blacklistInput">Add blacklist entry</label>
             <div class="url-row">
               <input id="blacklistInput" type="text" placeholder="Artist or title" />
               <button id="addBlacklistButton" type="button"><svg class="icon" data-icon="plus" aria-hidden="true"></svg>Add</button>
             </div>
             <ul id="blacklistList" class="chip-list"></ul>
+            <label for="bannedVideoInput">Ban a YouTube video id</label>
+            <div class="url-row">
+              <input id="bannedVideoInput" type="text" placeholder="Video id" />
+              <button id="addBannedVideoButton" type="button"><svg class="icon" data-icon="plus" aria-hidden="true"></svg>Add</button>
+            </div>
+            <ul id="bannedVideoList" class="chip-list"></ul>
           </div>
           <div class="settings-block">
             <h4>Import</h4>

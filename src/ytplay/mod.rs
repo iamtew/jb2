@@ -22,6 +22,8 @@ pub struct Track {
     pub artist: String,
     pub duration: i32,
     pub kind: String,
+    /// Twitch display name. Empty for seed, the panel, and Streamer.bot without `by`.
+    pub requester: String,
 }
 
 impl Track {
@@ -32,12 +34,36 @@ impl Track {
             artist: artist.to_string(),
             duration,
             kind: "request".into(),
+            requester: String::new(),
         }
+    }
+
+    pub fn requested_by(mut self, name: &str) -> Self {
+        self.requester = name.trim().to_string();
+        self
     }
 
     pub fn as_seed(mut self) -> Self {
         self.kind = "seed".into();
         self
+    }
+
+    pub fn label(&self) -> String {
+        song_label(&self.artist, &self.title)
+    }
+}
+
+pub fn song_label(artist: &str, title: &str) -> String {
+    let artist = artist.trim();
+    let title = title.trim();
+    if !artist.is_empty() && !title.is_empty() {
+        format!("{artist} - {title}")
+    } else if !title.is_empty() {
+        title.to_string()
+    } else if !artist.is_empty() {
+        artist.to_string()
+    } else {
+        "that song".into()
     }
 }
 
@@ -65,6 +91,10 @@ struct Inner {
 pub struct Hub {
     inner: Mutex<Inner>,
     events: EventBus,
+    queue_listener: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    track_listener: Mutex<Option<Arc<dyn Fn(Track) + Send + Sync>>>,
+    /// Last video id that began playback. Same id does not announce again.
+    started_id: Mutex<String>,
 }
 
 impl Hub {
@@ -88,6 +118,9 @@ impl Hub {
                 audio_quality: String::new(),
             }),
             events,
+            queue_listener: Mutex::new(None),
+            track_listener: Mutex::new(None),
+            started_id: Mutex::new(String::new()),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
@@ -105,14 +138,15 @@ impl Hub {
 
     pub fn now(&self) -> Value {
         let g = self.inner.lock().expect("player");
-        let (title, artist, video_id, duration) = match g.index.and_then(|i| g.queue.get(i)) {
+        let (title, artist, video_id, duration, requester) = match g.index.and_then(|i| g.queue.get(i)) {
             Some(t) => (
                 t.title.clone(),
                 t.artist.clone(),
                 t.video_id.clone(),
                 t.duration as f64,
+                t.requester.clone(),
             ),
-            None => (String::new(), String::new(), String::new(), 0.0),
+            None => (String::new(), String::new(), String::new(), 0.0, String::new()),
         };
         let pos = g
             .audio
@@ -134,6 +168,7 @@ impl Hub {
             "position": pos,
             "duration": total,
             "hasSignal": g.index.is_some(),
+            "requester": requester,
             "audioItag": g.audio_itag,
             "audioBitrate": g.audio_bitrate,
             "audioStream": g.audio_stream,
@@ -158,7 +193,8 @@ impl Hub {
                     "videoId": t.video_id,
                     "queueIndex": i,
                     "kind": kind,
-                    "duration": t.duration
+                    "duration": t.duration,
+                    "requester": t.requester
                 })
             })
             .collect()
@@ -305,26 +341,34 @@ impl Hub {
     }
 
     pub fn remove_at(&self, index: usize) -> Result<(), String> {
-        let mut g = self.inner.lock().expect("player");
-        if index >= g.queue.len() {
-            return Err("bad queue index".into());
-        }
-        let current = g.index.unwrap_or(0);
-        g.queue.remove(index);
-        if g.queue.is_empty() {
-            g.index = None;
-            pause_end(&mut g);
-            drop(g);
-            self.emit_song();
-            return Ok(());
-        }
-        if index < current {
-            g.index = Some(current - 1);
-        } else if index == current {
-            let at = index.min(g.queue.len() - 1);
-            drop(g);
+        let play_here = {
+            let mut g = self.inner.lock().expect("player");
+            if index >= g.queue.len() {
+                return Err("bad queue index".into());
+            }
+            let current = g.index;
+            g.queue.remove(index);
+            if g.queue.is_empty() {
+                g.index = None;
+                pause_end(&mut g);
+                drop(g);
+                self.emit_song();
+                self.changed();
+                return Ok(());
+            }
+            match current {
+                Some(cur) if index < cur => {
+                    g.index = Some(cur - 1);
+                    None
+                }
+                Some(cur) if index == cur => Some(index.min(g.queue.len() - 1)),
+                _ => None,
+            }
+        };
+        if let Some(at) = play_here {
             return self.play_at(at);
         }
+        self.changed();
         Ok(())
     }
 
@@ -339,6 +383,8 @@ impl Hub {
         if let Some(i) = g.index {
             g.index = Some(adjust_index(i, from, to, g.queue.len()));
         }
+        drop(g);
+        self.changed();
         Ok(())
     }
 
@@ -349,6 +395,8 @@ impl Hub {
         } else {
             g.queue.clear();
         }
+        drop(g);
+        self.changed();
     }
 
     pub fn queue_ids(&self) -> Vec<String> {
@@ -362,6 +410,148 @@ impl Hub {
     pub fn current_index(&self) -> i32 {
         let g = self.inner.lock().expect("player");
         g.index.map(|i| i as i32).unwrap_or(-1)
+    }
+
+    /// Unplayed requests, then how many of those belong to `requester`.
+    pub fn waiting_counts(&self, requester: &str) -> (usize, usize) {
+        let g = self.inner.lock().expect("player");
+        waiting_request_counts(&g.queue, g.index, requester)
+    }
+
+    /// Drop the viewer's latest request that has not started. The playing row stays.
+    pub fn take_latest_unplayed(&self, requester: &str) -> Result<Track, String> {
+        let who = requester.trim();
+        if who.is_empty() {
+            return Err("you have no song waiting.".into());
+        }
+        let found = {
+            let g = self.inner.lock().expect("player");
+            let start = g.index.map(|i| i + 1).unwrap_or(0);
+            g.queue
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(i, t)| {
+                    *i >= start && t.kind == "request" && t.requester.eq_ignore_ascii_case(who)
+                })
+                .map(|(i, t)| (i, t.clone()))
+        };
+        let Some((idx, track)) = found else {
+            return Err("you have no song waiting.".into());
+        };
+        self.remove_at(idx)?;
+        Ok(track)
+    }
+
+    pub fn export_queue(&self) -> Value {
+        let g = self.inner.lock().expect("player");
+        let items: Vec<Value> = g
+            .queue
+            .iter()
+            .map(|t| {
+                json!({
+                    "videoId": t.video_id,
+                    "title": t.title,
+                    "artist": t.artist,
+                    "duration": t.duration,
+                    "kind": t.kind,
+                    "requester": t.requester,
+                })
+            })
+            .collect();
+        json!({
+            "index": g.index,
+            "items": items,
+        })
+    }
+
+    /// Load a saved list and leave it paused. Sets the started id so play does not announce.
+    pub fn restore_queue(&self, raw: &str) -> Result<(), String> {
+        let v: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        let arr = v
+            .get("items")
+            .and_then(|x| x.as_array())
+            .ok_or_else(|| "queue snapshot has no items".to_string())?;
+        let mut queue = Vec::new();
+        for row in arr {
+            let id = row.get("videoId").and_then(|x| x.as_str()).unwrap_or("").trim();
+            if id.is_empty() {
+                continue;
+            }
+            let mut track = Track::from_ids(
+                id,
+                row.get("title").and_then(|x| x.as_str()).unwrap_or(""),
+                row.get("artist").and_then(|x| x.as_str()).unwrap_or(""),
+                row.get("duration").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+            );
+            if row.get("kind").and_then(|x| x.as_str()) == Some("seed") {
+                track = track.as_seed();
+            }
+            let by = row.get("requester").and_then(|x| x.as_str()).unwrap_or("");
+            if !by.is_empty() {
+                track = track.requested_by(by);
+            }
+            queue.push(track);
+        }
+        let index = v
+            .get("index")
+            .and_then(|x| x.as_u64())
+            .map(|n| n as usize)
+            .filter(|i| *i < queue.len());
+        let started = index
+            .and_then(|i| queue.get(i))
+            .map(|t| t.video_id.clone())
+            .unwrap_or_default();
+        {
+            let mut g = self.inner.lock().expect("player");
+            g.queue = queue;
+            g.index = index;
+            g.paused = true;
+            g.loading = false;
+            g.audio = None;
+            g.seek_pos = None;
+        }
+        *self.started_id.lock().expect("started") = started;
+        Ok(())
+    }
+
+    pub fn set_queue_listener(&self, f: Arc<dyn Fn() + Send + Sync>) {
+        *self.queue_listener.lock().expect("queue listener") = Some(f);
+    }
+
+    pub fn set_track_listener(&self, f: Arc<dyn Fn(Track) + Send + Sync>) {
+        *self.track_listener.lock().expect("track listener") = Some(f);
+    }
+
+    fn changed(&self) {
+        let listener = self.queue_listener.lock().expect("queue listener").clone();
+        if let Some(listener) = listener {
+            listener();
+        }
+    }
+
+    fn maybe_announce(&self, track: &Track) {
+        let id = track.video_id.trim();
+        if id.is_empty() {
+            return;
+        }
+        {
+            let mut started = self.started_id.lock().expect("started");
+            if started.eq_ignore_ascii_case(id) {
+                return;
+            }
+            *started = id.to_string();
+        }
+        if track.kind != "request" {
+            return;
+        }
+        if track.title.trim().is_empty() && track.artist.trim().is_empty() {
+            return;
+        }
+        let listener = self.track_listener.lock().expect("track listener").clone();
+        if let Some(listener) = listener {
+            listener(track.clone());
+        }
     }
 
     /// Insert after current + earlier requests. `now` inserts after current and plays.
@@ -399,6 +589,7 @@ impl Hub {
             // Row is in the list even if the URL fails; Play retries.
             let _ = self.finish_play(load);
         }
+        self.changed();
         Ok(at)
     }
 
@@ -418,7 +609,9 @@ impl Hub {
             let mut g = self.inner.lock().expect("player");
             begin_play(&mut g, idx)?
         };
-        self.finish_play(load)
+        let result = self.finish_play(load);
+        self.changed();
+        result
     }
 
     fn skip_delta(&self, delta: i32, only_if_ended: bool) -> Result<(), String> {
@@ -443,7 +636,9 @@ impl Hub {
             Some(begin_play(&mut g, n as usize)?)
         };
         if let Some(load) = load {
-            self.finish_play(load)?;
+            let result = self.finish_play(load);
+            self.changed();
+            result?;
         }
         Ok(())
     }
@@ -534,6 +729,7 @@ impl Hub {
         }
         self.emit_song();
         self.emit_queue_refresh();
+        self.maybe_announce(&meta);
         Ok(())
     }
 
@@ -629,6 +825,23 @@ fn clear_upcoming_seed(g: &mut Inner) {
             g.queue.remove(i);
         }
     }
+}
+
+fn waiting_request_counts(queue: &[Track], index: Option<usize>, requester: &str) -> (usize, usize) {
+    let start = index.map(|i| i + 1).unwrap_or(0);
+    let who = requester.trim();
+    let mut total = 0;
+    let mut mine = 0;
+    for track in queue.iter().skip(start) {
+        if track.kind != "request" {
+            continue;
+        }
+        total += 1;
+        if !who.is_empty() && track.requester.eq_ignore_ascii_case(who) {
+            mine += 1;
+        }
+    }
+    (total, mine)
 }
 
 fn insert_slot(g: &Inner) -> usize {
@@ -905,5 +1118,64 @@ mod tests {
         assert_eq!(hub.toggle_mute(), 40);
         hub.set_volume(0);
         assert_eq!(hub.toggle_mute(), 40);
+    }
+
+    #[test]
+    fn waiting_counts_skip_current_and_seed() {
+        let queue = vec![
+            Track::from_ids("a", "A", "", 1).requested_by("Ann"),
+            Track::from_ids("b", "B", "", 1).requested_by("Ann"),
+            Track::from_ids("c", "C", "", 1).requested_by("Bob"),
+            Track::from_ids("s", "S", "", 1).as_seed(),
+        ];
+        let (total, mine) = waiting_request_counts(&queue, Some(1), "ann");
+        assert_eq!(total, 1);
+        assert_eq!(mine, 0);
+        let (total, bob) = waiting_request_counts(&queue, Some(1), "Bob");
+        assert_eq!(total, 1);
+        assert_eq!(bob, 1);
+        let (all, _) = waiting_request_counts(&queue, None, "");
+        assert_eq!(all, 3);
+    }
+
+    #[test]
+    fn take_latest_unplayed_keeps_the_playing_row() {
+        let hub = Hub::new(EventBus::new());
+        hub.enqueue(Track::from_ids("a", "A", "AA", 10).requested_by("Ann"), false)
+            .unwrap();
+        hub.enqueue(Track::from_ids("b", "B", "BB", 10).requested_by("Bob"), false)
+            .unwrap();
+        hub.enqueue(Track::from_ids("c", "C", "CC", 10).requested_by("Ann"), false)
+            .unwrap();
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.index = Some(0);
+        }
+        let gone = hub.take_latest_unplayed("ann").unwrap();
+        assert_eq!(gone.video_id, "c");
+        assert!(hub.take_latest_unplayed("ann").is_err());
+        assert_eq!(hub.queue_ids(), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn queue_snapshot_roundtrip_stays_paused() {
+        let hub = Hub::new(EventBus::new());
+        hub.enqueue(Track::from_ids("a", "Title", "Artist", 30).requested_by("Ann"), false)
+            .unwrap();
+        hub.enqueue(Track::from_ids("b", "Seed", "S", 20).as_seed(), false)
+            .unwrap();
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.index = Some(0);
+        }
+        let raw = hub.export_queue().to_string();
+        let next = Hub::new(EventBus::new());
+        next.restore_queue(&raw).unwrap();
+        assert!(next.is_silent());
+        assert_eq!(next.current_index(), 0);
+        let items = next.queue_items();
+        assert_eq!(items[0]["requester"], "Ann");
+        assert_eq!(items[0]["kind"], "current");
+        assert_eq!(items[1]["requester"], "");
     }
 }

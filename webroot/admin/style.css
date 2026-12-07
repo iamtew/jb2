@@ -488,12 +488,9 @@ body {
 }
 
 .player-toggles {
-  display: grid;
-  grid-template-columns: var(--hit) minmax(0, 1fr);
-  gap: var(--gap);
+  display: block;
   margin-bottom: var(--gap);
   width: 100%;
-  align-items: start;
 }
 
 .player-toggles__form {

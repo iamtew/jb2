@@ -121,6 +121,24 @@ impl App {
             queue_feed: Mutex::new(QueueFeed { rev: 0, body: None }),
         });
         crate::log("internal player: on");
+        if let Ok(Some(raw)) = app.store.load_queue_snapshot() {
+            if !raw.trim().is_empty() {
+                if let Err(e) = app.player.restore_queue(&raw) {
+                    crate::log(format!("queue restore skipped: {e}"));
+                }
+            }
+        }
+        // ponytail: listener holds App and App holds the player. The cycle lasts until exit.
+        let saved = Arc::clone(&app);
+        app.player.set_queue_listener(Arc::new(move || {
+            let raw = saved.player.export_queue().to_string();
+            if let Err(e) = saved.store.save_queue_snapshot(&raw) {
+                crate::log(format!("queue save failed: {e}"));
+            }
+        }));
+        let announced = Arc::clone(&app);
+        app.player
+            .set_track_listener(Arc::new(move |track| announce_track(&announced, &track)));
         app
     }
 
@@ -400,6 +418,7 @@ Transfer-Encoding: chunked\r\n\
             ("GET", "/cmd/jb/songrequest") => self.song_request(
                 query_get(query, "input").unwrap_or(""),
                 song_request_play_now(query),
+                query_get(query, "by").unwrap_or(""),
             ),
             ("GET" | "POST", "/cmd/jb/play") => self.alias_ytmd("POST", "/api/v1/play"),
             ("GET" | "POST", "/cmd/jb/pause") => self.alias_ytmd("POST", "/api/v1/pause"),
@@ -583,7 +602,7 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
-    pub fn song_request(&self, input: &str, play_now: bool) -> Dispatch {
+    pub fn song_request(&self, input: &str, play_now: bool, requester: &str) -> Dispatch {
         let input = input.trim();
         if input.is_empty() {
             return Dispatch::Json(200, Envelope::fail("missing input parameter"));
@@ -706,8 +725,16 @@ Transfer-Encoding: chunked\r\n\
         ) {
             return fail_link(&e, &link_thumb, &link_title, &link_artist);
         }
-        let track =
-            ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration);
+        if policy::video_banned(&cfg, &video_id) {
+            return fail_link(
+                "request blocked by banned video id",
+                &link_thumb,
+                &link_title,
+                &link_artist,
+            );
+        }
+        let track = ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
+            .requested_by(requester);
         let start = play_now || (cfg.play_when_silent && self.player.is_silent());
         let env = {
             let _queue_edit = self.queue_lock.lock().expect("queue");
@@ -721,6 +748,10 @@ Transfer-Encoding: chunked\r\n\
                         &link_artist,
                     ),
                 );
+            }
+            if let Some(msg) = queue_cap_message(&cfg, requester, self.player.waiting_counts(requester))
+            {
+                return Dispatch::Json(200, Envelope::fail(msg));
             }
             match self
                 .player
@@ -1483,6 +1514,27 @@ Transfer-Encoding: chunked\r\n\
 
     /// Next and previous change which row is current. Hold the queue lock, then
     /// mark requests the playhead has passed so a later reconcile does not lift them.
+    pub fn chat_skip(&self) -> Result<(), String> {
+        let _guard = self.queue_lock.lock().expect("queue");
+        if self.player.current_index() < 0 {
+            return Err("nothing is playing.".into());
+        }
+        self.player.skip(1)?;
+        self.emit_queue();
+        Ok(())
+    }
+
+    pub fn remove_own_request(&self, nick: &str) -> Result<ytplay::Track, String> {
+        let _guard = self.queue_lock.lock().expect("queue");
+        let track = self.player.take_latest_unplayed(nick)?;
+        self.emit_queue();
+        Ok(track)
+    }
+
+    pub fn when_line(&self, nick: &str) -> String {
+        when_sentence(nick, &self.player.queue_items(), &self.player.now())
+    }
+
     fn skip_player(&self, endpoint: &str) -> Dispatch {
         let delta = if endpoint.contains("previous") { -1 } else { 1 };
         return match self.player.skip(delta) {
@@ -1994,6 +2046,76 @@ fn overlay_json_with_seq(layout: &OverlayLayout, seq: u64) -> Value {
     v
 }
 
+fn queue_cap_message(cfg: &Config, requester: &str, counts: (usize, usize)) -> Option<String> {
+    if requester.trim().is_empty() {
+        return None;
+    }
+    let (waiting, mine) = counts;
+    if cfg.max_queue > 0 && waiting >= cfg.max_queue as usize {
+        return Some("queue is full".into());
+    }
+    if cfg.max_per_user > 0 && mine >= cfg.max_per_user as usize {
+        return Some(format!(
+            "you already have {} songs waiting",
+            cfg.max_per_user
+        ));
+    }
+    None
+}
+
+fn when_sentence(nick: &str, items: &[Value], now: &Value) -> String {
+    let nick = nick.trim();
+    let is_mine = |row: &Value| {
+        row.get("requester")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .eq_ignore_ascii_case(nick)
+    };
+    let label = |row: &Value| {
+        ytplay::song_label(
+            row.get("artist").and_then(|v| v.as_str()).unwrap_or(""),
+            row.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+        )
+    };
+    let cur = items
+        .iter()
+        .position(|row| row.get("kind").and_then(|k| k.as_str()) == Some("current"));
+    let later = items.iter().enumerate().find(|(i, row)| {
+        cur.map(|c| *i > c).unwrap_or(true) && is_mine(row)
+    });
+    if let Some((_, row)) = later {
+        let id = row.get("videoId").and_then(|v| v.as_str()).unwrap_or("");
+        let place = request_place_sentence(items, now, id)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if place.is_empty() {
+            return format!("{} is still in the queue.", label(row));
+        }
+        return format!("{place} {}", label(row));
+    }
+    if let Some(c) = cur {
+        if is_mine(&items[c]) {
+            return format!("your song is playing now: {}.", label(&items[c]));
+        }
+    }
+    "you have no song waiting.".into()
+}
+
+fn announce_track(app: &App, track: &ytplay::Track) {
+    let Ok(cfg) = app.store.get() else {
+        return;
+    };
+    if !cfg.announce_now_playing {
+        return;
+    }
+    let mut line = format!("Now playing: {}", track.label());
+    if !track.requester.trim().is_empty() {
+        line.push_str(&format!(" (requested by {})", track.requester.trim()));
+    }
+    let _ = app.twitch.enqueue_send(&line);
+}
+
 fn request_place_sentence(items: &[Value], now: &Value, video_id: &str) -> Option<String> {
     let want = video_id.trim();
     if want.is_empty() {
@@ -2346,6 +2468,7 @@ mod tests {
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
         patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
+        when_sentence,
         QueueFeed,
     };
     use serde_json::json;
@@ -2442,6 +2565,30 @@ mod tests {
         assert_eq!(
             request_place_sentence(&items, &now, "new").as_deref(),
             Some(" #3 in queue ~4:20 until play.")
+        );
+        let mine = vec![
+            json!({"videoId": "cur", "kind": "current", "title": "Now", "artist": "A", "requester": "Ann", "duration": 180}),
+            json!({"videoId": "mid", "kind": "next", "title": "Mid", "artist": "B", "requester": "Bob", "duration": 120}),
+            json!({"videoId": "new", "kind": "next", "title": "Later", "artist": "C", "requester": "Ann", "duration": 213}),
+        ];
+        assert_eq!(
+            when_sentence("Ann", &mine, &now),
+            "#3 in queue ~4:20 until play. C - Later"
+        );
+        assert_eq!(
+            when_sentence("Bob", &mine, &now),
+            "#2 in queue ~2:20 until play. B - Mid"
+        );
+        let playing = vec![
+            json!({"videoId": "cur", "kind": "current", "title": "Now", "artist": "A", "requester": "Ann", "duration": 180}),
+        ];
+        assert_eq!(
+            when_sentence("Ann", &playing, &now),
+            "your song is playing now: A - Now."
+        );
+        assert_eq!(
+            when_sentence("Bob", &playing, &now),
+            "you have no song waiting."
         );
         let replay = vec![
             json!({"videoId": "old", "kind": "played", "duration": 90}),

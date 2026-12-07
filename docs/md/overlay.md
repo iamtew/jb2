@@ -1,6 +1,6 @@
 # Overlay
 
-This is the page OBS shows: artist, title, album, play or pause, and a progress bar. In the tray, **Copy Overlay URL** copies its address. **Overlay** opens the page itself, so you can check it before it goes on stream.
+This is the page OBS shows: artist, title, who requested it when a viewer asked, play or pause, and a progress bar. In the tray, **Copy Overlay URL** copies its address. **Overlay** opens the page itself, so you can check it before it goes on stream.
 
 <div class="tray-menu" data-mark="copy">
   <p>Tray menu. The marked row is Copy Overlay URL.</p>

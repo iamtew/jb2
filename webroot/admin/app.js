@@ -29,7 +29,10 @@ const commands = [
 const CHAT_COMMAND_ROWS = [
   { id: 'sr', aliases: '!sr / !songrequest' },
   { id: 'q', aliases: '!q / !queue' },
-  { id: 'si', aliases: '!si / !songinfo' },
+  { id: 'si', aliases: '!si / !song / !songinfo' },
+  { id: 'when', aliases: '!when' },
+  { id: 'wrongsong', aliases: '!wrongsong' },
+  { id: 'skip', aliases: '!skip (mods)' },
   { id: 'jb', aliases: '!jb / !jukeboks' },
 ];
 
@@ -57,6 +60,10 @@ const queueCount = document.getElementById('queueCount');
 const clearQueueButton = document.getElementById('clearQueueButton');
 const previousToggle = document.getElementById('previousToggle');
 const showPreviousInput = document.getElementById('showPrevious');
+const maxQueueInput = document.getElementById('maxQueueInput');
+const maxPerUserInput = document.getElementById('maxPerUserInput');
+const bannedVideoInput = document.getElementById('bannedVideoInput');
+const bannedVideoList = document.getElementById('bannedVideoList');
 const blacklistInput = document.getElementById('blacklistInput');
 const addBlacklistButton = document.getElementById('addBlacklistButton');
 const blacklistList = document.getElementById('blacklistList');
@@ -79,7 +86,6 @@ const playerButtons = {
   pause: document.getElementById('pauseButton'),
   forward: document.getElementById('forwardButton'),
   next: document.getElementById('nextButton'),
-  shuffle: document.getElementById('shuffleButton'),
 };
 const dockEl = document.querySelector('.dock');
 const dockFold = document.getElementById('dockFold');
@@ -1180,7 +1186,7 @@ function setCmdFeedback(text) {
 }
 
 function isChatCommandText(text) {
-  return /^(?:!sr|!songrequest|!q|!queue|!si|!songinfo|!jb|!jukeboks)(?:\s|$)/i.test(String(text || '').trim());
+  return /^(?:!sr|!songrequest|!q|!queue|!si|!songinfo|!song|!when|!wrongsong|!skip|!jb|!jukeboks)(?:\s|$)/i.test(String(text || '').trim());
 }
 
 function safeHttpsUrl(value) {
@@ -1464,30 +1470,46 @@ function setSettingsFeedback(text) {
   if (settingsFeedback) settingsFeedback.textContent = text;
 }
 
-function getCurrentBlacklist() {
-  return Array.from(blacklistList.querySelectorAll('li[data-entry]')).map((item) => item.dataset.entry || '');
+function chipEntries(listEl) {
+  if (!listEl) return [];
+  return Array.from(listEl.querySelectorAll('li[data-entry]')).map((item) => item.dataset.entry || '');
 }
 
-function renderBlacklist(items) {
-  blacklistList.innerHTML = '';
+function renderChips(listEl, items, emptyText, onRemove) {
+  if (!listEl) return;
+  listEl.innerHTML = '';
   if (!items.length) {
     const item = document.createElement('li');
-    item.textContent = 'No blacklist entries yet';
-    blacklistList.appendChild(item);
+    item.textContent = emptyText;
+    listEl.appendChild(item);
     return;
   }
-
   items.forEach((entry) => {
     const item = document.createElement('li');
     item.dataset.entry = entry;
     // Entries come from Import too; escape so a crafted entry cannot inject markup.
     item.innerHTML = `<span>${escapeHtml(entry)}</span><button type="button" aria-label="Remove ${escapeHtml(entry)}">${icon('x')}</button>`;
-    blacklistList.appendChild(item);
+    listEl.appendChild(item);
   });
+  listEl.querySelectorAll('button').forEach((button) => {
+    button.addEventListener('click', () => onRemove(button.closest('li')?.dataset.entry || ''));
+  });
+}
 
-  blacklistList.querySelectorAll('button').forEach((button) => {
-    button.addEventListener('click', () => removeBlacklistEntry(button.closest('li')?.dataset.entry || ''));
-  });
+function getCurrentBlacklist() {
+  return chipEntries(blacklistList);
+}
+
+function renderBlacklist(items) {
+  renderChips(blacklistList, items, 'No blacklist entries yet', removeBlacklistEntry);
+}
+
+function getBannedVideos() {
+  return chipEntries(bannedVideoList);
+}
+
+function renderBannedVideos(items) {
+  renderChips(bannedVideoList, items, 'No banned video ids', removeBannedVideo);
 }
 
 const OPEN_ON_START = {
@@ -1512,8 +1534,12 @@ let pendingSettingsPage = null;
 function snapshotFromConfig(data) {
   const snap = {
     maxDuration: Number.isFinite(data.maxDuration) ? data.maxDuration : 600,
+    maxQueue: Number.isFinite(data.maxQueue) ? data.maxQueue : 0,
+    maxPerUser: Number.isFinite(data.maxPerUser) ? data.maxPerUser : 0,
     blacklist: Array.isArray(data.blacklist) ? data.blacklist.filter(Boolean) : [],
+    bannedVideoIds: Array.isArray(data.bannedVideoIds) ? data.bannedVideoIds.filter(Boolean) : [],
     playWhenSilent: typeof data.playWhenSilent === 'boolean' ? data.playWhenSilent : true,
+    announceNowPlaying: data.announceNowPlaying === true,
   };
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
@@ -1524,8 +1550,12 @@ function snapshotFromConfig(data) {
 function settingsDraft() {
   const draft = {
     maxDuration: Number(maxDurationInput.value) || 600,
+    maxQueue: Math.max(0, Number(maxQueueInput?.value) || 0),
+    maxPerUser: Math.max(0, Number(maxPerUserInput?.value) || 0),
     blacklist: getCurrentBlacklist().filter(Boolean),
+    bannedVideoIds: getBannedVideos().filter(Boolean),
     playWhenSilent: Boolean(document.getElementById('playWhenSilent')?.checked),
+    announceNowPlaying: Boolean(document.getElementById('announceNowPlaying')?.checked),
   };
   for (const key of Object.keys(OPEN_ON_START)) {
     draft[key] = Boolean(document.getElementById(key)?.checked);
@@ -1535,8 +1565,11 @@ function settingsDraft() {
 
 function sameSettings(a, b) {
   if (!a || !b || a.maxDuration !== b.maxDuration) return false;
+  if (a.maxQueue !== b.maxQueue || a.maxPerUser !== b.maxPerUser) return false;
   if (a.playWhenSilent !== b.playWhenSilent) return false;
+  if (a.announceNowPlaying !== b.announceNowPlaying) return false;
   if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
+  if ((a.bannedVideoIds || []).join('\n') !== (b.bannedVideoIds || []).join('\n')) return false;
   return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
 }
 
@@ -1593,10 +1626,15 @@ document.addEventListener('keydown', (event) => {
 
 function applySettingsSnapshot(snap) {
   maxDurationInput.value = String(snap.maxDuration);
+  if (maxQueueInput) maxQueueInput.value = String(snap.maxQueue || 0);
+  if (maxPerUserInput) maxPerUserInput.value = String(snap.maxPerUser || 0);
   renderBlacklist(snap.blacklist);
+  renderBannedVideos(snap.bannedVideoIds || []);
   fillOpenOnStart(snap);
   const playWhenSilent = document.getElementById('playWhenSilent');
   if (playWhenSilent) playWhenSilent.checked = Boolean(snap.playWhenSilent);
+  const announceNowPlaying = document.getElementById('announceNowPlaying');
+  if (announceNowPlaying) announceNowPlaying.checked = Boolean(snap.announceNowPlaying);
   syncSaveBar();
 }
 
@@ -1636,7 +1674,10 @@ for (const key of Object.keys(OPEN_ON_START)) {
 }
 
 maxDurationInput?.addEventListener('input', syncSaveBar);
+maxQueueInput?.addEventListener('input', syncSaveBar);
+maxPerUserInput?.addEventListener('input', syncSaveBar);
 document.getElementById('playWhenSilent')?.addEventListener('change', syncSaveBar);
+document.getElementById('announceNowPlaying')?.addEventListener('change', syncSaveBar);
 
 async function saveSettingsDraft() {
   const draft = settingsDraft();
@@ -1665,6 +1706,20 @@ function addBlacklistEntry() {
 
 function removeBlacklistEntry(value) {
   renderBlacklist(getCurrentBlacklist().filter((entry) => entry !== value));
+  syncSaveBar();
+}
+
+function addBannedVideo() {
+  const value = bannedVideoInput?.value.trim() || '';
+  if (!value) return;
+  const next = [...new Set([...getBannedVideos(), value])];
+  bannedVideoInput.value = '';
+  renderBannedVideos(next);
+  syncSaveBar();
+}
+
+function removeBannedVideo(value) {
+  renderBannedVideos(getBannedVideos().filter((entry) => entry !== value));
   syncSaveBar();
 }
 
@@ -1721,6 +1776,13 @@ blacklistInput.addEventListener('keydown', (event) => {
     addBlacklistEntry();
   }
 });
+document.getElementById('addBannedVideoButton')?.addEventListener('click', addBannedVideo);
+bannedVideoInput?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    addBannedVideo();
+  }
+});
 
 settingsSaveButton?.addEventListener('click', async () => {
   try {
@@ -1758,7 +1820,6 @@ let playbackState = {
   artist: '',
   videoId: '',
   hasSong: false,
-  shuffle: false,
   queue: [],
   queueStatus: 'empty', // ok | empty | error | unavailable
 };
@@ -1929,7 +1990,6 @@ function escapeHtml(value) {
 function refreshPlaybackFromProxyIfNeeded() {
   if (!isNowPlayingSocketOpen()) {
     refreshNowPlayingFromProxy();
-    refreshShuffleFromProxy();
   }
 }
 
@@ -2504,12 +2564,6 @@ function updateCurrentMetaMarquee() {
   });
 }
 
-function setToggleButtonState(button, isOn) {
-  if (!button) return;
-  button.classList.toggle('is-active', Boolean(isOn));
-  button.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-}
-
 function updatePlaybackButtons() {
   const isPlayingNow = playbackState.hasSong && !playbackState.isPaused;
   if (playerButtons.play && playerButtons.pause) {
@@ -2525,7 +2579,6 @@ function updatePlaybackButtons() {
     }
   }
   document.body.classList.toggle('is-playing', isPlayingNow);
-  setToggleButtonState(playerButtons.shuffle, playbackState.shuffle);
 }
 
 function updateProgressBar() {
@@ -2593,7 +2646,9 @@ function renderQueue() {
   const previousExpanded = previousItems.length > 0 && previousQueueExpanded;
 
   const buildItem = (item, kind) => {
-    const displayText = escapeHtml([queueArtistName(item), item.title].filter(Boolean).join(' - '));
+    const by = String(item?.requester || '').trim();
+    const name = [queueArtistName(item), item.title].filter(Boolean).join(' - ');
+    const displayText = escapeHtml(by ? `${name} · ${by}` : name);
     const classes = [`queue-item`, kind === 'current' ? 'is-current' : '', kind === 'previous' ? 'is-previous' : ''].filter(Boolean).join(' ');
     const currentId = kind === 'current' ? ' id="queue-now"' : '';
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
@@ -2751,12 +2806,6 @@ function applyNowPlaying(payload) {
   const nextArtist = song?.artist || song?.artistName || song?.channel || song?.author || source?.artist || source?.artistName || '';
   const nextVideoId = song?.videoId || song?.id || source?.videoId || source?.id || source?.video?.id || '';
 
-  if (typeof payload?.shuffle === 'boolean') {
-    playbackState.shuffle = payload.shuffle;
-  } else if (typeof source?.shuffle === 'boolean') {
-    playbackState.shuffle = source.shuffle;
-  }
-
   if (nextTitle || nextArtist || duration || position) {
     playbackState.hasSong = true;
     if (mayApplyPosition(position)) {
@@ -2832,7 +2881,6 @@ async function sendPlayerCommand(path) {
         refreshNowPlayingFromProxy();
       }
       refreshQueueFromProxy();
-      refreshShuffleFromProxy();
     }, 600);
   } catch (err) {
     output.textContent = `Control request failed: ${err.message}`;
@@ -3023,20 +3071,6 @@ function activateSearchSelection(playNow) {
   submitSongRequest(picked || undefined, playNow);
 }
 
-async function refreshShuffleFromProxy() {
-  try {
-    const response = await fetch('/cmd/ytmd/shuffle/get', { headers: { Accept: 'application/json' } });
-    const payload = await readCommandEnvelope(response);
-    const data = payload?.data ?? payload;
-    if (typeof data?.state === 'boolean') {
-      playbackState.shuffle = data.state;
-      updatePlaybackButtons();
-    }
-  } catch (err) {
-    console.error('Failed to refresh shuffle state', err);
-  }
-}
-
 async function seekToPosition(seconds) {
   const targetSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
   // pointerup + change both fire on a click; one POST is enough.
@@ -3164,9 +3198,6 @@ Object.entries(playerButtons).forEach(([key, button]) => {
     case 'next':
       path = '/cmd/ytmd/next/post';
       break;
-    case 'shuffle':
-      path = '/cmd/ytmd/shuffle/post';
-      break;
   }
 
   button.addEventListener('click', async () => {
@@ -3177,9 +3208,6 @@ Object.entries(playerButtons).forEach(([key, button]) => {
       window.clearTimeout(progressStallTimer);
       holdPlayback(true);
       setAdminPaused(true);
-    } else if (key === 'shuffle') {
-      playbackState.shuffle = !playbackState.shuffle;
-      updatePlaybackButtons();
     }
 
     if (key === 'back') {
@@ -3580,7 +3608,6 @@ fillCmdCooldownRows({});
 refreshNowPlayingFromProxy();
 refreshQueueFromProxy();
 loadYoutubePanel();
-refreshShuffleFromProxy();
 connectNowPlaying();
 startAdminEvents();
 window.addEventListener('resize', () => {
