@@ -99,8 +99,13 @@ impl App {
             .map(|c| c.overlay_layout.clone())
             .unwrap_or_default();
         let volume = loaded.as_ref().map(|c| c.internal_volume).unwrap_or(100);
+        let audio_quality = loaded
+            .as_ref()
+            .map(|c| c.audio_quality.clone())
+            .unwrap_or_default();
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
         player.set_volume(volume);
+        player.set_audio_quality(&audio_quality);
         let app = Arc::new(Self {
             store,
             webroot,
@@ -924,6 +929,9 @@ Transfer-Encoding: chunked\r\n\
             let _ = self.publish_overlay(saved.overlay_layout.clone(), false);
         }
         self.sync_audio(&saved, &parsed);
+        if parsed.get("audioQuality").is_some() {
+            self.player.set_audio_quality(&saved.audio_quality);
+        }
         if parsed.get("internalVolume").is_some() {
         }
         Dispatch::Json(

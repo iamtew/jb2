@@ -58,6 +58,8 @@ struct Inner {
     audio_itag: i64,
     audio_bitrate: i64,
     audio_stream: String,
+    /// Stored preset: "" | low | normal | high. Effective ceiling is chosen at play time.
+    audio_quality: String,
 }
 
 pub struct Hub {
@@ -83,6 +85,7 @@ impl Hub {
                 audio_itag: 0,
                 audio_bitrate: 0,
                 audio_stream: String::new(),
+                audio_quality: String::new(),
             }),
             events,
         });
@@ -198,6 +201,12 @@ impl Hub {
 
     pub fn set_last_error(&self, err: impl Into<String>) {
         self.inner.lock().expect("player").last_error = err.into();
+    }
+
+    /// Stored preset for the next track. Does not reopen the stream that is playing.
+    pub fn set_audio_quality(&self, stored: &str) {
+        self.inner.lock().expect("player").audio_quality =
+            crate::config::normalize_audio_quality(stored).to_string();
     }
 
     pub fn set_volume(&self, pct: i32) {
@@ -441,7 +450,11 @@ impl Hub {
 
     fn finish_play(&self, load: (Track, u64, Innertube)) -> Result<(), String> {
         let (meta, gen, innertube) = load;
-        let picks = match innertube.audio_urls(&meta.video_id) {
+        let stored = self.inner.lock().expect("player").audio_quality.clone();
+        let ceiling = innertube::AudioCeiling::from_effective(
+            crate::config::effective_audio_quality(&stored, session::snapshot().premium),
+        );
+        let picks = match innertube.audio_urls(&meta.video_id, ceiling) {
             Ok(v) => v,
             Err(e) => {
                 self.fail_play(gen, &e);
@@ -669,6 +682,7 @@ mod tests {
             audio_itag: 0,
             audio_bitrate: 0,
             audio_stream: String::new(),
+            audio_quality: String::new(),
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -712,6 +726,7 @@ mod tests {
             audio_itag: 0,
             audio_bitrate: 0,
             audio_stream: String::new(),
+            audio_quality: String::new(),
         };
         clear_upcoming_seed(&mut g);
         assert_eq!(
@@ -741,6 +756,7 @@ mod tests {
             audio_itag: 0,
             audio_bitrate: 0,
             audio_stream: String::new(),
+            audio_quality: String::new(),
         };
         assert_eq!(insert_slot(&g), 2);
     }
@@ -816,6 +832,7 @@ mod tests {
             audio_itag: 0,
             audio_bitrate: 0,
             audio_stream: String::new(),
+            audio_quality: String::new(),
         };
         let (_, gen1, _) = begin_play(&mut g, 1).expect("first");
         assert_eq!(g.index, Some(1));
@@ -843,6 +860,7 @@ mod tests {
             audio_itag: 0,
             audio_bitrate: 0,
             audio_stream: String::new(),
+            audio_quality: String::new(),
         };
         assert!(!is_ended(&g));
     }

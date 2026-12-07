@@ -47,7 +47,7 @@ impl Innertube {
         self.player_js.lock().ok().and_then(|s| s.clone())
     }
 
-    pub fn audio_urls(&self, video_id: &str) -> Result<Vec<PickedAudio>, String> {
+    pub fn audio_urls(&self, video_id: &str, ceiling: AudioCeiling) -> Result<Vec<PickedAudio>, String> {
         self.ensure_player_js();
         // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
         // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
@@ -127,7 +127,13 @@ impl Innertube {
                         ranked.push((stream, ua_s));
                     }
                     let plaintext_ok = ranked.iter().any(|(s, _)| unsigned_plaintext_ok(s));
-                    if !signed_in && plaintext_ok {
+                    let plain_139 = ranked.iter().any(|(s, _)| s.itag == 139 && s.sig.is_none());
+                    // Low keeps looking for itag 139. Other ceilings stop at the first plaintext 140.
+                    if ceiling == AudioCeiling::Low {
+                        if plain_139 {
+                            break;
+                        }
+                    } else if !signed_in && plaintext_ok {
                         break;
                     }
                     if let Some(why) = playability_reason(&v) {
@@ -150,8 +156,11 @@ impl Innertube {
                 }
             }
         }
-        ranked.sort_by(|a, b| stream_order(&a.0, &b.0));
-        let web_141 = ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
+        apply_ceiling(&mut ranked, ceiling);
+        let web_141 = ceiling == AudioCeiling::High
+            && ranked
+                .iter()
+                .any(|(s, ua)| s.itag == 141 && web_cdn(ua));
         let pot = if signed_in && web_141 {
             // GVS pot= is bound to the video id. datasyncId is a session token and 403s the CDN.
             match mint_gvs_pot(video_id, video_id) {
@@ -748,6 +757,24 @@ struct ParsedCipher {
     sp: String,
 }
 
+/// AAC preset the next track may open. High is itag 141, then 140.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioCeiling {
+    Low,
+    Normal,
+    High,
+}
+
+impl AudioCeiling {
+    pub fn from_effective(quality: &str) -> Self {
+        match quality {
+            "low" => Self::Low,
+            "high" => Self::High,
+            _ => Self::Normal,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct PickedAudio {
     pub url: String,
@@ -1075,6 +1102,34 @@ fn extract_client_version(text: &str) -> Option<String> {
     None
 }
 
+fn ceiling_keeps(ceiling: AudioCeiling, itag: i64) -> bool {
+    match ceiling {
+        AudioCeiling::Low => itag != 141,
+        AudioCeiling::Normal => itag != 139 && itag != 141,
+        AudioCeiling::High => itag != 139,
+    }
+}
+
+fn ceiling_rank(ceiling: AudioCeiling, itag: i64) -> u8 {
+    match (ceiling, itag) {
+        (AudioCeiling::Low, 139) => 0,
+        (AudioCeiling::Low, 140) => 1,
+        (AudioCeiling::Normal, 140) => 0,
+        (AudioCeiling::High, 141) => 0,
+        (AudioCeiling::High, 140) => 1,
+        _ => 2,
+    }
+}
+
+fn apply_ceiling(ranked: &mut Vec<(PickedStream, &'static str)>, ceiling: AudioCeiling) {
+    ranked.retain(|(s, _)| ceiling_keeps(ceiling, s.itag));
+    ranked.sort_by(|a, b| {
+        ceiling_rank(ceiling, a.0.itag)
+            .cmp(&ceiling_rank(ceiling, b.0.itag))
+            .then_with(|| stream_order(&a.0, &b.0))
+    });
+}
+
 fn ranked_audio_streams(v: &Value) -> Vec<PickedStream> {
     let mut audio = Vec::new();
     let mut muxed = Vec::new();
@@ -1275,6 +1330,28 @@ mod tests {
     fn yt_b64_and_descramble() {
         assert_eq!(yt_b64("YQ==").expect("b64"), b"a");
         assert_eq!(descramble_challenge("AA==").expect("scr"), "a");
+    }
+
+    #[test]
+    fn ceiling_orders_aac_itags() {
+        let v = json!({
+            "streamingData": {
+                "adaptiveFormats": [
+                    {"itag": 140, "mimeType": "audio/mp4", "bitrate": 128_000, "url": "http://n"},
+                    {"itag": 141, "mimeType": "audio/mp4", "bitrate": 256_000, "url": "http://h"},
+                    {"itag": 139, "mimeType": "audio/mp4", "bitrate": 48_000, "url": "http://l"}
+                ]
+            }
+        });
+        let streams = ranked_audio_streams(&v);
+        let itags = |ceiling| {
+            let mut ranked: Vec<_> = streams.iter().cloned().map(|s| (s, "")).collect();
+            apply_ceiling(&mut ranked, ceiling);
+            ranked.into_iter().map(|(s, _)| s.itag).collect::<Vec<_>>()
+        };
+        assert_eq!(itags(AudioCeiling::Normal), vec![140]);
+        assert_eq!(itags(AudioCeiling::High), vec![141, 140]);
+        assert_eq!(itags(AudioCeiling::Low), vec![139, 140]);
     }
 
 }
