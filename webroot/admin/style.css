@@ -515,17 +515,6 @@ body {
   border: 1px solid var(--cyan);
 }
 
-.player-toggles__btn {
-  flex: 0 0 auto;
-}
-
-#songRequestNow {
-  background: linear-gradient(160deg, color-mix(in srgb, white 22%, var(--orange)), var(--orange) 62%);
-  color: var(--ink);
-  border-color: transparent;
-  box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--orange) var(--glow-a), transparent);
-}
-
 .search-popup {
   position: absolute;
   left: 0;
@@ -545,11 +534,24 @@ body {
   display: none;
 }
 
+.search-popup__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.search-popup__actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .search-popup__item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: var(--hit);
   text-align: left;
   border: 0;
@@ -567,12 +569,16 @@ body {
   background: color-mix(in srgb, var(--cyan) 16%, transparent);
 }
 
-.search-popup__title {
+.search-popup__title,
+.search-popup__artist {
   display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-popup__artist {
-  display: block;
   color: var(--muted);
   font-size: 0.85em;
 }
@@ -2272,18 +2278,6 @@ input[type="file"] {
 }
 
 @media (max-width: 480px) {
-  .player-toggles__form {
-    flex-wrap: wrap;
-  }
-
-  .search-wrap {
-    flex: 1 1 100%;
-  }
-
-  .player-toggles__btn {
-    flex: 1 1 50%;
-  }
-
   .action-row {
     display: grid;
     grid-template-columns: 1fr 1fr;

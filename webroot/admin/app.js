@@ -102,7 +102,6 @@ const THEME_IDS = new Set([
 ]);
 const songRequestInput = document.getElementById('songRequestInput');
 const songRequestForm = document.getElementById('songRequestForm');
-const songRequestNow = document.getElementById('songRequestNow');
 const songSearchPopup = document.getElementById('songSearchPopup');
 const pageSearchForm = document.getElementById('pageSearchForm');
 const pageSearchInput = document.getElementById('pageSearchInput');
@@ -2919,13 +2918,16 @@ function renderSongSearchPopup(items) {
     return;
   }
   const back = songSearchBack
-    ? `<li role="presentation"><button type="button" class="search-popup__item" data-search-back><span class="search-popup__title">← ${escapeHtml(songSearchBack)}</span></button></li>`
+    ? `<li class="search-popup__row" role="presentation"><button type="button" class="search-popup__item" data-search-back><span class="search-popup__title">← ${escapeHtml(songSearchBack)}</span></button></li>`
     : '';
   const rows = items.map((item, i) => {
     const title = escapeHtml(item.title || item.videoId || 'Untitled');
     const meta = [searchKindLabel(item.kind), item.artist].filter(Boolean).join(' · ');
     const artist = meta ? `<span class="search-popup__artist">${escapeHtml(meta)}</span>` : '';
-    return `<li role="presentation"><button type="button" class="search-popup__item" role="option" data-search-index="${i}"><span class="search-popup__title">${title}</span>${artist}</button></li>`;
+    const actions = isSongHit(item)
+      ? `<span class="search-popup__actions"><button class="queue-action-btn" type="button" data-search-add="${i}" aria-label="Add">${icon('plus')}</button><button class="queue-action-btn queue-action-btn--play" type="button" data-search-now="${i}" aria-label="Play now">${icon('player-play')}</button></span>`
+      : '';
+    return `<li class="search-popup__row" role="presentation"><button type="button" class="search-popup__item" role="option" data-search-index="${i}"><span class="search-popup__title">${title}</span>${artist}</button>${actions}</li>`;
   }).join('');
   songSearchPopup.innerHTML = back + rows;
   songSearchPopup.hidden = false;
@@ -3200,11 +3202,6 @@ if (songRequestForm) {
     activateSearchSelection(false);
   });
 }
-if (songRequestNow) {
-  songRequestNow.addEventListener('click', () => {
-    activateSearchSelection(true);
-  });
-}
 if (songSearchPopup) {
   songSearchPopup.addEventListener('mousedown', (event) => {
     event.preventDefault();
@@ -3212,6 +3209,14 @@ if (songSearchPopup) {
   songSearchPopup.addEventListener('click', (event) => {
     if (event.target.closest('[data-search-back]')) {
       popSongSearch();
+      return;
+    }
+    const add = event.target.closest('[data-search-add]');
+    const now = event.target.closest('[data-search-now]');
+    if (add || now) {
+      const index = Number(add ? add.dataset.searchAdd : now.dataset.searchNow);
+      const item = songSearchItems[index];
+      if (isSongHit(item)) submitSongRequest(item.videoId, !!now);
       return;
     }
     const button = event.target.closest('[data-search-index]');
