@@ -3108,6 +3108,7 @@ function applyTheme(id) {
   themeChips.forEach((btn) => {
     btn.setAttribute('aria-pressed', btn.dataset.themeId === theme ? 'true' : 'false');
   });
+  if (window.JB2AdminMetal) window.JB2AdminMetal.sync();
 }
 
 function initTheme() {
