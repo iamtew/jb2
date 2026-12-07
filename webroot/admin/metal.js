@@ -15,6 +15,7 @@
   let sweep = null;
   let sweepT = 0;
   let lastKey = "";
+  const sweepTilt = -8 * Math.PI / 180;
 
   function hexToRgb(hex) {
     let h = String(hex).replace("#", "");
@@ -118,10 +119,14 @@
   }
 
   function sweepTexture() {
-    return canvasTexture(128, 8, (g, w, h) => {
+    return canvasTexture(256, 8, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, w, 0);
       grad.addColorStop(0, "rgba(255,255,255,0)");
-      grad.addColorStop(0.5, "rgba(255,255,255,0.9)");
+      grad.addColorStop(0.12, "rgba(255,255,255,0.04)");
+      grad.addColorStop(0.28, "rgba(255,255,255,0.16)");
+      grad.addColorStop(0.5, "rgba(255,255,255,0.42)");
+      grad.addColorStop(0.72, "rgba(255,255,255,0.16)");
+      grad.addColorStop(0.88, "rgba(255,255,255,0.04)");
       grad.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, w, h);
@@ -157,8 +162,11 @@
     orbOrange.height = orb * 0.85;
     orbOrange.x = w * 0.78;
     orbOrange.y = h * 0.72;
-    sweep.height = h;
-    sweep.width = Math.max(48, w * 0.22);
+    sweep.anchor.set(0.5);
+    sweep.rotation = sweepTilt;
+    sweep.width = Math.max(160, w * 0.72);
+    sweep.height = h / Math.cos(sweepTilt) + 48;
+    sweep.y = h * 0.5;
   }
 
   function wantTicker() {
@@ -199,8 +207,8 @@
   function onTick(ticker) {
     const dt = Math.min(ticker.deltaMS / 1000, 0.05);
     sweepT += dt;
-    const span = app.screen.width + sweep.width;
-    sweep.x = -sweep.width + ((sweepT % 8) / 8) * span;
+    const travel = app.screen.width + sweep.width;
+    sweep.x = -sweep.width * 0.5 + ((sweepT % 16) / 16) * travel;
   }
 
   window.JB2AdminMetal = { sync: paintTheme };
@@ -234,7 +242,7 @@
       orbCyan.blendMode = "add";
       orbOrange.blendMode = "add";
       sweep.blendMode = "add";
-      sweep.alpha = 0.22;
+      sweep.alpha = 0.45;
       sweep.visible = false;
       if (app.stage.eventMode !== undefined) app.stage.eventMode = "none";
 
