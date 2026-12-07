@@ -7,29 +7,53 @@
 }
 
 :root {
-  --page-bg: #07080b;
-  --panel-bg: #1a2230;
+  /* Default is the chrome room: lifted steel, copper, a hard highlight, the loud glow. */
+  --page-bg: #06080d;
+  --panel-bg: #243044;
   --panel-alt: rgba(255, 255, 255, 0.05);
-  --border: rgba(255, 255, 255, 0.14);
-  --text: #f4f5f7;
-  --muted: #9aa3ad;
-  --cyan: #3ec8ff;
-  /* Same pair as Default's cyan/orange: 172° around the wheel, a little darker, same saturation. */
-  --orange: hsl(from var(--cyan) calc(h - 172) s calc(l * 0.89));
+  --border: rgba(186, 214, 236, 0.35);
+  --text: #f4f7fb;
+  --muted: #a8b4c2;
+  --cyan: #5ad4ff;
+  --orange: #ff7a2a;
   --accent: var(--cyan);
   --ink: #071016;
-  --control: #243044;
-  --field: #10161e;
-  --row: #141a24;
+  --control: #31445c;
+  --field: #121a26;
+  --row: #1a2433;
   --radius: 0;
   --gap: 0;
   --hit: 28px;
+  --glow: 22px;
+  --glow-a: 55%;
+  --icon-glow: 7px;
+  --edge: color-mix(in srgb, white 58%, transparent);
+  --sheen: linear-gradient(180deg, color-mix(in srgb, white 38%, transparent), transparent 22%);
+  --lamp: radial-gradient(80% 50% at 50% -10%, color-mix(in srgb, white 16%, transparent), transparent 60%);
+  --floor: 0 14px 36px color-mix(in srgb, var(--cyan) 45%, transparent);
+  --stripe: 0 0 0 transparent;
+  --coals: 0 0 0 transparent;
+  --title-shadow: none;
+  --scan: 0;
   color-scheme: dark;
 }
 
-/* data-theme overrides the color tokens only. Missing attribute is Default.
-   Each theme is its own room: shell hue, accent, and secondary all move. */
-/* Forest page, violet dock, lime vs rose. */
+/* Named rooms share the quieter glow. Each block sets one signature on top. */
+[data-theme] {
+  --glow: 12px;
+  --glow-a: 35%;
+  --icon-glow: 4px;
+  --edge: color-mix(in srgb, white 12%, transparent);
+  --sheen: none;
+  --lamp: none;
+  --floor: 0 0 0 transparent;
+  --stripe: 0 0 0 transparent;
+  --coals: 0 0 0 transparent;
+  --title-shadow: none;
+  --scan: 0;
+}
+
+/* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
 [data-theme="grove"] {
   --page-bg: #07140c;
   --panel-bg: #2a1844;
@@ -42,9 +66,10 @@
   --control: #3a2460;
   --field: #0c1c14;
   --row: #221438;
+  --floor: 0 12px 28px color-mix(in srgb, var(--orange) 50%, transparent);
 }
 
-/* Steel page, crimson dock, ice vs blood. */
+/* Steel page, crimson dock, ice vs blood. Crimson stripe on the bar. */
 [data-theme="siren"] {
   --page-bg: #121418;
   --panel-bg: #3a1020;
@@ -57,9 +82,10 @@
   --control: #521428;
   --field: #1a1e26;
   --row: #2c1018;
+  --stripe: inset 3px 0 0 var(--orange);
 }
 
-/* Amber page, teal dock, gold vs ice. */
+/* Amber page, teal dock, gold vs ice. Wide gold lamp along the floor. */
 [data-theme="hearth"] {
   --page-bg: #1a1208;
   --panel-bg: #0c3838;
@@ -72,9 +98,10 @@
   --control: #145050;
   --field: #24180c;
   --row: #0a2c2c;
+  --lamp: radial-gradient(120% 70% at 50% 110%, color-mix(in srgb, var(--cyan) 28%, transparent), transparent 55%);
 }
 
-/* Cool water page, warm dock panels, ice vs lantern. */
+/* Cool water page, warm dock panels, ice vs lantern. Wet streak on panels. */
 [data-theme="harbor"] {
   --page-bg: #00303a;
   --panel-bg: #4e3d22;
@@ -87,9 +114,10 @@
   --control: #5a4a28;
   --field: #0a2830;
   --row: #3e3018;
+  --sheen: linear-gradient(180deg, color-mix(in srgb, white 42%, transparent), transparent 16%);
 }
 
-/* Cool steel shell, gold vs fire. */
+/* Cool steel shell, gold vs fire. Coals along the inside bottom of panels. */
 [data-theme="ember"] {
   --page-bg: #0a1018;
   --panel-bg: #1a2838;
@@ -102,9 +130,10 @@
   --control: #243044;
   --field: #101820;
   --row: #172030;
+  --coals: inset 0 -12px 22px color-mix(in srgb, var(--orange) 45%, transparent);
 }
 
-/* Olive cellar page, burgundy panels, gold vs rose. */
+/* Olive cellar page, burgundy panels, gold vs rose. Small gold sconce up high. */
 [data-theme="wine"] {
   --page-bg: #0c100c;
   --panel-bg: #4a1e36;
@@ -117,9 +146,10 @@
   --control: #5a2844;
   --field: #141810;
   --row: #3a182c;
+  --lamp: radial-gradient(42% 36% at 50% 0%, color-mix(in srgb, var(--cyan) 32%, transparent), transparent 70%);
 }
 
-/* Near-black CRT: phosphor on chrome only, amber second. */
+/* Near-black CRT: phosphor on the title, scanlines over the page, amber second. */
 [data-theme="cyber"] {
   --page-bg: #050505;
   --panel-bg: #0c0c0c;
@@ -132,9 +162,11 @@
   --control: #161616;
   --field: #080808;
   --row: #101010;
+  --scan: 0.28;
+  --title-shadow: 0 0 8px color-mix(in srgb, var(--cyan) 80%, transparent);
 }
 
-/* Black CRT with electric cyan vs magenta. */
+/* Black CRT with electric cyan vs magenta. Chromatic title, no scanlines. */
 [data-theme="cyber-neon"] {
   --page-bg: #04060c;
   --panel-bg: #0c0814;
@@ -147,28 +179,9 @@
   --control: #16122a;
   --field: #08080c;
   --row: #100c18;
-}
-
-html[data-theme="cyber"] .now-playing,
-html[data-theme="cyber-neon"] .now-playing {
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
-    0 0 12px color-mix(in srgb, var(--cyan) 35%, transparent);
-}
-
-html[data-theme="cyber"] .control-btn .icon,
-html[data-theme="cyber-neon"] .control-btn .icon {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--cyan) 55%, transparent));
-}
-
-html[data-theme="cyber"] #songRequestNow,
-html[data-theme="cyber-neon"] #songRequestNow {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 45%, transparent);
-}
-
-html[data-theme="cyber"] .tab.active,
-html[data-theme="cyber-neon"] .tab.active {
-  box-shadow: 0 0 8px color-mix(in srgb, var(--cyan) 40%, transparent);
+  --title-shadow:
+    -1px 0 6px color-mix(in srgb, var(--cyan) 75%, transparent),
+    1px 0 6px color-mix(in srgb, var(--orange) 75%, transparent);
 }
 
 * {
@@ -186,17 +199,34 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  /* Accent into the top, secondary into the bottom. One wash for the whole window. */
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--cyan) 22%, var(--page-bg)),
-    var(--page-bg) 46%,
-    color-mix(in srgb, var(--orange) 14%, var(--page-bg))
-  );
+  /* Lamp over the wash. Accent into the top, secondary into the bottom. */
+  background:
+    var(--lamp),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--cyan) 22%, var(--page-bg)),
+      var(--page-bg) 46%,
+      color-mix(in srgb, var(--orange) 14%, var(--page-bg))
+    );
   color: var(--text);
   font-family: Geist, system-ui, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.2;
+}
+
+/* Scanlines sit over the page and under the dock (z-index 30) and menus (40). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: var(--scan);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    rgb(0 0 0 / 0.28) 2px 3px
+  );
 }
 
 .icon {
@@ -247,14 +277,21 @@ body {
 
 .now-playing,
 .panel {
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--cyan) 14%, var(--panel-bg)),
-    var(--panel-bg) 38%
-  );
+  background:
+    var(--sheen),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--cyan) 14%, var(--panel-bg)),
+      var(--panel-bg) 38%
+    );
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
+}
+
+.panel {
+  box-shadow:
+    inset 0 1px 0 var(--edge),
+    var(--coals);
 }
 
 .now-playing {
@@ -266,6 +303,11 @@ body {
   width: 100%;
   box-sizing: border-box;
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 var(--edge),
+    var(--stripe),
+    0 0 var(--glow) color-mix(in srgb, var(--cyan) var(--glow-a), transparent),
+    var(--floor);
 }
 
 .now-playing__meta {
@@ -289,6 +331,7 @@ body {
   font-weight: 650;
   line-height: 1.2;
   overflow: hidden;
+  text-shadow: var(--title-shadow);
 }
 
 .now-playing__headline > span {
@@ -433,6 +476,7 @@ body {
   background: linear-gradient(160deg, color-mix(in srgb, white 22%, var(--orange)), var(--orange) 62%);
   color: var(--ink);
   border-color: transparent;
+  box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--orange) var(--glow-a), transparent);
 }
 
 .search-popup {
@@ -497,6 +541,7 @@ body {
 .control-btn .icon {
   width: 1.35rem;
   height: 1.35rem;
+  filter: drop-shadow(0 0 var(--icon-glow) color-mix(in srgb, var(--cyan) var(--glow-a), transparent));
 }
 
 .control-btn:hover:not([aria-disabled="true"]) {
@@ -701,6 +746,7 @@ body {
   color: var(--cyan);
   border-color: var(--cyan);
   background: var(--field);
+  box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--cyan) var(--glow-a), transparent);
 }
 
 .tab-menu {
@@ -1371,11 +1417,11 @@ body {
 }
 
 .theme-chip--default {
-  --cyan: #3ec8ff;
-  --orange: hsl(from var(--cyan) calc(h - 172) s calc(l * 0.89));
-  --text: #f4f5f7;
-  --field: #10161e;
-  --border: rgba(255, 255, 255, 0.14);
+  --cyan: #5ad4ff;
+  --orange: #ff7a2a;
+  --text: #f4f7fb;
+  --field: #121a26;
+  --border: rgba(186, 214, 236, 0.35);
 }
 
 #page-settings .song-limits {
