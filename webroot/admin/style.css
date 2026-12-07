@@ -29,108 +29,49 @@
 
 /* data-theme overrides the color tokens only. Missing attribute is Default.
    Each theme is its own room: shell hue, accent, and secondary all move. */
-[data-theme="amber"] {
-  --page-bg: #1a1208;
-  --panel-bg: #3a2a16;
-  --border: rgba(255, 193, 77, 0.4);
-  --text: #f7f1e6;
-  --muted: #d4c4a8;
-  --cyan: #ffc14d;
-  --ink: #1a1004;
-  --control: #4a381c;
-  --field: #24180c;
-  --row: #2e2010;
-}
-
-[data-theme="crimson"] {
-  --page-bg: #12060a;
-  --panel-bg: #3a1020;
-  --border: rgba(255, 51, 85, 0.4);
-  --text: #fff0f3;
-  --muted: #e8b8c4;
-  --cyan: #ff3355;
-  --ink: #140206;
-  --control: #521428;
-  --field: #1c0810;
-  --row: #280c16;
-}
-
-[data-theme="forest"] {
+/* Forest page, violet dock, lime vs rose. */
+[data-theme="grove"] {
   --page-bg: #07140c;
-  --panel-bg: #143828;
-  --border: rgba(61, 255, 160, 0.4);
-  --text: #eef8f2;
-  --muted: #b4d8c4;
-  --cyan: #3dffa0;
-  --ink: #041208;
-  --control: #1c4c36;
-  --field: #0c1e16;
-  --row: #102818;
-}
-
-[data-theme="violet"] {
-  --page-bg: #120818;
-  --panel-bg: #321c52;
-  --border: rgba(192, 132, 252, 0.4);
-  --text: #f6f0fc;
-  --muted: #d0c0e4;
-  --cyan: #c084fc;
-  --ink: #0c0614;
-  --control: #442868;
-  --field: #1a1028;
-  --row: #241438;
-}
-
-[data-theme="teal"] {
-  --page-bg: #041416;
-  --panel-bg: #0c3838;
-  --border: rgba(46, 240, 224, 0.4);
-  --text: #eef8f7;
-  --muted: #b0d8d4;
-  --cyan: #2ef0e0;
-  --ink: #041210;
-  --control: #145050;
-  --field: #082020;
-  --row: #0a2c2c;
-}
-
-[data-theme="rose"] {
-  --page-bg: #1a0c16;
-  --panel-bg: #4a2040;
-  --border: rgba(255, 77, 166, 0.4);
-  --text: #fff0f6;
-  --muted: #f0c0d8;
-  --cyan: #ff4da6;
-  --ink: #14060e;
-  --control: #5e2850;
-  --field: #240e1c;
-  --row: #341428;
-}
-
-[data-theme="steel"] {
-  --page-bg: #121418;
-  --panel-bg: #2c323c;
-  --border: rgba(214, 222, 238, 0.4);
-  --text: #f2f4f8;
-  --muted: #c4cad4;
-  --cyan: #d6deee;
-  --ink: #121418;
-  --control: #3a4250;
-  --field: #1a1e26;
-  --row: #222830;
-}
-
-[data-theme="lime"] {
-  --page-bg: #121604;
-  --panel-bg: #323e10;
-  --border: rgba(214, 255, 58, 0.4);
-  --text: #f6f8ee;
-  --muted: #d4dcb0;
+  --panel-bg: #2a1844;
+  --border: rgba(214, 255, 58, 0.42);
+  --text: #f3f6ee;
+  --muted: #a8b4a4;
   --cyan: #d6ff3a;
-  --ink: #101404;
-  --control: #445418;
-  --field: #1c2208;
-  --row: #262e0c;
+  --orange: #ff4da6;
+  --ink: #041208;
+  --control: #3a2460;
+  --field: #0c1c14;
+  --row: #221438;
+}
+
+/* Steel page, crimson dock, ice vs blood. */
+[data-theme="siren"] {
+  --page-bg: #121418;
+  --panel-bg: #3a1020;
+  --border: rgba(46, 240, 224, 0.45);
+  --text: #f2f4f8;
+  --muted: #9aa3b0;
+  --cyan: #2ef0e0;
+  --orange: #ff3355;
+  --ink: #08080c;
+  --control: #521428;
+  --field: #1a1e26;
+  --row: #2c1018;
+}
+
+/* Amber page, teal dock, gold vs ice. */
+[data-theme="hearth"] {
+  --page-bg: #1a1208;
+  --panel-bg: #0c3838;
+  --border: rgba(255, 193, 77, 0.45);
+  --text: #f7f1e6;
+  --muted: #c4b49a;
+  --cyan: #ffc14d;
+  --orange: #2ef0e0;
+  --ink: #1a1004;
+  --control: #145050;
+  --field: #24180c;
+  --row: #0a2c2c;
 }
 
 /* Cool water page, warm dock panels, ice vs lantern. */
