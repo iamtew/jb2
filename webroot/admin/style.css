@@ -79,16 +79,15 @@
 }
 
 [data-theme="dark"] .admin-shell {
-  background:
-    radial-gradient(70% 28% at 50% -10%, rgba(154, 120, 208, 0.06), transparent 60%),
-    #000000;
+  /* Black falling off to a near-black gray. Opaque, so the metal sheet stays hidden. */
+  background: linear-gradient(180deg, #101010, #000000 62%);
 }
 
 [data-theme="dark"] .dock,
 [data-theme="dark"] .tabs,
 [data-theme="dark"] .now-playing,
 [data-theme="dark"] .panel {
-  background: #000000;
+  background: transparent;
 }
 
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
