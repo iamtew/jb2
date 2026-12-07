@@ -318,7 +318,11 @@ fn refresh_account() {
         return;
     };
     let id = identity_from(&v);
-    let premium = premium_from(&v);
+    // account_menu names the channel and does not carry Premium. A TVHTML5 reply does.
+    let mut premium = premium_from(&v);
+    if premium.is_none() {
+        premium = premium_from_tv();
+    }
     if id.name.is_empty() && id.handle.is_empty() && id.email.is_empty() && premium.is_none() {
         return;
     }
@@ -337,7 +341,36 @@ fn refresh_account() {
     }
 }
 
-/// YouTube Music tells Premium on signed-in InnerTube replies:
+/// WEB_REMIX `account_menu` does not include Premium. A TVHTML5 search does:
+/// `has_unlimited_entitlement` true means Music Premium, which YouTube Premium includes.
+fn premium_from_tv() -> Option<bool> {
+    let body = serde_json::json!({
+        "context": {
+            "client": {
+                "clientName": "TVHTML5",
+                "clientVersion": "7.20250722.16.00",
+                "hl": "en",
+                "gl": "US"
+            }
+        },
+        "query": "a"
+    });
+    let cookie = cookie_header()?;
+    let ts = unix_now();
+    let mut req = ureq::post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
+        .set("Content-Type", "application/json")
+        .set("User-Agent", crate::ytm::INNERTUBE_UA)
+        .set("Origin", MUSIC_ORIGIN)
+        .set("Cookie", &cookie)
+        .timeout(Duration::from_secs(15));
+    if let Some(h) = sapisidhash(&cookie, MUSIC_ORIGIN, ts) {
+        req = req.set("Authorization", &h);
+    }
+    let v = req.send_json(body).ok()?.into_json::<Value>().ok()?;
+    premium_from(&v)
+}
+
+/// YouTube Music tells Premium on signed-in TV replies:
 /// `has_unlimited_entitlement` is Music Premium, `premium_membership` ==
 /// `youtube_premium` is YouTube Premium. Entitlement wins when both are present.
 pub fn premium_from(v: &Value) -> Option<bool> {
