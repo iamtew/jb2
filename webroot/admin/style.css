@@ -101,20 +101,20 @@
   --lamp: radial-gradient(120% 70% at 50% 110%, color-mix(in srgb, var(--cyan) 28%, transparent), transparent 55%);
 }
 
-/* Cool water page, warm dock panels, ice vs lantern. Wet streak on panels. */
+/* Night water, brass dock. Ice vs lantern. Wet glint, not a white wash. */
 [data-theme="harbor"] {
-  --page-bg: #00303a;
-  --panel-bg: #4e3d22;
-  --border: rgba(62, 207, 255, 0.5);
-  --text: #f7fbfe;
-  --muted: #d6dce1;
-  --cyan: #3ecfff;
-  --orange: #ff8c2a;
-  --ink: #061014;
-  --control: #5a4a28;
-  --field: #0a2830;
-  --row: #3e3018;
-  --sheen: linear-gradient(180deg, color-mix(in srgb, white 42%, transparent), transparent 16%);
+  --page-bg: #041018;
+  --panel-bg: #3a2c16;
+  --border: rgba(90, 220, 255, 0.55);
+  --text: #f4f8fb;
+  --muted: #a8b8c4;
+  --cyan: #5ae4ff;
+  --orange: #ff9a1f;
+  --ink: #041014;
+  --control: #4a3818;
+  --field: #071820;
+  --row: #2c2210;
+  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 38%, transparent), transparent 22%);
 }
 
 /* Cool steel shell, gold vs fire. Coals along the inside bottom of panels. */
