@@ -16,6 +16,7 @@
   let sweepT = 0;
   let lastKey = "";
   const sweepTilt = -8 * Math.PI / 180;
+  const sweepSeconds = 16 / 1.5;
 
   function hexToRgb(hex) {
     let h = String(hex).replace("#", "");
@@ -208,7 +209,7 @@
     const dt = Math.min(ticker.deltaMS / 1000, 0.05);
     sweepT += dt;
     const travel = app.screen.width + sweep.width;
-    sweep.x = -sweep.width * 0.5 + ((sweepT % 16) / 16) * travel;
+    sweep.x = -sweep.width * 0.5 + ((sweepT % sweepSeconds) / sweepSeconds) * travel;
   }
 
   window.JB2AdminMetal = { sync: paintTheme };
