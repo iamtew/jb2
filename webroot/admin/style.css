@@ -546,6 +546,21 @@ body {
   flex-shrink: 0;
 }
 
+/* Add is the normal control. Now is the orange exception, not the cyan play. */
+.search-popup__actions .queue-action-btn,
+.search-hit__actions .queue-action-btn {
+  background: var(--control);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.search-popup__actions .queue-action-btn--play,
+.search-hit__actions .queue-action-btn--play {
+  background: linear-gradient(160deg, color-mix(in srgb, white 22%, var(--orange)), var(--orange) 62%);
+  color: var(--ink);
+  border-color: transparent;
+}
+
 .search-popup__item {
   display: flex;
   flex-direction: column;
