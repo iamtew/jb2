@@ -1146,18 +1146,19 @@ body {
   width: 5.5rem;
 }
 
+/* The cooldown table can be taller than the window. The page scrolls;
+   history keeps a floor so it is not clipped under the table. */
 .page-commands.active {
-  overflow: hidden;
+  overflow: auto;
 }
 
 .page-commands.active > .panel {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 .cmd-history-block {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 10rem;
   display: flex;
   flex-direction: column;
 }
@@ -1168,7 +1169,7 @@ body {
   background: var(--field);
   border: 1px solid var(--border);
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 8rem;
   overflow: auto;
   font-size: 0.85rem;
   line-height: 1.25;
