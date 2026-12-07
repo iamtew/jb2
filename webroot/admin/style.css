@@ -1318,8 +1318,54 @@ body {
 
 .yt-session__handle,
 .yt-session__email,
-.yt-session__state {
+.yt-session__state,
+.yt-session__tier {
   margin: 0;
+}
+
+.yt-session__tier {
+  font-weight: 700;
+}
+
+.yt-session__tier[data-tier="premium"] {
+  color: var(--cyan);
+}
+
+.yt-quality {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yt-quality__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+
+.yt-quality__row[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+
+.yt-quality__row[aria-pressed="true"] .yt-quality__name {
+  color: var(--cyan);
+}
+
+.yt-quality__name {
+  font-weight: 700;
+}
+
+.yt-quality__detail {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.35;
 }
 
 .yt-session__error {

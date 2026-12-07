@@ -151,6 +151,7 @@ const youtubePlayError = document.getElementById('youtubePlayError');
 const youtubeSessionCard = document.getElementById('youtubeSessionCard');
 const youtubeSessionPhoto = document.getElementById('youtubeSessionPhoto');
 const youtubeSessionName = document.getElementById('youtubeSessionName');
+const youtubeSessionTier = document.getElementById('youtubeSessionTier');
 const youtubeSessionHandle = document.getElementById('youtubeSessionHandle');
 const youtubeSessionEmail = document.getElementById('youtubeSessionEmail');
 const youtubeSessionState = document.getElementById('youtubeSessionState');
@@ -974,6 +975,20 @@ function renderYoutubeStatus(data) {
   if (youtubeSessionName) {
     youtubeSessionName.textContent = account || (signedIn ? 'Channel not identified yet' : 'Not signed in');
   }
+  if (youtubeSessionTier) {
+    const known = signedIn && typeof data?.premium === 'boolean';
+    youtubeSessionTier.hidden = !known;
+    youtubeSessionTier.dataset.tier = known && data.premium ? 'premium' : 'free';
+    youtubeSessionTier.textContent = known ? (data.premium ? 'Premium' : 'Free') : '';
+  }
+  const audioQuality = String(data?.audioQuality || 'normal');
+  document.querySelectorAll('[data-audio-quality]').forEach((btn) => {
+    const id = btn.dataset.audioQuality;
+    const on = id === audioQuality;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.disabled = id === 'high' && data?.premium !== true;
+  });
   if (youtubeSessionHandle) {
     youtubeSessionHandle.textContent = handle;
     youtubeSessionHandle.hidden = !handle;
@@ -1049,6 +1064,31 @@ if (internalMusicOnlyInput) {
     }
   });
 }
+
+async function saveAudioQuality(quality) {
+  const response = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audioQuality: quality }),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.exitCode !== 0) {
+    throw new Error(payload.message || 'Unable to save audio quality');
+  }
+  await loadYoutubePanel();
+}
+
+document.querySelectorAll('[data-audio-quality]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    if (btn.disabled || btn.getAttribute('aria-pressed') === 'true') return;
+    try {
+      await saveAudioQuality(btn.dataset.audioQuality);
+      setYoutubeFeedback('Saved. Applies from the next track.');
+    } catch (err) {
+      setYoutubeFeedback(err.message);
+    }
+  });
+});
 
 if (youtubeLoginButton) {
   youtubeLoginButton.addEventListener('click', () => {

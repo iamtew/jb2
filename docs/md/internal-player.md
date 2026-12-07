@@ -11,7 +11,7 @@ JB2 stays the jukebox: policy, Twitch, seed, overlay look, queue order. This bac
 Extract + rodio (background, no YouTube window):
 
 1. InnerTube `player` for the current `videoId`. IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS first (plaintext AAC). Signed-in adds TVHTML5 with cookies, then WEB_REMIX. Do not send Music Origin or SAPISIDHASH on the mobile clients (that 400s the player).
-2. Unsigned play uses plaintext AAC (itag 140, ~128 kbps). Signed-in play tries WEB_REMIX itag 141 first. Cipher unwrap is `s` / `n` in the hidden 1×1 view: the player script's URL helper writes `sig`, and its `/n/` helper rewrites `n`. ExecuteScript does not wait on that Promise, so the view polls. Open that URL with no `pot` (a Premium session 403s if a minted pot is attached). Do not Range-probe googlevideo before play. If 141 403s, try the next AAC (plaintext 140). The YouTube speaker line shows itag, codec, kbps, and quality.
+2. The saved audio quality picks the AAC itag. **Low** is itag 139 (AAC HE, 48 kbps), then 140. **Normal** is itag 140 (AAC, 128 kbps). **High** is itag 141 (AAC, 256 kbps), then 140, and only when the session is Premium. Nothing saved means High for a known Premium account and Normal otherwise. Cipher unwrap is `s` / `n` in the hidden 1×1 view: the player script's URL helper writes `sig`, and its `/n/` helper rewrites `n`. ExecuteScript does not wait on that Promise, so the view polls. Open that URL with no `pot` (a Premium session 403s if a minted pot is attached). Do not Range-probe googlevideo before play. If 141 will not open, try plaintext 140. The YouTube speaker line shows itag, codec, kbps, and quality. A quality change applies on the next track.
 3. rodio decodes AAC in MP4 on a worker thread. googlevideo bytes fill with ureq on another thread, always with a Range header. Opus/WebM is out (decoder cannot).
 4. Output is the default device so existing loopback viz still hears it.
 
@@ -35,11 +35,17 @@ Song and position on JB2 `/api/events` (`event: song`), including `audioStream` 
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo), Login / Remove login, then Music-only. Play errors sit under the speaker line, not inside the account name. Music-only applies immediately.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo, and **Premium** or **Free** once the account menu says), Login / Remove login, then Music-only and audio quality. Play errors sit under the speaker line, not inside the account name. Music-only applies immediately. Audio quality applies from the next track.
 
 On first open with no Google session, an in-app dialog asks to sign in. **Not now** dismisses it; the same dialog returns if a play fails because a login is required.
 
-`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `signedIn`, `account`, `handle`, `email`, `photo`, `lastError` (last play or login failure), `audioItag`, `audioBitrate`, `audioStream` (e.g. `itag 141 · AAC 256 kbps · high (Premium)`). Music-only saves through `POST /api/config`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
+`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `audioQuality` (`low`, `normal`, or `high` — the quality the next track will use), `signedIn`, `account`, `handle`, `email`, `photo`, `premium` (true, false, or null until the menu says), `lastError` (last play or login failure), `audioItag`, `audioBitrate`, `audioStream` (e.g. `itag 141 · AAC 256 kbps · high (Premium)`). Music-only and audio quality save through `POST /api/config`. A non-Premium `audioQuality: high` is stored as `normal`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
+
+Audio quality rows:
+
+- **Low** — itag 139, AAC HE, 48 kbps. Anyone, including signed out.
+- **Normal** — itag 140, AAC, 128 kbps. Anyone. Default when nothing is saved and the account is not Premium.
+- **High** — itag 141, AAC, 256 kbps. Premium only. Disabled in the panel otherwise.
 
 ## Session
 

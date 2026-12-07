@@ -424,6 +424,7 @@
               <div id="youtubeSessionPhoto" class="yt-session__photo" aria-hidden="true"></div>
               <div class="yt-session__meta">
                 <p id="youtubeSessionName" class="yt-session__name">Not signed in</p>
+                <p id="youtubeSessionTier" class="yt-session__tier" hidden></p>
                 <p id="youtubeSessionHandle" class="yt-session__handle muted"></p>
                 <p id="youtubeSessionEmail" class="yt-session__email muted"></p>
                 <p id="youtubeSessionState" class="yt-session__state muted">No Google session. Age-gated tracks will fail.</p>
@@ -440,6 +441,22 @@
             <h4>Playback</h4>
             <label class="seed-checkbox"><input id="internalMusicOnly" type="checkbox" checked />YouTube Music only</label>
             <p class="muted">On (default) refuses watch URLs that are not Music songs. Off queues any YouTube video as audio. Applies immediately.</p>
+            <span id="audioQualityLabel">Audio quality</span>
+            <div class="yt-quality" role="radiogroup" aria-labelledby="audioQualityLabel">
+              <button type="button" class="yt-quality__row" data-audio-quality="low" role="radio" aria-checked="false">
+                <span class="yt-quality__name">Low</span>
+                <span class="yt-quality__detail">itag 139 · AAC HE · 48 kbps. Anyone, including signed out. Least data. If 139 will not decode, play uses Normal.</span>
+              </button>
+              <button type="button" class="yt-quality__row" data-audio-quality="normal" role="radio" aria-checked="true">
+                <span class="yt-quality__name">Normal</span>
+                <span class="yt-quality__detail">itag 140 · AAC · 128 kbps. Anyone. YouTube’s default when nothing is saved.</span>
+              </button>
+              <button type="button" class="yt-quality__row" data-audio-quality="high" role="radio" aria-checked="false" disabled>
+                <span class="yt-quality__name">High</span>
+                <span class="yt-quality__detail">itag 141 · AAC · 256 kbps. Premium. If 141 will not open, play uses Normal.</span>
+              </button>
+            </div>
+            <p class="muted">Applies from the next track. The speaker line shows the itag that is playing.</p>
           </div>
         </div>
       </section>
