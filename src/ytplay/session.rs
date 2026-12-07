@@ -30,6 +30,8 @@ pub struct Snapshot {
     pub handle: String,
     pub email: String,
     pub photo: String,
+    /// `None` until `account_menu` says. `Some(true)` is YouTube Premium or Music Premium.
+    pub premium: Option<bool>,
 }
 
 struct Slot {
@@ -39,6 +41,7 @@ struct Slot {
     handle: String,
     email: String,
     photo: String,
+    premium: Option<bool>,
 }
 
 static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
@@ -57,6 +60,7 @@ pub fn bind(path: PathBuf) {
         handle: String::new(),
         email: String::new(),
         photo: String::new(),
+        premium: None,
     });
     drop(slot);
     if looks_ready(&rows) {
@@ -73,6 +77,7 @@ pub fn snapshot() -> Snapshot {
             handle: s.handle.clone(),
             email: s.email.clone(),
             photo: s.photo.clone(),
+            premium: s.premium,
         },
         _ => Snapshot::default(),
     }
@@ -141,6 +146,7 @@ pub fn logout() {
         s.handle.clear();
         s.email.clear();
         s.photo.clear();
+        s.premium = None;
     }
 }
 
@@ -174,6 +180,7 @@ pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
         s.handle.clear();
         s.email.clear();
         s.photo.clear();
+        s.premium = None;
     }
     refresh_account();
     Ok(())
@@ -311,17 +318,57 @@ fn refresh_account() {
         return;
     };
     let id = identity_from(&v);
-    if id.name.is_empty() && id.handle.is_empty() && id.email.is_empty() {
+    let premium = premium_from(&v);
+    if id.name.is_empty() && id.handle.is_empty() && id.email.is_empty() && premium.is_none() {
         return;
     }
     if let Ok(mut slot) = SLOT.lock() {
         if let Some(s) = slot.as_mut() {
-            s.account = id.name;
-            s.handle = id.handle;
-            s.email = id.email;
-            s.photo = id.photo;
+            if !id.name.is_empty() || !id.handle.is_empty() || !id.email.is_empty() {
+                s.account = id.name;
+                s.handle = id.handle;
+                s.email = id.email;
+                s.photo = id.photo;
+            }
+            if premium.is_some() {
+                s.premium = premium;
+            }
         }
     }
+}
+
+/// YouTube Music tells Premium on signed-in InnerTube replies:
+/// `has_unlimited_entitlement` is Music Premium, `premium_membership` ==
+/// `youtube_premium` is YouTube Premium. Entitlement wins when both are present.
+pub fn premium_from(v: &Value) -> Option<bool> {
+    let services = v
+        .pointer("/responseContext/serviceTrackingParams")
+        .and_then(Value::as_array)?;
+    let mut entitlement = None;
+    let mut membership = String::new();
+    for service in services {
+        let Some(params) = service.get("params").and_then(Value::as_array) else {
+            continue;
+        };
+        for param in params {
+            let key = param.get("key").and_then(Value::as_str).unwrap_or("");
+            let value = param.get("value").and_then(Value::as_str).unwrap_or("");
+            match key {
+                "has_unlimited_entitlement" => {
+                    entitlement = Some(value.eq_ignore_ascii_case("true"));
+                }
+                "premium_membership" if membership.is_empty() => membership = value.to_string(),
+                _ => {}
+            }
+        }
+    }
+    if let Some(flag) = entitlement {
+        return Some(flag);
+    }
+    if membership == "youtube_premium" {
+        return Some(true);
+    }
+    None
 }
 
 #[derive(Default)]
@@ -546,6 +593,45 @@ mod tests {
         assert_eq!(id.handle, "@mikaelch");
         assert_eq!(id.email, "mikael@example.com");
         assert_eq!(id.photo, "https://yt.example/p.jpg");
+        assert_eq!(premium_from(&v), None);
+    }
+
+    fn tracking(params: serde_json::Value) -> Value {
+        json!({
+            "responseContext": {
+                "serviceTrackingParams": [{ "service": "GFEEDBACK", "params": params }]
+            }
+        })
+    }
+
+    #[test]
+    fn premium_from_tracking_params() {
+        assert_eq!(
+            premium_from(&tracking(json!([
+                {"key": "has_unlimited_entitlement", "value": "True"}
+            ]))),
+            Some(true)
+        );
+        assert_eq!(
+            premium_from(&tracking(json!([
+                {"key": "has_unlimited_entitlement", "value": "False"},
+                {"key": "premium_membership", "value": "youtube_premium"}
+            ]))),
+            Some(false)
+        );
+        assert_eq!(
+            premium_from(&tracking(json!([
+                {"key": "premium_membership", "value": "youtube_premium"}
+            ]))),
+            Some(true)
+        );
+        assert_eq!(
+            premium_from(&tracking(json!([
+                {"key": "premium_membership", "value": "non_premium"}
+            ]))),
+            None
+        );
+        assert_eq!(premium_from(&json!({})), None);
     }
 
     #[test]

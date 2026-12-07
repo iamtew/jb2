@@ -464,6 +464,7 @@ Transfer-Encoding: chunked\r\n\
             "handle": session.handle,
             "email": session.email,
             "photo": session.photo,
+            "premium": session.premium,
             "lastError": self.player.last_error(),
             "audioItag": audio_itag,
             "audioBitrate": audio_bitrate,
