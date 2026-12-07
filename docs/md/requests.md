@@ -2,6 +2,10 @@
 
 Chat `!sr` / `!songrequest`, Streamer.bot, and Control Panel **Add** / **Play now** all queue through JB2. JB2 plays from that list. Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Play now** on a suggestion row.
 
+![Control Panel, on the queue page](../img/admin-queue.png)
+
+Requests show up on the Queue page.
+
 `GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC.
 
 ## What gets queued

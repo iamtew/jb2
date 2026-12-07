@@ -8,6 +8,10 @@ A Twitch login wears out after a few hours (the access token). JB2 stores a refr
 
 Leave channel and token empty to skip chat. If channel and token are already in the settings file (`jb2.sqlite`, next to the program) when JB2 starts, chat connects on its own. Disconnect lasts until Connect or the next time JB2 starts. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save to let the next login fill it.
 
+![Twitch page before login](../img/admin-twitch.png)
+
+This is the Twitch page before anyone has logged in.
+
 ## Bot login
 
 1. Have a Twitch account for the bot. In the browser, log out of the streamer account first. If you stay logged in as the streamer, Twitch will approve that account and the bot will be you.
@@ -23,6 +27,10 @@ In Control Panel → Twitch, or in `jb2.sqlite`:
 - `twitchRefreshToken` / `twitchOAuth` — filled by Login with Twitch (do not paste by hand)
 
 Connect and disconnect from Control Panel without restarting JB2. Control Panel → Chat is the live chat window (send as the bot nick; nicks follow Twitch `display-name` casing). Control Panel → Twitch is login and connect only.
+
+![Chat](../img/admin-chat.png)
+
+This is Control Panel → Chat, the live messages.
 
 ## Reconnect
 
@@ -47,6 +55,10 @@ The word after `!` ignores case. Aliases of one command share its cooldown. A co
 `!sk` / `!skip` is the same as Next on the dock. Mods and the broadcaster only. VIP is not enough. `@nick skipped.`, `@nick mods only.`, or `@nick nothing is playing.`
 
 Announce now playing is a setting, not a command. It stays off until Settings turns it on. One chat line when a request starts: `Now playing: Artist - Title`, plus ` (requested by Name)` when someone asked. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
+
+![Commands](../img/admin-commands.png)
+
+This is Control Panel → Commands: cooldowns, and the log of commands accepted since JB2 started.
 
 They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
 
