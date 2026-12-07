@@ -1,12 +1,12 @@
 # Requests
 
-Chat `!sr`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2. JB2 plays from that list. Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
+Chat `!sr` / `!songrequest`, Streamer.bot, and Control Panel **Add** / **Now** all queue through JB2. JB2 plays from that list. Control Panel → Settings **Play when silent** (`playWhenSilent`, default on) starts a request immediately if nothing is playing (queue ended, paused, empty). Off leaves it in the queue until you press play. `now=1` on the song-request address plays the hit immediately even when something else is already playing. In the Control Panel that is **Now**.
 
 `GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC.
 
 ## What gets queued
 
-`!sr` replies `@nick Added to queue: Artist - Title. #N in queue ~m:ss until play.` `#1` is the current track.
+`!sr` / `!songrequest` replies `@nick Added to queue: Artist - Title. #N in queue ~m:ss until play.` `#1` is the current track. A missing song name replies `usage: !sr <song>`. The other chat commands are in [Twitch](twitch.md).
 
 The request text has to match every significant word in the YouTube Music title and artist, or it is refused.
 

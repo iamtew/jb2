@@ -30,15 +30,25 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 ## Chat commands
 
-`!jb` / `!jukeboks` replies `@nick Jukeboks, request a song!` plus every alias pair, including `!jb` / `!jukeboks`.
+The word after `!` ignores case. Aliases of one command share its cooldown. A command on cooldown, or while chat commands are off, gets no reply.
 
-`!songrequest` / `!sr`, `!queue` / `!q`, `!song` / `!songinfo` / `!si`, `!when` / `!w`, `!wrongsong` / `!ws`. Mods and the broadcaster can `!skip` / `!sk`. `!when` says when that viewer's next waiting song plays. `!wrongsong` removes their latest song that has not started. `!skip` is the same as Next on the dock. `!jb` lists the same set.
+`!jb` / `!jukeboks` replies `@nick Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip`.
 
-Announce now playing is off until Settings turns it on. One chat line when a request starts. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
+`!sr` / `!songrequest <song>` queues a song and stores that viewer's display name. A missing song name replies `usage: !sr <song>`. A hit replies `@nick Added to queue: Artist - Title. #N in queue ~m:ss until play.` What the text can be, and the caps and blocks, are in [Requests](requests.md).
+
+`!q` / `!queue` replies `N in queue`, counting every row in the list. An empty list replies `Queue unavailable. No queue items were returned by the player.`
+
+`!si` / `!song` / `!songinfo` asks what is playing. With a track loaded, chat gets `ok`. With nothing loaded, `Song unavailable. No current track information was returned by the player.`
+
+`!w` / `!when` says when that viewer's next waiting song plays: `@nick #N in queue ~m:ss until play. Artist - Title`. If that song is the one playing, `@nick your song is playing now: Artist - Title.` Otherwise `@nick you have no song waiting.`
+
+`!ws` / `!wrongsong` removes that viewer's latest request that has not started. It does not remove the song that is playing. `@nick removed Artist - Title from the queue.` or `@nick you have no song waiting.` The name match ignores case.
+
+`!sk` / `!skip` is the same as Next on the dock. Mods and the broadcaster only. VIP is not enough. `@nick skipped.`, `@nick mods only.`, or `@nick nothing is playing.`
+
+Announce now playing is a setting, not a command. It stays off until Settings turns it on. One chat line when a request starts: `Now playing: Artist - Title`, plus ` (requested by Name)` when someone asked. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
 
 They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
-
-What `!sr` accepts, and how the queue is rewritten, is in [Requests](requests.md).
 
 ## Streamer.bot
 

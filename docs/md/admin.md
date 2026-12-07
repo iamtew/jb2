@@ -52,7 +52,7 @@ Control Panel → Chat is the live Twitch chat window. The page calls that conne
 
 ![Commands](../img/admin-commands.png)
 
-Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. Accepted commands tint cyan. Denied ones tint orange.
+Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
 
 Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Save writes them to the settings file, `jb2.sqlite`, next to the program. The global on/off switch is the same one as the dock pill.
 
