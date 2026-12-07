@@ -17,6 +17,34 @@ fn default_volume() -> i32 {
     100
 }
 
+/// Keep `low` / `normal` / `high`. Anything else is unset.
+pub fn normalize_audio_quality(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "low" => "low",
+        "normal" => "normal",
+        "high" => "high",
+        _ => "",
+    }
+}
+
+/// What the next track should request. Unset is High only when Premium is known.
+/// A stored High without Premium plays Normal.
+pub fn effective_audio_quality(stored: &str, premium: Option<bool>) -> &'static str {
+    match normalize_audio_quality(stored) {
+        "low" => "low",
+        "normal" => "normal",
+        "high" if premium == Some(true) => "high",
+        "high" => "normal",
+        _ => {
+            if premium == Some(true) {
+                "high"
+            } else {
+                "normal"
+            }
+        }
+    }
+}
+
 fn default_twitch_commands() -> BTreeMap<String, CommandCooldown> {
     filled_twitch_commands(BTreeMap::new())
 }
@@ -900,6 +928,9 @@ pub struct Config {
     /// Speaker volume 0–100.
     #[serde(rename = "internalVolume", default = "default_volume")]
     pub internal_volume: i32,
+    /// Speaker AAC preset: "" (Premium → high, else normal), "low", "normal", "high".
+    #[serde(rename = "audioQuality", default)]
+    pub audio_quality: String,
 }
 
 impl Default for Config {
@@ -929,6 +960,7 @@ impl Default for Config {
             internal_player: true,
             internal_music_only: true,
             internal_volume: 100,
+            audio_quality: String::new(),
         }
     }
 }
@@ -974,6 +1006,7 @@ pub fn normalize(mut cfg: Config) -> Config {
         cfg.max_duration = DEFAULT_MAX_DURATION;
     }
     cfg.internal_volume = cfg.internal_volume.clamp(0, 100);
+    cfg.audio_quality = normalize_audio_quality(&cfg.audio_quality).to_string();
     cfg.internal_player = true;
     let mut seen_seed = std::collections::HashSet::new();
     let mut seeds = Vec::new();
@@ -1123,6 +1156,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
         cfg.internal_volume = i32::try_from(n).unwrap_or(100);
+    }
+    if let Some(s) = parsed.get("audioQuality").and_then(|v| v.as_str()) {
+        cfg.audio_quality = normalize_audio_quality(s).to_string();
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1413,6 +1449,16 @@ mod tests {
         assert!(!cfg.internal_music_only);
         apply_patch(&mut cfg, &json!({"internalVolume": 40}));
         assert_eq!(normalize(cfg.clone()).internal_volume, 40);
+        apply_patch(&mut cfg, &json!({"audioQuality": "HIGH"}));
+        assert_eq!(cfg.audio_quality, "high");
+        apply_patch(&mut cfg, &json!({"audioQuality": "nope"}));
+        assert_eq!(cfg.audio_quality, "");
+        assert_eq!(effective_audio_quality("high", Some(false)), "normal");
+        assert_eq!(effective_audio_quality("high", None), "normal");
+        assert_eq!(effective_audio_quality("high", Some(true)), "high");
+        assert_eq!(effective_audio_quality("", Some(true)), "high");
+        assert_eq!(effective_audio_quality("", Some(false)), "normal");
+        assert_eq!(effective_audio_quality("low", None), "low");
 
         let jb2 = json!({
             "twitchChannel": "other",

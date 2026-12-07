@@ -451,14 +451,17 @@ Transfer-Encoding: chunked\r\n\
     fn internal_status(&self) -> Value {
         let session = ytplay::session::snapshot();
         let (audio_itag, audio_bitrate, audio_stream) = self.player.audio_stream();
+        let cfg = self.store.get().ok();
+        let music_only = cfg.as_ref().map(|c| c.internal_music_only).unwrap_or(true);
+        let stored = cfg
+            .as_ref()
+            .map(|c| c.audio_quality.clone())
+            .unwrap_or_default();
         json!({
             "internalPlayer": true,
             "applied": true,
-            "internalMusicOnly": self
-                .store
-                .get()
-                .map(|c| c.internal_music_only)
-                .unwrap_or(true),
+            "internalMusicOnly": music_only,
+            "audioQuality": config::effective_audio_quality(&stored, session.premium),
             "signedIn": session.signed_in,
             "account": session.account,
             "handle": session.handle,
@@ -876,12 +879,24 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn config_save(&self, body: &[u8]) -> Dispatch {
-        let parsed: Value = match serde_json::from_slice(body) {
+        let mut parsed: Value = match serde_json::from_slice(body) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(200, Envelope::fail(format!("failed to decode config: {e}")))
             }
         };
+        // High is a Premium stream. A free or signed-out save stores Normal.
+        if ytplay::session::snapshot().premium != Some(true) {
+            if let Some(obj) = parsed.as_object_mut() {
+                if obj
+                    .get("audioQuality")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|s| s.eq_ignore_ascii_case("high"))
+                {
+                    obj.insert("audioQuality".into(), json!("normal"));
+                }
+            }
+        }
         if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
             self.player.set_volume(n.clamp(0, 100) as i32);
         }
