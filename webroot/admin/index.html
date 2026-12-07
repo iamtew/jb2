@@ -7,7 +7,7 @@
     <script>
       try {
         var theme = localStorage.getItem('jb2-admin-theme');
-        var known = ['grove','siren','hearth','harbor','ember','wine','cyber','cyber-neon'];
+        var known = ['dark','grove','siren','hearth','harbor','ember','wine','cyber','cyber-neon'];
         if (known.indexOf(theme) !== -1) document.documentElement.dataset.theme = theme;
       } catch (e) {}
     </script>
@@ -482,6 +482,10 @@
                 <button type="button" class="theme-chip theme-chip--default" data-theme-id="" aria-pressed="true">
                   <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
                   Default
+                </button>
+                <button type="button" class="theme-chip" data-theme-id="dark" data-theme="dark">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Dark
                 </button>
                 <button type="button" class="theme-chip" data-theme-id="grove" data-theme="grove">
                   <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>

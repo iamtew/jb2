@@ -90,6 +90,7 @@ const DOCK_FOLD_KEY = 'jb2-admin-dock-folded';
 const THEME_KEY = 'jb2-admin-theme';
 const PREVIOUS_OPEN_KEY = 'jb2-admin-previous-open';
 const THEME_IDS = new Set([
+  'dark',
   'grove',
   'siren',
   'hearth',

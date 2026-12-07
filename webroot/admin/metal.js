@@ -72,6 +72,9 @@
         grad.addColorStop(0, "#121820");
         grad.addColorStop(0.32, "#3d4c5c");
         grad.addColorStop(1, "#121820");
+      } else if (document.documentElement.dataset.theme === "dark") {
+        grad.addColorStop(0, cssHex(page));
+        grad.addColorStop(1, cssHex(page));
       } else {
         const band = mix(mix(page, cyan, 0.55), { r: 255, g: 255, b: 255 }, 0.22);
         grad.addColorStop(0, cssHex(page));
@@ -193,9 +196,10 @@
       if (prev && prev !== PIXI.Texture.EMPTY) prev.destroy(true);
       orbCyan.tint = rgbNum(c.cyan);
       orbOrange.tint = rgbNum(c.orange);
-      brush.alpha = c.isDefault ? 0.26 : 0.22;
-      orbCyan.alpha = c.isDefault ? 0.30 : 0.28;
-      orbOrange.alpha = c.isDefault ? 0.22 : 0.2;
+      const quiet = !c.isDefault && document.documentElement.dataset.theme === "dark";
+      brush.alpha = quiet ? 0 : (c.isDefault ? 0.26 : 0.22);
+      orbCyan.alpha = quiet ? 0 : (c.isDefault ? 0.30 : 0.28);
+      orbOrange.alpha = quiet ? 0 : (c.isDefault ? 0.22 : 0.2);
       if (app.renderer.background && "color" in app.renderer.background) {
         app.renderer.background.color = c.isDefault ? 0x121820 : rgbNum(c.page);
       }

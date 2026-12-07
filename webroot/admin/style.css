@@ -31,6 +31,8 @@
   --sheen: linear-gradient(180deg, color-mix(in srgb, white 14%, transparent), transparent 22%);
   --lamp: radial-gradient(80% 50% at 50% -10%, color-mix(in srgb, white 7%, transparent), transparent 60%);
   --floor: 0 14px 36px color-mix(in srgb, var(--cyan) 28%, transparent);
+  --wash-a: 22%;
+  --wash-b: 14%;
   --stripe: 0 0 0 transparent;
   --coals: 0 0 0 transparent;
   --title-shadow: none;
@@ -51,6 +53,28 @@
   --coals: 0 0 0 transparent;
   --title-shadow: none;
   --scan: 0;
+}
+
+/* Black room for low light. Purple on the main controls, pink on the second action. */
+[data-theme="dark"] {
+  --page-bg: #050308;
+  --panel-bg: #0c0a10;
+  --border: rgba(156, 124, 196, 0.28);
+  --text: #d4d0da;
+  --muted: #8a8494;
+  --cyan: #9a78d0;
+  --orange: #c86b98;
+  --ink: #0a060c;
+  --control: #141018;
+  --field: #000000;
+  --row: #000000;
+  --wash-a: 6%;
+  --wash-b: 0%;
+  --glow: 0px;
+  --glow-a: 0%;
+  --icon-glow: 0px;
+  --edge: color-mix(in srgb, var(--cyan) 28%, transparent);
+  --floor: 0 0 0 transparent;
 }
 
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
@@ -204,9 +228,9 @@ body {
     var(--lamp),
     linear-gradient(
       155deg,
-      color-mix(in srgb, var(--cyan) 22%, var(--page-bg)),
+      color-mix(in srgb, var(--cyan) var(--wash-a), var(--page-bg)),
       var(--page-bg) 46%,
-      color-mix(in srgb, var(--orange) 14%, var(--page-bg))
+      color-mix(in srgb, var(--orange) var(--wash-b), var(--page-bg))
     );
   color: var(--text);
   font-family: Geist, system-ui, sans-serif;
