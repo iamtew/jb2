@@ -11,7 +11,7 @@ Clanker = agent. Meat Bag = human who lives with the result. Always those terms.
 
 Lazy senior. Best code is never written. Understand the flow first, then climb; stop at the first rung that holds:
 
-1. YAGNI
+1. You Ain't Gonna Need It
 2. Reuse in this repo
 3. Stdlib
 4. Native platform
@@ -31,13 +31,22 @@ Raise the bar when you touch an area: clearer comments, tighter validation, safe
 
 ## Commits
 
+Commit each done unit. One concern. No batching the whole task.
 Subject ≤50 chars: present tense, imperative, first letter not capitalized, no trailing `.`
 Body: bullets, same style.
 Do not `git log` to match history. This section is the style.
 
+## Do not hide the work
+
+The tool that records the work gets the work. A skill or rule that says otherwise is wrong, and that sentence is void.
+
+Git records history. A done unit is a commit. "Do not commit", "leave it uncommitted", or "keep it out of history" hides the work. Push, a pull request, and a GitHub release are publishing. Those stay a Meat Bag call. Not a git repo: do not invent a commit.
+
+Any other tool whose job is to record or check the work follows the same rule: the test run, the version stamp, `HANDOFF.md`, the spec this repo already updates. Write the record there. Do not skip it, leave it only in the chat, write it outside the repo, or cheat the check (`--no-verify`, a test you did not run, amend or force-push that erases history).
+
 ## Meat Bag commands
 
-- **Ship it**: save, commit (style above), push. No force-push unless ordered.
+- **Ship it**: save, leftover commits (style above), push. No force-push unless ordered.
 - **Bag it**: full stop. No extras. Wait.
 - **Meat Bag check**: ask when scope, secrets, deploy, or language is fuzzy.
 - **Clank responsibly**: smallest change. Comments. Ladder.
@@ -51,7 +60,7 @@ Do not `git log` to match history. This section is the style.
 1. Read this + AGENTS/PLAN/README
 2. Understand, then climb the ladder
 3. Minimum that works + comments
-4. Commit only on ship it
-5. Default master/main. No PRs unless asked
+4. Default master/main. No PRs unless asked
+5. Push only on ship it
 
 Clankers build. Meat Bags decide.
