@@ -738,21 +738,18 @@ fn best_scored(
     if matched.is_empty() {
         return None;
     }
-    let mut best_idx = 0usize;
-    let mut best_score = -1;
+    let mut best_idx = None;
+    let mut best_score = i32::MIN;
     for (i, score) in matched {
         if has_duration && entries[i].duration_seconds <= 0 {
             continue;
         }
         if score > best_score {
             best_score = score;
-            best_idx = i;
+            best_idx = Some(i);
         }
     }
-    if best_score < 0 {
-        return None;
-    }
-    Some(entries[best_idx].clone())
+    best_idx.map(|i| entries[i].clone())
 }
 
 fn collect_search_results(payload: &Value, limit: usize) -> Vec<QueueEntrySummary> {
@@ -843,8 +840,7 @@ fn query_relevance_score(query: &str, title: &str, artist: &str) -> Option<i32> 
         .filter(|word| !token_set.contains(word))
         .count() as i32;
     score -= extra * 20;
-    // Floor keeps a loose official hit (never gonna / Never Gonna Give You Up) a match.
-    Some(score.max(1))
+    Some(score)
 }
 
 fn significant_query_tokens(normalized_query: &str) -> Vec<String> {
@@ -2242,6 +2238,21 @@ mod tests {
         )
         .expect("upload title");
         assert!(official > upload);
+        // Both are negative. A floor at 1 would tie them and the earlier row would win.
+        let tight = query_relevance_score(
+            "sabotage",
+            "Sabotage",
+            "one two three four five six",
+        )
+        .expect("tight");
+        let loose = query_relevance_score(
+            "sabotage",
+            "Sabotage one two three four five six seven eight nine ten",
+            "",
+        )
+        .expect("loose");
+        assert!(tight < 0 && loose < 0);
+        assert!(tight > loose);
     }
 
     #[test]
@@ -2287,6 +2298,30 @@ mod tests {
         assert_eq!(id, "official");
         assert_eq!(lookup.title, "Sabotage");
         assert_eq!(lookup.artist, "Beastie Boys");
+
+        let loose_first = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Sabotage one two three four five six seven eight nine ten"),
+                        flex("Song • Nobody • 3:00")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "loose" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Sabotage"),
+                        flex("Song • one two three four five six • 3:00")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "tight" } }
+                }
+            }
+        ]);
+        let (id, _) =
+            lookup_from_search_payload(&loose_first, "sabotage", false).expect("ranked");
+        assert_eq!(id, "tight");
     }
 
     #[test]
