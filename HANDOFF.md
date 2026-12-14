@@ -105,9 +105,9 @@ Ship the snappy-playback items below in this order. Do not use a later item to h
 
 ## Cold player lookup
 
-Decided. Not built.
+Landed.
 
-`Innertube::audio_urls` in [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) posts IOS_PRODUCER, ANDROID_VR, ANDROID, VISIONOS, then TVHTML5 when signed in, then WEB_REMIX. Unsigned non-low stops at the first plaintext 140. Signed-in does not. Low keeps looking for itag 139. `Hub::finish_play` and `fetch_prepared` both call `audio_urls`. `kick_prepare` / `wait_prepared` only cover the immediate next row, or the current row when paused with no sink.
+`Innertube::audio_urls` in [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) posts IOS_PRODUCER, ANDROID_VR, ANDROID, VISIONOS, then TVHTML5 when signed in, then WEB_REMIX. Unsigned non-low stops at the first plaintext 140. Signed-in high does not stop on that 140; it stops once itag 141 resolves. Low keeps looking for itag 139. `Hub::finish_play` and `fetch_prepared` both call `audio_urls`. `kick_prepare` / `wait_prepared` only cover the immediate next row, or the current row when paused with no sink.
 
 **A cold open tries the client that last succeeded, and stops once the ceiling's itag is in hand. If that client fails, the existing walk is the fallback.**
 

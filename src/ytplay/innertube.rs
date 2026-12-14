@@ -1,6 +1,7 @@
 //! InnerTube player + stream pick. AAC in MP4 only (rodio/symphonia).
 
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ pub struct Innertube {
     version: Arc<Mutex<Option<String>>>,
     sts: Arc<Mutex<Option<u64>>>,
     player_js: Arc<Mutex<Option<String>>>,
+    /// Client tag that last returned this ceiling's itag. Tried first next open.
+    last_client: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl Innertube {
@@ -40,6 +43,7 @@ impl Innertube {
             version: Arc::new(Mutex::new(None)),
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
+            last_client: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -51,7 +55,7 @@ impl Innertube {
         self.ensure_player_js();
         // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
         // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
-        let signed_in = super::session::snapshot().signed_in;
+        let signed_in = signed_in_now();
         let mut attempts: Vec<(&str, Value, Option<&str>, SessionHdr)> = vec![
             (
                 PLAYER_URL_WWW,
@@ -87,10 +91,24 @@ impl Innertube {
             ));
         }
         attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
+        // One player call when the last winner still works. A miss keeps the same list.
+        if let Some(tag) = self.last_client.lock().ok().and_then(|slot| *slot) {
+            if let Some(i) = attempts
+                .iter()
+                .position(|(_, _, ua, _)| client_tag(ua.unwrap_or(UA_WEB)) == tag)
+            {
+                if i > 0 {
+                    let first = attempts.remove(i);
+                    attempts.insert(0, first);
+                }
+            }
+        }
         let mut last = "no playable audio URL from Innertube".to_string();
         let mut login = None;
         let mut reason = None;
         let mut ranked: Vec<(PickedStream, &'static str)> = Vec::new();
+        let mut resolved: HashMap<String, Result<String, String>> = HashMap::new();
+        let mut hit: Option<&'static str> = None;
         let sts = self
             .sts
             .lock()
@@ -110,7 +128,7 @@ impl Innertube {
                     }
                 }
             });
-            match post_json(url, body, ua, session) {
+            match fetch_player(url, body, ua, session) {
                 Ok(v) => {
                     let ua_s = ua.unwrap_or(UA_WEB);
                     let itags: Vec<i64> = ranked_audio_streams(&v).iter().map(|s| s.itag).collect();
@@ -126,14 +144,12 @@ impl Innertube {
                         }
                         ranked.push((stream, ua_s));
                     }
-                    let plaintext_ok = ranked.iter().any(|(s, _)| unsigned_plaintext_ok(s));
-                    let plain_139 = ranked.iter().any(|(s, _)| s.itag == 139 && s.sig.is_none());
-                    // Low keeps looking for itag 139. Other ceilings stop at the first plaintext 140.
-                    if ceiling == AudioCeiling::Low {
-                        if plain_139 {
-                            break;
-                        }
-                    } else if !signed_in && plaintext_ok {
+                    // Low keeps looking for plaintext 139. Signed-in stops on a ceiling
+                    // itag that resolves (high = 141, so plaintext 140 does not end the
+                    // walk). A failed cipher unwrap keeps the walk going. Unsigned
+                    // non-low still stops on the first plaintext 140.
+                    if ready_to_stop(&ranked, ceiling, signed_in, &mut resolved) {
+                        hit = Some(client_tag(ua_s));
                         break;
                     }
                     if let Some(why) = playability_reason(&v) {
@@ -175,7 +191,7 @@ impl Innertube {
         };
         let mut out = Vec::new();
         for (stream, ua) in ranked {
-            match resolve_stream(&stream) {
+            match resolve_cached(&mut resolved, &stream) {
                 Ok(url) => {
                     let label = format_audio_stream(stream.itag, stream.bitrate, &stream.quality);
                     if web_cdn(ua) {
@@ -218,6 +234,8 @@ impl Innertube {
                 .join(", ")
         ));
         if !out.is_empty() {
+            let tag = hit.unwrap_or_else(|| client_tag(out[0].ua));
+            self.remember_client(tag);
             return Ok(out);
         }
         if let Some(why) = login {
@@ -240,7 +258,17 @@ impl Innertube {
         post_json(SEARCH_URL, body, Some(UA_WEB), SessionHdr::Music)
     }
 
+    fn remember_client(&self, tag: &'static str) {
+        if let Ok(mut slot) = self.last_client.lock() {
+            *slot = Some(tag);
+        }
+    }
+
     fn ensure_player_js(&self) {
+        #[cfg(test)]
+        if player_script_on() {
+            return;
+        }
         if self.player_js().is_some() {
             return;
         }
@@ -682,6 +710,19 @@ fn attach_www(req: ureq::Request) -> ureq::Request {
     req
 }
 
+fn fetch_player(
+    url: &str,
+    body: Value,
+    ua: Option<&str>,
+    session: SessionHdr,
+) -> Result<Value, String> {
+    #[cfg(test)]
+    if let Some(res) = scripted_player(client_tag(ua.unwrap_or(UA_WEB))) {
+        return res;
+    }
+    post_json(url, body, ua, session)
+}
+
 fn post_json(
     url: &str,
     body: Value,
@@ -708,6 +749,16 @@ fn post_json(
         .map_err(|e| format!("failed to decode innertube response: {e}"))
 }
 
+fn resolve_cached(
+    cache: &mut HashMap<String, Result<String, String>>,
+    stream: &PickedStream,
+) -> Result<String, String> {
+    cache
+        .entry(stream.url.clone())
+        .or_insert_with(|| resolve_stream(stream))
+        .clone()
+}
+
 fn resolve_stream(stream: &PickedStream) -> Result<String, String> {
     let Some(need) = &stream.sig else {
         return Ok(stream.url.clone());
@@ -720,6 +771,11 @@ fn resolve_stream(stream: &PickedStream) -> Result<String, String> {
     let n = need.n.as_deref().filter(|v| !v.is_empty());
     if s.is_none() && n.is_none() {
         return Ok(stream.url.clone());
+    }
+    #[cfg(test)]
+    if player_script_on() {
+        // Walk tests must not open the sig WebView. A failed unwrap keeps walking.
+        return Err("unwrap failed".into());
     }
     let (sig, n) = sig::unwrap(s, n)?;
     Ok(stitch_url(
@@ -995,6 +1051,55 @@ fn unsigned_plaintext_ok(s: &PickedStream) -> bool {
     s.audio && s.sig.is_none() && s.itag != 139 && (s.itag == 140 || s.bitrate >= 128_000)
 }
 
+fn stop_walk(
+    ranked: &[(PickedStream, &'static str)],
+    ceiling: AudioCeiling,
+    signed_in: bool,
+) -> bool {
+    if ceiling == AudioCeiling::Low {
+        return ranked.iter().any(|(s, _)| s.itag == 139 && s.sig.is_none());
+    }
+    if signed_in {
+        let want = match ceiling {
+            AudioCeiling::High => 141,
+            _ => 140,
+        };
+        return ranked.iter().any(|(s, _)| s.itag == want);
+    }
+    ranked.iter().any(|(s, _)| unsigned_plaintext_ok(s))
+}
+
+fn ready_to_stop(
+    ranked: &[(PickedStream, &'static str)],
+    ceiling: AudioCeiling,
+    signed_in: bool,
+    cache: &mut HashMap<String, Result<String, String>>,
+) -> bool {
+    if !stop_walk(ranked, ceiling, signed_in) {
+        return false;
+    }
+    // Unsigned and low already required a plaintext URL. Signed-in may be
+    // holding a ciphered itag whose unwrap fails; keep walking if so.
+    if !signed_in || ceiling == AudioCeiling::Low {
+        return true;
+    }
+    let want = match ceiling {
+        AudioCeiling::High => 141,
+        _ => 140,
+    };
+    ranked
+        .iter()
+        .any(|(s, _)| s.itag == want && resolve_cached(cache, s).is_ok())
+}
+
+fn signed_in_now() -> bool {
+    #[cfg(test)]
+    if let Some(v) = scripted_signed_in() {
+        return v;
+    }
+    super::session::snapshot().signed_in
+}
+
 pub fn format_audio_stream(itag: i64, bitrate: i64, audio_quality: &str) -> String {
     let kbps = if bitrate > 0 {
         (bitrate + 500) / 1000
@@ -1191,6 +1296,78 @@ fn playability_reason(v: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
+struct PlayerReply {
+    tag: &'static str,
+    body: Result<Value, String>,
+}
+
+#[cfg(test)]
+struct PlayerScript {
+    signed_in: bool,
+    replies: Vec<PlayerReply>,
+    calls: Vec<&'static str>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static PLAYER_SCRIPT: std::cell::RefCell<Option<PlayerScript>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn player_script_on() -> bool {
+    PLAYER_SCRIPT.with(|slot| slot.borrow().is_some())
+}
+
+#[cfg(test)]
+fn scripted_signed_in() -> Option<bool> {
+    PLAYER_SCRIPT.with(|slot| slot.borrow().as_ref().map(|script| script.signed_in))
+}
+
+#[cfg(test)]
+fn scripted_player(tag: &'static str) -> Option<Result<Value, String>> {
+    PLAYER_SCRIPT.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let script = guard.as_mut()?;
+        script.calls.push(tag);
+        let body = script
+            .replies
+            .iter()
+            .find(|reply| reply.tag == tag)
+            .map(|reply| reply.body.clone());
+        Some(body.unwrap_or_else(|| Err(format!("unstubbed {tag}"))))
+    })
+}
+
+#[cfg(test)]
+fn set_player_script(signed_in: bool, replies: Vec<(&'static str, Result<Value, String>)>) {
+    PLAYER_SCRIPT.with(|slot| {
+        *slot.borrow_mut() = Some(PlayerScript {
+            signed_in,
+            replies: replies
+                .into_iter()
+                .map(|(tag, body)| PlayerReply { tag, body })
+                .collect(),
+            calls: Vec::new(),
+        });
+    });
+}
+
+#[cfg(test)]
+fn take_player_calls() -> Vec<&'static str> {
+    PLAYER_SCRIPT.with(|slot| {
+        slot.borrow_mut()
+            .as_mut()
+            .map(|script| std::mem::take(&mut script.calls))
+            .unwrap_or_default()
+    })
+}
+
+#[cfg(test)]
+fn clear_player_script() {
+    PLAYER_SCRIPT.with(|slot| *slot.borrow_mut() = None);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1354,4 +1531,161 @@ mod tests {
         assert_eq!(itags(AudioCeiling::Low), vec![139, 140]);
     }
 
+    struct ScriptGuard;
+
+    impl Drop for ScriptGuard {
+        fn drop(&mut self) {
+            clear_player_script();
+        }
+    }
+
+    fn plain(tag: &str, itag: i64) -> Result<Value, String> {
+        let bitrate = if itag == 141 { 256_000 } else { 128_000 };
+        Ok(json!({
+            "playabilityStatus": { "status": "OK" },
+            "streamingData": {
+                "adaptiveFormats": [{
+                    "itag": itag,
+                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                    "bitrate": bitrate,
+                    "url": format!("http://{tag}/{itag}")
+                }]
+            }
+        }))
+    }
+
+    #[test]
+    fn signed_in_high_stops_once_itag_141_is_ranked() {
+        let _guard = ScriptGuard;
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios", 140)),
+                ("ANDROID_VR", plain("vr", 140)),
+                ("ANDROID", plain("android", 141)),
+                ("VISIONOS", plain("vision", 141)),
+                ("TVHTML5", plain("tv", 141)),
+                ("WEB_REMIX", plain("web", 141)),
+            ],
+        );
+        let picks = Innertube::new()
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("picks");
+        assert_eq!(picks[0].itag, 141);
+        assert_eq!(
+            take_player_calls(),
+            ["IOS_PRODUCER", "ANDROID_VR", "ANDROID"]
+        );
+    }
+
+    #[test]
+    fn remembered_client_is_tried_first() {
+        let _guard = ScriptGuard;
+        let tube = Innertube::new();
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios", 140)),
+                ("ANDROID_VR", plain("vr", 140)),
+                ("ANDROID", plain("android", 141)),
+            ],
+        );
+        tube.audio_urls("vid", AudioCeiling::High).expect("learn");
+        assert_eq!(
+            take_player_calls(),
+            ["IOS_PRODUCER", "ANDROID_VR", "ANDROID"]
+        );
+
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios2", 141)),
+                ("ANDROID", plain("android2", 141)),
+            ],
+        );
+        let picks = tube
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("again");
+        assert_eq!(picks[0].itag, 141);
+        assert_eq!(take_player_calls(), ["ANDROID"]);
+    }
+
+    #[test]
+    fn failed_client_falls_through_the_walk() {
+        let _guard = ScriptGuard;
+        let tube = Innertube::new();
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios", 140)),
+                ("ANDROID_VR", plain("vr", 140)),
+                ("ANDROID", plain("android", 140)),
+                ("VISIONOS", plain("vision", 140)),
+                ("TVHTML5", plain("tv", 141)),
+            ],
+        );
+        tube.audio_urls("vid", AudioCeiling::High).expect("learn");
+        assert_eq!(
+            take_player_calls(),
+            [
+                "IOS_PRODUCER",
+                "ANDROID_VR",
+                "ANDROID",
+                "VISIONOS",
+                "TVHTML5"
+            ]
+        );
+
+        set_player_script(
+            true,
+            vec![
+                ("TVHTML5", Err("down".into())),
+                ("IOS_PRODUCER", plain("ios2", 140)),
+                ("ANDROID_VR", plain("vr2", 140)),
+                ("ANDROID", plain("android2", 141)),
+            ],
+        );
+        let picks = tube
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("fallback");
+        assert_eq!(picks[0].itag, 141);
+        assert_eq!(
+            take_player_calls(),
+            ["TVHTML5", "IOS_PRODUCER", "ANDROID_VR", "ANDROID"]
+        );
+    }
+
+    fn ciphered(tag: &str, itag: i64) -> Result<Value, String> {
+        Ok(json!({
+            "playabilityStatus": { "status": "OK" },
+            "streamingData": {
+                "adaptiveFormats": [{
+                    "itag": itag,
+                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                    "bitrate": 256_000,
+                    "signatureCipher": format!(
+                        "s=abc%3D&sp=sig&url=http%3A%2F%2F{tag}%2F{itag}%3Fn%3Dxyz"
+                    )
+                }]
+            }
+        }))
+    }
+
+    #[test]
+    fn failed_unwrap_keeps_walking() {
+        let _guard = ScriptGuard;
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", ciphered("ios", 141)),
+                ("ANDROID_VR", plain("vr", 141)),
+            ],
+        );
+        let picks = Innertube::new()
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("picks");
+        assert_eq!(picks[0].itag, 141);
+        assert!(picks[0].url.contains("vr"));
+        assert_eq!(take_player_calls(), ["IOS_PRODUCER", "ANDROID_VR"]);
+    }
 }
