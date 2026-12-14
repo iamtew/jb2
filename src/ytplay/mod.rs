@@ -281,8 +281,20 @@ impl Hub {
 
     /// Stored preset for the next track. Does not reopen the stream that is playing.
     pub fn set_audio_quality(&self, stored: &str) {
-        self.inner.lock().expect("player").audio_quality =
-            crate::config::normalize_audio_quality(stored).to_string();
+        let next = crate::config::normalize_audio_quality(stored).to_string();
+        let changed = {
+            let mut g = self.inner.lock().expect("player");
+            if g.audio_quality == next {
+                false
+            } else {
+                g.audio_quality = next;
+                true
+            }
+        };
+        if changed {
+            self.invalidate_prepare();
+            self.kick_prepare();
+        }
     }
 
     pub fn set_volume(&self, pct: i32) {
@@ -977,6 +989,14 @@ impl Hub {
         }
     }
 
+    fn invalidate_prepare(&self) {
+        let mut slot = self.prep.lock().expect("prep");
+        slot.gen = slot.gen.wrapping_add(1);
+        slot.inflight = None;
+        slot.ready = None;
+        self.prep_cv.notify_all();
+    }
+
     fn restore_prepared(&self, prepared: Prepared) {
         let mut slot = self.prep.lock().expect("prep");
         if slot.ready.is_none() {
@@ -1591,6 +1611,26 @@ mod tests {
         let got = hub.wait_prepared("ABC", 2).expect("ready");
         assert!(got.video_id.eq_ignore_ascii_case("abc"));
         assert!(hub.prep.lock().expect("prep").ready.is_none());
+    }
+
+    #[test]
+    fn invalidate_prepare_drops_the_ready_row() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.gen = 4;
+            slot.inflight = Some((4, "a".into()));
+            slot.ready = Some(Prepared {
+                video_id: "a".into(),
+                picks: Vec::new(),
+                opened: None,
+            });
+        }
+        hub.invalidate_prepare();
+        let slot = hub.prep.lock().expect("prep");
+        assert!(slot.ready.is_none());
+        assert!(slot.inflight.is_none());
+        assert_eq!(slot.gen, 5);
     }
 
     #[test]
