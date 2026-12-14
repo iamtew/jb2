@@ -192,7 +192,7 @@ fn hidden_parent() -> Result<HWND, String> {
 
 fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     use webview2_com::{
-        CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler,
+        CreateCoreWebView2ControllerCompletedHandler,
         CreateCoreWebView2EnvironmentCompletedHandler,
         Microsoft::Web::WebView2::Win32::*,
     };
@@ -251,13 +251,16 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     if let Err(e) = seed_session_cookies(&webview) {
         crate::log(format!("sig cookies: {e}"));
     }
-    let wide = CoTaskMemPWSTR::from(url.as_str());
-    unsafe {
-        webview
-            .Navigate(*wide.as_ref().as_pcwstr())
-            .map_err(|e| format!("WebView2 navigate: {e}"))?;
+    // The recv loop must not run on about:blank. A job that lands before
+    // jb2Unwrap exists fails the unwrap, and High then keeps plaintext 140.
+    let mut sig_page = true;
+    if let Err(e) = navigate_wait(&webview, &url) {
+        crate::log(format!("sig page: {e}"));
+        sig_page = false;
     }
-    crate::log("internal player: hidden WebView2 ready for cipher unwrap");
+    if sig_page {
+        crate::log("internal player: hidden WebView2 ready for cipher unwrap");
+    }
 
     let mut on_youtube = false;
     loop {
@@ -276,12 +279,13 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
                         continue;
                     }
                     on_youtube = true;
-                } else if !pot && on_youtube {
+                } else if !pot && (on_youtube || !sig_page) {
                     if let Err(e) = navigate_wait(&webview, &url) {
                         let _ = job.reply.send(Err(e));
                         continue;
                     }
                     on_youtube = false;
+                    sig_page = true;
                 }
                 // ExecuteScript does not wait on the page Promise (result is `{}`).
                 // Fire the job and poll, same as the pot mint.
