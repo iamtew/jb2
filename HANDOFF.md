@@ -126,16 +126,16 @@ Rejected. Do not bring these back:
 
 ## Reuse the output device
 
-Decided. Not built.
+Landed. `NativeAudio::new` opens the device once. `load` swaps the decoder on that sink. `begin_play` calls `unload` and keeps the device. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
 
-`Hub::install` calls `NativeAudio::new` on every successful open. That opens a default output stream after `fetch_prepared` has already warmed the decoder.
+`begin_play` unloads the decoder and keeps the device. `install` calls `NativeAudio::new` only when nothing is open yet.
 
 **The output stream stays open across tracks. A prepared handoff only loads the next decoder into the existing sink.**
 
 - Skip or natural advance onto a prepared row does not open a new WASAPI device.
 - Reuse `NativeAudio` for the device only. Do not change `HttpSeekBuf`, `fill_loop`, or `SeekFrom::End` handling.
 
-**Files:** [`src/ytplay/audio.rs`](src/ytplay/audio.rs) (`NativeAudio::new`, `load`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`install`). Not the Range buffer.
+**Files:** [`src/ytplay/audio.rs`](src/ytplay/audio.rs) (`NativeAudio::new`, `load`, `unload`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`install`, `begin_play`). Not the Range buffer.
 
 **Tests:** `cargo test` warning-clean. No new unit test that opens WASAPI. Live check: two songs, prepared handoff, the device is not opened again between them.
 

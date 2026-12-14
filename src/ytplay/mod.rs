@@ -325,7 +325,11 @@ impl Hub {
         let retry = {
             let mut g = self.inner.lock().expect("player");
             if play {
-                if g.audio.is_none() && g.seek_pos.is_none() && !g.loading && g.index.is_some() {
+                if !track_loaded(&g)
+                    && g.seek_pos.is_none()
+                    && !g.loading
+                    && g.index.is_some()
+                {
                     g.index
                 } else {
                     g.paused = false;
@@ -365,7 +369,9 @@ impl Hub {
                 return Ok(());
             }
             g.seek_pos = Some(seconds);
-            (g.audio.take(), g.generation)
+            // No track yet: leave the device in place and let install apply seek_pos.
+            let audio = if track_loaded(&g) { g.audio.take() } else { None };
+            (audio, g.generation)
         };
         let Some(mut audio) = audio else {
             self.emit_song();
@@ -377,9 +383,13 @@ impl Hub {
             seek_err = audio.seek(target).err();
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
+                // A newer play still needs this device. Dropping it would open WASAPI again.
+                if g.audio.is_none() {
+                    g.audio = Some(audio);
+                }
                 break;
             }
-            apply_sink(&mut audio, &g);
+            apply_sink(&mut audio, g.volume, g.paused);
             if let Some(next) = g.seek_pos {
                 if (next - target).abs() > f64::EPSILON {
                     target = next;
@@ -815,21 +825,27 @@ impl Hub {
                 label,
                 via: _,
             } = opened;
-            let mut audio = match NativeAudio::new(g.volume) {
-                Ok(a) => a,
-                Err(e) => return Started::Failed(e),
-            };
             let dur = if meta.duration > 0 {
                 Some(meta.duration as f64)
             } else {
                 None
             };
+            let volume = g.volume;
+            let paused = g.paused;
+            // One output stream. A prepared handoff only loads the next decoder.
+            if g.audio.is_none() {
+                crate::log("speaker output open");
+                match NativeAudio::new(volume) {
+                    Ok(a) => g.audio = Some(a),
+                    Err(e) => return Started::Failed(e),
+                }
+            }
+            let audio = g.audio.as_mut().expect("output device");
             if let Err(e) = audio.load(decoder, dur) {
                 return Started::Failed(e);
             }
-            apply_sink(&mut audio, &g);
+            apply_sink(audio, volume, paused);
             let pending_seek = g.seek_pos.take();
-            g.audio = Some(audio);
             g.loading = false;
             g.last_error.clear();
             g.audio_itag = itag;
@@ -900,7 +916,7 @@ impl Hub {
     fn kick_prepare(&self) {
         let target = {
             let g = self.inner.lock().expect("player");
-            prepare_target_id(&g.queue, g.index, g.loading, g.paused, g.audio.is_some())
+            prepare_target_id(&g.queue, g.index, g.loading, g.paused, track_loaded(&g))
         };
         let Some(video_id) = target else {
             return;
@@ -960,7 +976,7 @@ impl Hub {
                 .index
                 .and_then(|i| g.queue.get(i + 1))
                 .map(|t| t.video_id.as_str());
-            discard_prepared_playback(current, next, &p.video_id, g.loading, g.audio.is_some())
+            discard_prepared_playback(current, next, &p.video_id, g.loading, track_loaded(&g))
         });
         let mut slot = self.prep.lock().expect("prep");
         if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
@@ -1054,9 +1070,14 @@ fn pause_end(g: &mut Inner) {
     }
 }
 
-fn apply_sink(audio: &mut NativeAudio, g: &Inner) {
-    audio.set_volume(g.volume);
-    if g.paused {
+/// A track is in the sink. The device may be open before the first load and between tracks.
+fn track_loaded(g: &Inner) -> bool {
+    g.audio.as_ref().is_some_and(|a| a.has_track())
+}
+
+fn apply_sink(audio: &mut NativeAudio, volume: f32, paused: bool) {
+    audio.set_volume(volume);
+    if paused {
         audio.pause();
     } else {
         audio.play();
@@ -1170,7 +1191,10 @@ fn begin_play(g: &mut Inner, idx: usize) -> Result<(Track, u64, Innertube), Stri
     g.loading = true;
     g.last_error.clear();
     g.generation += 1;
-    g.audio = None;
+    // Keep the output device. The next install loads into this sink.
+    if let Some(a) = g.audio.as_mut() {
+        a.unload();
+    }
     g.seek_pos = None;
     clear_stream(g);
     Ok((g.queue[idx].clone(), g.generation, g.innertube.clone()))

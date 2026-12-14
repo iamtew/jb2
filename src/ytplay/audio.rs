@@ -474,6 +474,8 @@ pub struct NativeAudio {
     clock_at: Instant,
     clock_offset: f64,
     clock_running: bool,
+    /// A track was loaded into this device. `stop` keeps it; `unload` clears it.
+    loaded: bool,
 }
 
 impl NativeAudio {
@@ -489,6 +491,7 @@ impl NativeAudio {
             clock_at: Instant::now(),
             clock_offset: 0.0,
             clock_running: false,
+            loaded: false,
         })
     }
 
@@ -496,11 +499,19 @@ impl NativeAudio {
         self.sink.set_volume(volume.clamp(0.0, 1.0));
     }
 
+    /// True after `load` until `unload`. The device can be open while this is false.
+    pub fn has_track(&self) -> bool {
+        self.loaded
+    }
+
+    /// Swap the decoder on the open stream. The previous source is stopped so it is not queued behind this one.
     pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {
+        self.sink.stop();
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
         self.sink.append(decoder);
         self.arm_clock(0.0, true);
+        self.loaded = true;
         self.sink.play();
         Ok(())
     }
@@ -523,6 +534,12 @@ impl NativeAudio {
         self.arm_clock(0.0, false);
         self.sink.stop();
         self.total = None;
+    }
+
+    /// Drop the decoder and forget the track. The output stream stays open.
+    pub fn unload(&mut self) {
+        self.loaded = false;
+        self.stop();
     }
 
     pub fn seek(&mut self, seconds: f64) -> Result<(), String> {
