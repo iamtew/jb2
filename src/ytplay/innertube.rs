@@ -83,7 +83,7 @@ impl Innertube {
     }
 
     pub fn audio_urls(&self, video_id: &str, ceiling: AudioCeiling) -> Result<Vec<PickedAudio>, String> {
-        self.ensure_player_js();
+        self.ensure_player_js(true);
         // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
         // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
         let signed_in = signed_in_now();
@@ -280,7 +280,7 @@ impl Innertube {
     }
 
     pub fn prime(&self) {
-        self.ensure_player_js();
+        self.ensure_player_js(false);
     }
 
     pub fn search(&self, query: &str) -> Result<Value, String> {
@@ -297,7 +297,8 @@ impl Innertube {
         }
     }
 
-    fn ensure_player_js(&self) {
+    /// `play` skips the reject window. Boot and the cipher poll pass false.
+    fn ensure_player_js(&self, play: bool) {
         #[cfg(test)]
         if player_script_on() {
             return;
@@ -312,12 +313,13 @@ impl Innertube {
         if cached {
             return;
         }
-        if self
-            .js_retry
-            .lock()
-            .ok()
-            .and_then(|slot| *slot)
-            .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
+        if !play
+            && self
+                .js_retry
+                .lock()
+                .ok()
+                .and_then(|slot| *slot)
+                .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
         {
             return;
         }
