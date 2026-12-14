@@ -8,6 +8,7 @@ pub mod sig;
 
 use crate::events::EventBus;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -127,6 +128,9 @@ pub struct Hub {
     started_id: Mutex<String>,
     prep: Mutex<PrepSlot>,
     prep_cv: Condvar,
+    /// Seek holds the only output device outside `Inner`.
+    audio_out: AtomicBool,
+    audio_cv: Condvar,
 }
 
 impl Hub {
@@ -160,6 +164,8 @@ impl Hub {
                 ready: None,
             }),
             prep_cv: Condvar::new(),
+            audio_out: AtomicBool::new(false),
+            audio_cv: Condvar::new(),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
@@ -370,20 +376,28 @@ impl Hub {
             }
             g.seek_pos = Some(seconds);
             // No track yet: leave the device in place and let install apply seek_pos.
-            let audio = if track_loaded(&g) { g.audio.take() } else { None };
+            let audio = if track_loaded(&g) {
+                self.audio_out.store(true, Ordering::SeqCst);
+                g.audio.take()
+            } else {
+                None
+            };
             (audio, g.generation)
         };
         let Some(mut audio) = audio else {
             self.emit_song();
             return Ok(());
         };
+        // Wakes install if this seek panics. Dropped after the device is back in `Inner`.
+        let _out = AudioOutGuard { hub: self };
         let mut target = seconds;
         let mut seek_err;
         loop {
             seek_err = audio.seek(target).err();
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
-                // A newer play still needs this device. Dropping it would open WASAPI again.
+                // Skip won. Stop the old decoder and hand the same device to install.
+                audio.unload();
                 if g.audio.is_none() {
                     g.audio = Some(audio);
                 }
@@ -815,6 +829,11 @@ impl Hub {
     fn install(&self, gen: u64, meta: &Track, opened: OpenedAudio) -> Started {
         let pending_seek = {
             let mut g = self.inner.lock().expect("player");
+            // Seek took the device out. Opening another one plays two tracks at once.
+            while g.generation == gen && g.audio.is_none() && self.audio_out.load(Ordering::SeqCst)
+            {
+                g = self.audio_cv.wait(g).expect("audio");
+            }
             if g.generation != gen {
                 return Started::Rejected(opened);
             }
@@ -1067,6 +1086,19 @@ fn pause_end(g: &mut Inner) {
     g.loading = false;
     if let Some(a) = g.audio.as_mut() {
         a.stop();
+    }
+}
+
+/// Clears `Hub::audio_out` under the player lock so a waiting `install` cannot miss the wake.
+struct AudioOutGuard<'a> {
+    hub: &'a Hub,
+}
+
+impl Drop for AudioOutGuard<'_> {
+    fn drop(&mut self) {
+        let _g = self.hub.inner.lock().expect("player");
+        self.hub.audio_out.store(false, Ordering::SeqCst);
+        self.hub.audio_cv.notify_all();
     }
 }
 
