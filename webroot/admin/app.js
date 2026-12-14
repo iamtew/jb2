@@ -3110,8 +3110,9 @@ async function submitSongRequest(inputOverride, playNow) {
     songRequestInput.value = '';
     hideSongSearchPopup();
     setQueueActionFeedback(payload.message || (playNow ? 'Playing now' : 'Added to queue'), 'success');
-    refreshQueueFromProxy();
-    if (playNow) {
+    // Queue and song events paint this. A GET is only the closed-stream fallback.
+    if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
+      refreshQueueFromProxy();
       refreshNowPlayingFromProxy();
     }
   } catch (err) {

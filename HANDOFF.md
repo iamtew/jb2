@@ -215,9 +215,9 @@ Rejected. Do not bring these back:
 
 ## Add song from the event
 
-Decided. Not built.
+Landed. `submitSongRequest` paints from `queue` and `song` while `adminEvents` is open. A closed stream still calls `refreshQueueFromProxy` and `refreshNowPlayingFromProxy`, same as `sendPlayerCommand`.
 
-`submitSongRequest` GETs `/api/queue` after Add, and also GETs now-playing after Play now. The queue listener already `emit_queue`s the snapshot. Play now emits `song` from `finish_play`. `sendPlayerCommand` already skips those reads when `adminEvents` is open.
+The queue listener `emit_queue`s the snapshot. Play now emits `song` from `finish_play`.
 
 **Add and Play now paint from the queue and song events. No follow-up GET while the event stream is open.**
 
