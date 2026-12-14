@@ -2742,13 +2742,17 @@ function renderQueue() {
       el.dataset.videoId = item.videoId || '';
     }
     el.querySelectorAll('[data-queue-action]').forEach((node) => {
+      // A click paints its own pending/success state. A queue event in that window must not re-enable it.
+      const busy = node.classList.contains('is-pending')
+        || node.classList.contains('is-success')
+        || node.classList.contains('is-error');
       if (idx === '') {
         node.removeAttribute('data-queue-index');
         node.disabled = true;
       } else {
         node.dataset.queueIndex = idx;
         node.dataset.videoId = item.videoId || '';
-        node.disabled = false;
+        node.disabled = busy;
       }
     });
     return el;
