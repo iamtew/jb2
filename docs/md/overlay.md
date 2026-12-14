@@ -20,7 +20,7 @@ Each theme paints a small PixiJS effect behind the widget (scan, motes, neon, an
 
 Each visualizer is a Pixi `.viz-layer` box from `overlayLayout.vizLayers` (position, look, hide). They share `GET /sse/audio`, a live stream of the audio levels on this PC. Style is `bands`, `wave`, `dots`, `trail`, or `warp`, colored by that layer’s `color` (or the live seek when empty). `colorDir` is `lr`, `rl`, `tb`, or `bt`. Overlay Stage shows those as left to right, right to left, bottom to top, and top to bottom. Peak caps follow `peakFall` (0 off, positive drops, negative flies up); on Trail the absolute value is wake length. Overlay Stage owns the stack. This page follows `event: overlay` on `GET /api/events` for look and boxes, and `event: audioVisualizer` for capture on/off. Capture errors and a hidden layer skip drawing. `overlayHidden` hides the now-playing panel. The panel does not move the drawing.
 
-Playback comes from JB2: `GET /api/events` (`event: song`) and `GET /api/internal/now`.
+Playback comes from JB2: `GET /api/events` (`event: song`) and `GET /api/internal/now`. The progress bar moves on its own between song events. A song event corrects the time. Pause holds the bar.
 
 LCD Glass, Smoke Glass, Rose Glass, Jade Glass, Violet Glass, Ember Glass, and Amber Terminal use Better VCR. Lower Third uses Geist. Crypt, Fraktur, Konstrukt, Street, Drop, Capsule, and Poster each pick a catalog face. Faces are local; see [Typography](typography.md) and [Credits](credits.md). There is no font dropdown. The theme brings the font.
 

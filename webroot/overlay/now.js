@@ -22,9 +22,12 @@
     position: 0,
     pauseFadeTimer: null,
     isPaused: true,
+    loading: false,
     hasSignal: false,
     fadeGeneration: 0,
   };
+  // Wall time of the last position write. The bar adds elapsed from here between song events.
+  let playheadBaseMs = 0;
 
   const timings = {
     fadeOutDuration: 600,
@@ -180,6 +183,36 @@
     applyVisual({ duration: ok ? timings.fadeInDuration : 0 });
   }
 
+  function playheadHeld() {
+    return state.isPaused || state.loading || !state.hasSignal;
+  }
+
+  function setPlayhead(position) {
+    state.position = Math.max(0, Number(position) || 0);
+    playheadBaseMs = performance.now();
+  }
+
+  function paintPlayhead() {
+    if (ui.currentTime) ui.currentTime.textContent = formatTime(state.position);
+    updateMarker();
+    updateRemainingTime();
+  }
+
+  function startPlayhead() {
+    const tick = () => {
+      if (playheadHeld()) {
+        playheadBaseMs = performance.now();
+      } else {
+        let next = state.position + (performance.now() - playheadBaseMs) / 1000;
+        if (state.songDuration > 0) next = Math.min(state.songDuration, next);
+        setPlayhead(next);
+        paintPlayhead();
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   function formatTime(sec) {
     const total = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
     const m = Math.floor(total / 60);
@@ -260,6 +293,7 @@
   let songFetch = 0;
 
   function applyInternalSong(data) {
+    state.loading = Boolean(data.loading);
     setHasSignal(Boolean(data.hasSignal));
     if (data.hasSignal) {
       setOverlayField(ui.artist, ui.artistWrap, data.artist || "");
@@ -268,7 +302,7 @@
       if (ui.albumWrap) ui.albumWrap.hidden = !by;
       setOverlayField(ui.album, ui.albumWrap, by ? `requested by ${by}` : "");
       state.songDuration = Number(data.duration) || 0;
-      state.position = Number(data.position) || 0;
+      setPlayhead(Number(data.position) || 0);
       ui.currentTime.textContent = formatTime(state.position);
       ui.totalTime.textContent = formatTime(state.songDuration);
       updateMarker();
@@ -339,6 +373,7 @@
       return;
     }
     started = true;
+    startPlayhead();
     window.addEventListener("resize", repaintText);
     followCommands();
     refresh();

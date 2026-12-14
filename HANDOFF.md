@@ -196,9 +196,9 @@ Rejected. Do not bring these back:
 
 ## Local playhead
 
-Decided. Not built.
+Landed.
 
-The dock sets the clock from each `song` event in `applyNowPlaying` and `applyPositionFromWS`. The overlay does the same in `applyInternalSong`. Those events come from `Hub::run_clock` every 400 ms. After "Wake the track change", a position tick is no longer a `song` event, so the bar has to move on its own.
+The dock clock is `applyNowPlaying` / `applyPositionFromWS`. The overlay clock is `applyInternalSong`. A position tick is not a `song` event. Both pages advance the bar on their own clock between corrections.
 
 **The dock and the overlay advance the bar on their own clock between server corrections. A `song` event corrects position, pause, and track.**
 

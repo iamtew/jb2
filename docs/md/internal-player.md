@@ -29,7 +29,7 @@ JB2’s list is the only queue (previous / current / upcoming, play-from-row, la
 
 ## Now-playing
 
-`event: song` goes out when the track, pause, or loading flag changes, including `position` at that moment and `audioStream` / `lastError`. A moving playhead does not send another event. Overlay and admin use that, plus `GET /api/internal/now` on connect.
+`event: song` goes out when the track, pause, or loading flag changes, including `position` at that moment and `audioStream` / `lastError`. A moving playhead does not send another event. The Control Panel dock and the overlay advance the bar on their own clock between those events. A song event corrects the time. Pause and loading hold the bar. A dock seek stays where it was dragged until the player position catches up. Overlay Stage uses the same overlay script. Both pages also read `GET /api/internal/now` on connect.
 
 `GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet.
 

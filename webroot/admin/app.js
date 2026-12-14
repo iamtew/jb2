@@ -1819,6 +1819,7 @@ copyButton.addEventListener('click', async () => {
 });
 let playbackState = {
   isPaused: true,
+  loading: false,
   position: 0,
   duration: 0,
   title: '',
@@ -1850,6 +1851,8 @@ let holdExpireTimer = null;
 let progressPointerDown = false;
 let seekHoldTarget = null;
 let seekHoldUntil = 0;
+// Wall time of the last position write. The bar adds elapsed from here between song events.
+let playheadBaseMs = 0;
 let lastSeekSeconds = null;
 let lastSeekAt = 0;
 
@@ -1869,6 +1872,35 @@ function mayApplyPosition(next) {
     return true;
   }
   return false;
+}
+
+// Pause, loading, a drag, and a seek the server has not caught hold the clock.
+function playheadHeld() {
+  return progressPointerDown
+    || seekHoldTarget != null
+    || playbackState.isPaused
+    || playbackState.loading
+    || !playbackState.hasSong;
+}
+
+function setPlayhead(position) {
+  playbackState.position = Math.max(0, Number(position) || 0);
+  playheadBaseMs = performance.now();
+}
+
+function startPlayhead() {
+  const tick = () => {
+    if (playheadHeld()) {
+      playheadBaseMs = performance.now();
+    } else {
+      let next = playbackState.position + (performance.now() - playheadBaseMs) / 1000;
+      if (playbackState.duration > 0) next = Math.min(playbackState.duration, next);
+      setPlayhead(next);
+      updateProgressBar();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function holdPlayback(paused) {
@@ -2095,7 +2127,7 @@ function applyPositionFromWS(position) {
   const next = Math.max(0, Number(position) || 0);
   if (!mayApplyPosition(next)) return;
   const advanced = next > playbackState.position + 0.05;
-  playbackState.position = next;
+  setPlayhead(next);
   if (advanced && playbackState.hasSong) {
     if (wsMaySetPaused(false)) {
       setAdminPaused(false);
@@ -2126,7 +2158,7 @@ function applyPlayerStateFromWS(data) {
   if (data.position != null) {
     const next = Math.max(0, Number(data.position) || 0);
     if (!mayApplyPosition(next)) return;
-    playbackState.position = next;
+    setPlayhead(next);
     currentTime.textContent = formatTime(playbackState.position);
     updateProgressBar();
   }
@@ -2942,11 +2974,13 @@ function applyNowPlaying(payload) {
   const nextArtist = song?.artist || song?.artistName || song?.channel || song?.author || source?.artist || source?.artistName || '';
   const nextVideoId = song?.videoId || song?.id || source?.videoId || source?.id || source?.video?.id || '';
   const trackChanged = Boolean(nextVideoId) && nextVideoId !== playbackState.videoId;
+  if (typeof payload?.loading === 'boolean') playbackState.loading = payload.loading;
+  else if (typeof source?.loading === 'boolean') playbackState.loading = source.loading;
 
   if (nextTitle || nextArtist || duration || position || trackChanged) {
     playbackState.hasSong = true;
     if (mayApplyPosition(position) && (position > 0 || trackChanged)) {
-      playbackState.position = position;
+      setPlayhead(position);
     }
     if (trackChanged) {
       playbackState.duration = duration;
@@ -3226,7 +3260,7 @@ async function seekToPosition(seconds) {
   if (lastSeekSeconds === targetSeconds && Date.now() - lastSeekAt < 400) return;
   lastSeekSeconds = targetSeconds;
   lastSeekAt = Date.now();
-  playbackState.position = targetSeconds;
+  setPlayhead(targetSeconds);
   seekHoldTarget = targetSeconds;
   seekHoldUntil = Date.now() + PLAYBACK_HOLD_MS;
   updateProgressBar();
@@ -3728,7 +3762,7 @@ progressBar.addEventListener('pointerdown', (event) => {
 });
 
 progressBar.addEventListener('input', () => {
-  playbackState.position = Number(progressBar.value) || 0;
+  setPlayhead(progressBar.value);
   const maxDuration = Math.max(1, playbackState.duration || 100);
   progressBar.style.setProperty('--seek', `${(playbackState.position / maxDuration) * 100}%`);
   currentTime.textContent = formatTime(playbackState.position);
@@ -3759,6 +3793,7 @@ refreshQueueFromProxy();
 loadYoutubePanel();
 connectNowPlaying();
 startAdminEvents();
+startPlayhead();
 window.addEventListener('resize', () => {
   updateCurrentMetaMarquee();
   sizeSongSearchPopup();

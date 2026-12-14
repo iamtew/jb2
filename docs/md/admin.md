@@ -20,7 +20,7 @@ The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommand
 
 ## Player
 
-Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track. The folded dock keeps previous, play/pause, and next. Like, shuffle, and fullscreen on the API page are unused. Mute is `POST /cmd/ytmd/toggle-mute` (no Control Panel button). A queue row from chat ends with the viewer's name.
+Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track and keeps moving while the song plays. Pause holds it. A drag stays put until the player catches up. The folded dock keeps previous, play/pause, and next. Like, shuffle, and fullscreen on the API page are unused. Mute is `POST /cmd/ytmd/toggle-mute` (no Control Panel button). A queue row from chat ends with the viewer's name.
 
 The dock field is **Request song…**. **Add** and **Play now** are icon buttons on each suggestion row (the dock popup and the Search page), not buttons beside the field. **Play now** is `now=1` on the song-request call. The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
