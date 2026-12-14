@@ -221,6 +221,20 @@ impl Hub {
         innertube.player_js()
     }
 
+    /// Music-page download off the play thread. A miss leaves the cache empty;
+    /// `audio_urls` calls `ensure_player_js` again.
+    #[cfg(not(test))]
+    pub fn prime_player_js(&self) {
+        let tube = self.inner.lock().expect("player").innertube.clone();
+        thread::Builder::new()
+            .name("jb2-prime".into())
+            .spawn(move || {
+                crate::log("player js: prime");
+                tube.prime();
+            })
+            .ok();
+    }
+
     pub fn now(&self) -> Value {
         let g = self.inner.lock().expect("player");
         let (title, artist, video_id, duration, requester) = match g.index.and_then(|i| g.queue.get(i)) {

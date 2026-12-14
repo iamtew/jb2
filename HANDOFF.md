@@ -234,9 +234,9 @@ Rejected. Do not bring these back:
 
 ## Prime player JS at boot
 
-Decided. Not built.
+Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after the cookie bind. `cargo test` does not (`cfg(not(test))`). Log is `player js: prime`, then `player js: fetch` / `player js: ready` only when a download runs. Live check: startup shows that prime, and the first Play does not log another fetch.
 
-`audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. The only caller is `Hub::player_script`, which the cipher page hits. Boot does not call it, so the first Play pays that download.
+`audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. `Hub::player_script` still calls it for the cipher page. Boot calls it once, off the play thread.
 
 **Boot starts that fetch once, off the play request. The first Play does not wait on a Music page download.**
 

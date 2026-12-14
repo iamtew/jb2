@@ -93,6 +93,9 @@ impl App {
         let events = EventBus::new();
         let player = ytplay::Hub::new(events.clone());
         ytplay::session::bind(ytplay::session::cookie_path_for(store.path()));
+        // After the cookie bind so the Music page sees the session. Not on the play thread.
+        #[cfg(not(test))]
+        player.prime_player_js();
         let loaded = store.get().ok();
         let overlay_live = loaded
             .as_ref()

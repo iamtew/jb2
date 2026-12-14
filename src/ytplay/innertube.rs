@@ -274,6 +274,7 @@ impl Innertube {
         if self.player_js().is_some() {
             return;
         }
+        crate::log("player js: fetch");
         let Ok(resp) = attach_cookie(
             ureq::get("https://music.youtube.com/")
                 .set("User-Agent", UA_WEB)
@@ -307,6 +308,7 @@ impl Innertube {
                     }
                     if let Ok(mut slot) = self.player_js.lock() {
                         *slot = Some(js);
+                        crate::log("player js: ready");
                     }
                 }
             }
