@@ -619,7 +619,7 @@ fn open_output(broken: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> 
                     flag.store(true, Ordering::SeqCst);
                     crate::log(format!("speaker output error: {err}"));
                 })
-                .open_stream()
+                .open_stream_or_fallback()
             })
             .map_err(|e| format!("audio output: {e}"))
     };
