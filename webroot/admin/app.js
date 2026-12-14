@@ -1849,6 +1849,9 @@ let holdPaused = null;
 let holdUntil = 0;
 let holdExpireTimer = null;
 let progressPointerDown = false;
+// Position before a drag. A cancel puts the bar back here instead of playing the scrub.
+let scrubOrigin = null;
+let ignoreSeekChange = false;
 let seekHoldTarget = null;
 let seekHoldUntil = 0;
 // Wall time of the last position write. The bar adds elapsed from here between song events.
@@ -3759,6 +3762,7 @@ if (pageSearchList) {
 
 progressBar.addEventListener('pointerdown', (event) => {
   progressPointerDown = true;
+  scrubOrigin = playbackState.position;
   try {
     progressBar.setPointerCapture(event.pointerId);
   } catch (_) {
@@ -3773,19 +3777,42 @@ progressBar.addEventListener('input', () => {
   currentTime.textContent = formatTime(playbackState.position);
 });
 
+function cancelScrub() {
+  if (!progressPointerDown) return;
+  progressPointerDown = false;
+  ignoreSeekChange = true;
+  if (scrubOrigin != null) {
+    setPlayhead(scrubOrigin);
+    updateProgressBar();
+  }
+  scrubOrigin = null;
+  requestAnimationFrame(() => {
+    ignoreSeekChange = false;
+  });
+}
+
 async function finishProgressScrub() {
   if (!progressPointerDown) return;
   progressPointerDown = false;
+  scrubOrigin = null;
   await seekToPosition(progressBar.value);
 }
 
 progressBar.addEventListener('pointerup', finishProgressScrub);
-progressBar.addEventListener('pointercancel', () => {
-  progressPointerDown = false;
+progressBar.addEventListener('pointercancel', cancelScrub);
+progressBar.addEventListener('lostpointercapture', cancelScrub);
+// Capture can fail. A release outside the bar still has to finish or restore.
+document.addEventListener('pointerup', (event) => {
+  if (!progressPointerDown || event.target === progressBar) return;
+  finishProgressScrub();
+});
+document.addEventListener('pointercancel', (event) => {
+  if (!progressPointerDown || event.target === progressBar) return;
+  cancelScrub();
 });
 
 progressBar.addEventListener('change', async () => {
-  if (progressPointerDown) return;
+  if (progressPointerDown || ignoreSeekChange) return;
   await seekToPosition(progressBar.value);
 });
 
