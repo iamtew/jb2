@@ -33,6 +33,8 @@ pub struct Innertube {
     version: Arc<Mutex<Option<String>>>,
     sts: Arc<Mutex<Option<u64>>>,
     player_js: Arc<Mutex<Option<String>>>,
+    /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
+    js_gate: Arc<Mutex<()>>,
     /// Client tag that last returned this ceiling's itag. Tried first next open.
     last_client: Arc<Mutex<Option<&'static str>>>,
 }
@@ -43,6 +45,7 @@ impl Innertube {
             version: Arc::new(Mutex::new(None)),
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
+            js_gate: Arc::new(Mutex::new(())),
             last_client: Arc::new(Mutex::new(None)),
         }
     }
@@ -271,7 +274,14 @@ impl Innertube {
         if player_script_on() {
             return;
         }
-        if self.player_js().is_some() {
+        // ponytail: play waits out an in-flight GET. Drop the wait on the cipher poll if that stall shows up.
+        let _gate = self.js_gate.lock().unwrap_or_else(|e| e.into_inner());
+        let cached = self
+            .player_js
+            .lock()
+            .ok()
+            .is_some_and(|slot| slot.is_some());
+        if cached {
             return;
         }
         crate::log("player js: fetch");
