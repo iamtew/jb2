@@ -1061,6 +1061,7 @@ async function onYoutubeSwitchChange(body) {
     await saveYoutubeSwitch(body);
     setYoutubeFeedback('Saved.');
   } catch (err) {
+    await loadYoutubePanel();
     setYoutubeFeedback(err.message);
   }
 }
