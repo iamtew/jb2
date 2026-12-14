@@ -795,7 +795,7 @@ impl Hub {
     }
 
     fn install(&self, gen: u64, meta: &Track, opened: OpenedAudio) -> Started {
-        {
+        let pending_seek = {
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
                 return Started::Rejected(opened);
@@ -820,12 +820,17 @@ impl Hub {
                 return Started::Failed(e);
             }
             apply_sink(&mut audio, &g);
+            let pending_seek = g.seek_pos.take();
             g.audio = Some(audio);
             g.loading = false;
             g.last_error.clear();
             g.audio_itag = itag;
             g.audio_bitrate = bitrate;
             g.audio_stream = label;
+            pending_seek
+        };
+        if let Some(seconds) = pending_seek {
+            let _ = self.seek(seconds);
         }
         self.emit_song();
         self.maybe_announce(meta);
