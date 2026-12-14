@@ -1305,10 +1305,23 @@ fn fetch_prepared(_hub: &Hub, _video_id: &str) -> Option<Prepared> {
     None
 }
 
+/// A High list with no itag 141 is a cipher miss (helper not up, or the hook
+/// threw). Keeping it makes play install plaintext 140 and never unwrap again.
+fn high_prepare_usable(ceiling: innertube::AudioCeiling, itags: &[i64]) -> bool {
+    ceiling != innertube::AudioCeiling::High || itags.contains(&141)
+}
+
 #[cfg(not(test))]
 fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
     let (innertube, ceiling) = hub.tube_and_ceiling();
     let picks = innertube.audio_urls(video_id, ceiling).ok()?;
+    let itags: Vec<i64> = picks.iter().map(|p| p.itag).collect();
+    if !high_prepare_usable(ceiling, &itags) {
+        crate::log(format!(
+            "speaker preload skip {video_id}: high had no itag 141"
+        ));
+        return None;
+    }
     let mut opened = None;
     for picked in &picks {
         let buf = audio::HttpSeekBuf::start(picked.url.clone(), picked.ua, 0);
@@ -1934,6 +1947,20 @@ mod tests {
         assert!(slot.ready.is_none());
         assert!(slot.inflight.is_none());
         assert_eq!(slot.gen, 5);
+    }
+
+    #[test]
+    fn high_prepare_needs_itag_141() {
+        assert!(high_prepare_usable(
+            innertube::AudioCeiling::High,
+            &[141, 140]
+        ));
+        assert!(!high_prepare_usable(
+            innertube::AudioCeiling::High,
+            &[140, 137]
+        ));
+        assert!(high_prepare_usable(innertube::AudioCeiling::Normal, &[140]));
+        assert!(high_prepare_usable(innertube::AudioCeiling::Low, &[139]));
     }
 
     #[test]
