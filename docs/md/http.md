@@ -16,7 +16,7 @@ No login is required, so another computer on your network (OBS, Streamer.bot on 
 | `GET /api/update` | GitHub `/releases/latest` redirect vs installed tag (`data.installed`, `data.latest`, `data.updateAvailable`, `data.url`). Cached ~10 min. Network miss is `exitCode: 1` with `updateAvailable: false` |
 | `GET /cmd/jb/songinfo` | now playing |
 | `GET /cmd/jb/queueinfo` | the whole list, message `N in queue`. Fails only when the list is empty: `Queue unavailable. No queue items were returned by the player.` Pause does not fail it |
-| `GET /cmd/jb/songrequest?input=` | search and queue (`now=1` plays immediately, `by=` stores who asked) |
+| `GET /cmd/jb/songrequest?input=` | search and queue (`now=1` plays immediately, `by=` stores who asked, `panel=1` marks a Control Panel add) |
 | `GET /cmd/jb/search?input=` | search hits (`browse=` lists album, artist top songs, or playlist tracks; `limit=` 1–40, default 8) |
 | `GET /cmd/jb/commands` | Twitch chat commands on/off |
 | `GET /cmd/jb/commands/on` `off` | enable or disable Twitch chat commands |

@@ -34,7 +34,7 @@ Blacklist entries are matched case-insensitively against the request text (title
 
 **Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts: `Now playing: Artist - Title`, plus ` (requested by Name)` when someone asked. Seed filler stays quiet. The same video does not announce twice in a row, and pressing play on a row restored after restart stays quiet.
 
-Chat stores who asked. A queue row shows that name, in italic, before the song, with a user glyph. A seed row shows the plant glyph and no name. Add / Play now show the song only. The overlay's third line is `requested by Name`, hidden when nobody asked (Add / Play now, and seed). Add / Play now leave it blank unless `by=` is set on `GET /cmd/jb/songrequest`.
+Chat stores who asked. A queue row shows that name, in italic, before the song, with a user glyph. A seed row shows the plant glyph and no name. Add / Play now show the dashboard glyph and no name. Streamer.bot without `by` shows the song only. The overlay's third line is `requested by Name`, hidden when nobody asked (Add / Play now, Streamer.bot without `by`, and seed). Add / Play now leave it blank unless `by=` is set on `GET /cmd/jb/songrequest`.
 
 The list is saved in `jb2.sqlite` under the key `queue`, not inside the settings JSON. A restart brings that list back paused, with the playhead at 0. **Play when silent** does not start the restored row. Press play to hear it.
 

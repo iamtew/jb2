@@ -2743,11 +2743,12 @@ function queueSongLabel(item) {
   return name || 'Untitled';
 }
 
-// Seed: plant. Someone asked: user glyph and their name. Panel add: song only.
+// Chat: user and their name. Seed: plant. Panel: dashboard. Streamer.bot: nothing.
 function queueMark(item) {
   const by = String(item?.requester || '').trim();
   if (by) return { glyph: 'user', name: by };
   if (item?.role === 'seed') return { glyph: 'plant', name: '' };
+  if (item?.panel) return { glyph: 'layout-dashboard', name: '' };
   return { glyph: '', name: '' };
 }
 
@@ -3318,6 +3319,7 @@ async function submitSongRequest(inputOverride, playNow) {
   if (!input) return;
   const params = new URLSearchParams({ input });
   if (playNow) params.set('now', '1');
+  params.set('panel', '1');
   try {
     const response = await fetch(`/cmd/jb/songrequest?${params}`, {
       headers: { Accept: 'application/json' },

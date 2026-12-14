@@ -710,7 +710,7 @@ fn run_chat_command(
             if args.is_empty() {
                 ("usage: !sr <song>".to_string(), None, false)
             } else {
-                let env = app.song_request(args, false, nick).envelope();
+                let env = app.song_request(args, false, nick, false).envelope();
                 let ok = env.exit_code == 0;
                 let preview = sr_preview(args, &env);
                 let mut text = envelope_text(env);

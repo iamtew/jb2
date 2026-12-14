@@ -427,6 +427,7 @@ Transfer-Encoding: chunked\r\n\
                 query_get(query, "input").unwrap_or(""),
                 song_request_play_now(query),
                 query_get(query, "by").unwrap_or(""),
+                song_request_from_panel(query),
             ),
             ("GET" | "POST", "/cmd/jb/play") => self.alias_ytmd("POST", "/api/v1/play"),
             ("GET" | "POST", "/cmd/jb/pause") => self.alias_ytmd("POST", "/api/v1/pause"),
@@ -612,7 +613,13 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
-    pub fn song_request(&self, input: &str, play_now: bool, requester: &str) -> Dispatch {
+    pub fn song_request(
+        &self,
+        input: &str,
+        play_now: bool,
+        requester: &str,
+        panel: bool,
+    ) -> Dispatch {
         let input = input.trim();
         if input.is_empty() {
             return Dispatch::Json(200, Envelope::fail("missing input parameter"));
@@ -751,8 +758,11 @@ Transfer-Encoding: chunked\r\n\
                 &link_artist,
             );
         }
-        let track = ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
+        let mut track = ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
             .requested_by(requester);
+        if panel {
+            track = track.from_panel();
+        }
         let start = play_now || (cfg.play_when_silent && self.player.is_silent());
         let env = {
             let _queue_edit = self.queue_lock.lock().expect("queue");
@@ -2011,6 +2021,12 @@ fn search_limit(query: &[(String, String)]) -> usize {
         None => 8,
         Some(raw) => raw.parse::<usize>().unwrap_or(8).clamp(1, 40),
     }
+}
+
+/// Control Panel Add / Play now. Chat and Streamer.bot omit it.
+fn song_request_from_panel(query: &[(String, String)]) -> bool {
+    let panel = query_get(query, "panel").unwrap_or("").trim();
+    panel == "1" || panel.eq_ignore_ascii_case("true")
 }
 
 fn song_request_play_now(query: &[(String, String)]) -> bool {

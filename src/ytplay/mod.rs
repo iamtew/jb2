@@ -25,6 +25,8 @@ pub struct Track {
     pub kind: String,
     /// Twitch display name. Empty for seed, the panel, and Streamer.bot without `by`.
     pub requester: String,
+    /// Control Panel Add / Play now. Not chat, not seed, not Streamer.bot.
+    pub panel: bool,
 }
 
 impl Track {
@@ -36,11 +38,17 @@ impl Track {
             duration,
             kind: "request".into(),
             requester: String::new(),
+            panel: false,
         }
     }
 
     pub fn requested_by(mut self, name: &str) -> Self {
         self.requester = name.trim().to_string();
+        self
+    }
+
+    pub fn from_panel(mut self) -> Self {
+        self.panel = true;
         self
     }
 
@@ -313,7 +321,8 @@ impl Hub {
                     // Track.kind. Live `kind` stays the position. sqlite still stores this under `kind`.
                     "role": t.kind,
                     "duration": t.duration,
-                    "requester": t.requester
+                    "requester": t.requester,
+                    "panel": t.panel
                 })
             })
             .collect()
@@ -630,6 +639,7 @@ impl Hub {
                     "duration": t.duration,
                     "kind": t.kind,
                     "requester": t.requester,
+                    "panel": t.panel,
                 })
             })
             .collect();
@@ -664,6 +674,9 @@ impl Hub {
             let by = row.get("requester").and_then(|x| x.as_str()).unwrap_or("");
             if !by.is_empty() {
                 track = track.requested_by(by);
+            }
+            if row.get("panel").and_then(|x| x.as_bool()) == Some(true) {
+                track = track.from_panel();
             }
             queue.push(track);
         }
@@ -1758,14 +1771,21 @@ mod tests {
             let mut g = hub.inner.lock().expect("player");
             g.queue.push(Track::from_ids("same", "A", "", 1).requested_by("Ann"));
             g.queue.push(Track::from_ids("same", "B", "", 1).as_seed());
+            g.queue.push(Track::from_ids("panel", "P", "", 1).from_panel());
             g.index = Some(1);
         }
         let items = hub.queue_items();
         assert_eq!(items[0]["kind"], "previous");
         assert_eq!(items[1]["kind"], "current");
+        assert_eq!(items[2]["kind"], "next");
         assert_eq!(items[0]["role"], "request");
         assert_eq!(items[1]["role"], "seed");
+        assert_eq!(items[2]["role"], "request");
         assert_eq!(items[0]["requester"], "Ann");
+        assert_eq!(items[2]["requester"], "");
+        assert_eq!(items[0]["panel"], false);
+        assert_eq!(items[1]["panel"], false);
+        assert_eq!(items[2]["panel"], true);
         assert_eq!(items[0]["videoId"], items[1]["videoId"]);
         assert_eq!(items[1]["title"], "B");
     }
@@ -1912,6 +1932,8 @@ mod tests {
             .unwrap();
         hub.enqueue(Track::from_ids("b", "Seed", "S", 20).as_seed(), false)
             .unwrap();
+        hub.enqueue(Track::from_ids("c", "Panel", "P", 10).from_panel(), false)
+            .unwrap();
         {
             let mut g = hub.inner.lock().expect("player");
             g.index = Some(0);
@@ -1924,7 +1946,12 @@ mod tests {
         let items = next.queue_items();
         assert_eq!(items[0]["requester"], "Ann");
         assert_eq!(items[0]["kind"], "current");
+        assert_eq!(items[0]["panel"], false);
         assert_eq!(items[1]["requester"], "");
+        assert_eq!(items[1]["panel"], false);
+        assert_eq!(items[2]["panel"], true);
+        assert_eq!(items[2]["requester"], "");
+        assert_eq!(items[2]["role"], "request");
     }
 
     #[test]
