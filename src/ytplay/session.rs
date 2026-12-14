@@ -48,24 +48,34 @@ static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
 /// Next login window must wipe WebView2 cookies. The netscape file is not that store.
 static FORGET_WEBVIEW: AtomicBool = AtomicBool::new(false);
 
+/// Test helper. Process start splits this so the player-script fetch overlaps the refresh.
+#[cfg(test)]
 pub fn bind(path: PathBuf) {
+    if bind_cookies(path) {
+        refresh_account();
+    }
+}
+
+/// Loads the cookie file. True when a signed-in account refresh should follow.
+///
+/// The refresh is a separate YouTube call. Boot starts the player-script fetch
+/// after this returns and before that refresh, so the two overlap.
+pub(crate) fn bind_cookies(path: PathBuf) -> bool {
     let text = fs::read_to_string(&path).unwrap_or_default();
     let rows = parse_netscape(&text);
+    let ready = looks_ready(&rows);
     let cookie = cookie_header_from(&rows);
     let mut slot = SLOT.lock().expect("youtube session");
     *slot = Some(Slot {
         path,
-        cookie: cookie.clone(),
+        cookie,
         account: String::new(),
         handle: String::new(),
         email: String::new(),
         photo: String::new(),
         premium: None,
     });
-    drop(slot);
-    if looks_ready(&rows) {
-        refresh_account();
-    }
+    ready
 }
 
 pub fn snapshot() -> Snapshot {
@@ -291,7 +301,7 @@ fn write_netscape(rows: &[CookieRow]) -> String {
     out
 }
 
-fn refresh_account() {
+pub(crate) fn refresh_account() {
     if cookie_header().is_none() {
         return;
     }

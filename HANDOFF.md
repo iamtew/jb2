@@ -234,7 +234,7 @@ Rejected. Do not bring these back:
 
 ## Prime player JS at boot
 
-Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after the cookie bind. `js_gate` makes boot, play, and the cipher poll share that one download. `cargo test` does not spawn it (`cfg(not(test))`). Log is `player js: prime`, then `player js: fetch` / `player js: ready` only when a download runs. Live check: startup shows one fetch, and the first Play does not log another.
+Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after cookies are loaded and before the account refresh. `js_gate` makes boot, play, and the cipher poll share that one download. `cargo test` does not spawn it (`cfg(not(test))`). Log is `player js: prime`, then `player js: fetch` / `player js: ready` only when a download runs. Live check: startup shows one fetch, and the first Play does not log another.
 
 `audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. `Hub::player_script` still calls it for the cipher page. Boot calls it once, off the play thread.
 
