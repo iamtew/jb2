@@ -1854,6 +1854,8 @@ Transfer-Encoding: chunked\r\n\
         let mut skipped = 0;
         let mut landed = Vec::new();
         let idle = self.player.current_video_id().is_empty();
+        // One listener run for the whole playlist. A single enqueue still notifies itself.
+        let _batch = self.player.queue_batch();
         for (i, track) in lookup.tracks.iter().enumerate() {
             let id = track.video_id.trim();
             if id.is_empty() {
@@ -1884,7 +1886,6 @@ Transfer-Encoding: chunked\r\n\
             }
             landed.push(id.to_lowercase());
         }
-        self.emit_queue();
         Ok(SeedAdd {
             skipped,
             landed,
@@ -2608,6 +2609,78 @@ mod tests {
         assert_eq!(feed.rev, 2);
         assert_eq!(feed.body.as_ref().unwrap()["status"], "ok");
         assert_eq!(feed.body.as_ref().unwrap()["items"][0]["videoId"], "b");
+    }
+
+    #[test]
+    fn seed_add_bumps_queue_rev_once() {
+        use crate::config::Store;
+        use crate::server::App;
+        use crate::ytm::{PlaylistLookup, TrackLookup};
+        use crate::ytplay::Track;
+        use std::path::PathBuf;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-queue-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        // A current row keeps this add from starting playback, which would open YouTube.
+        app.player
+            .restore_queue(
+                r#"{"index":0,"items":[{"videoId":"have","title":"Have","artist":"H","duration":30,"kind":"seed","requester":""}]}"#,
+            )
+            .expect("restore");
+        let lookup = PlaylistLookup {
+            id: "PL".into(),
+            name: "Seed".into(),
+            tracks: vec![
+                TrackLookup {
+                    video_id: "aa".into(),
+                    title: "A".into(),
+                    artist: "AA".into(),
+                    duration: 30,
+                },
+                TrackLookup {
+                    video_id: "bb".into(),
+                    title: "B".into(),
+                    artist: "BB".into(),
+                    duration: 40,
+                },
+                TrackLookup {
+                    video_id: "cc".into(),
+                    title: "C".into(),
+                    artist: "CC".into(),
+                    duration: 50,
+                },
+            ],
+        };
+        let cfg = app.store.get().expect("cfg");
+        let add = app.enqueue_seed_tracks(&cfg, &lookup).expect("seed");
+        assert_eq!(
+            add.landed,
+            ["aa".to_string(), "bb".to_string(), "cc".to_string()]
+        );
+        {
+            let feed = app.queue_feed.lock().expect("feed");
+            assert_eq!(feed.rev, 1);
+            let ids: Vec<&str> = feed.body.as_ref().unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|row| row.get("videoId").and_then(|v| v.as_str()))
+                .collect();
+            assert_eq!(ids, ["have", "aa", "bb", "cc"]);
+        }
+        app.player
+            .enqueue(Track::from_ids("dd", "D", "DD", 20), false)
+            .expect("one");
+        assert_eq!(app.queue_feed.lock().expect("feed").rev, 2);
     }
 
     #[test]

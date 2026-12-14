@@ -113,6 +113,32 @@ struct PrepSlot {
     ready: Option<Prepared>,
 }
 
+struct QueueNote {
+    hold: bool,
+    dirty: bool,
+}
+
+/// Binds a seed add. Dropped at the end of the batch, not with `let _`.
+#[must_use = "bind this or the batch notifies immediately"]
+pub struct QueueBatch<'a> {
+    hub: &'a Hub,
+}
+
+impl Drop for QueueBatch<'_> {
+    fn drop(&mut self) {
+        let flush = {
+            let mut note = self.hub.queue_note.lock().expect("queue note");
+            note.hold = false;
+            let dirty = note.dirty;
+            note.dirty = false;
+            dirty
+        };
+        if flush {
+            self.hub.notify_queue();
+        }
+    }
+}
+
 enum Started {
     Playing,
     Stale,
@@ -126,6 +152,8 @@ pub struct Hub {
     inner: Mutex<Inner>,
     events: EventBus,
     queue_listener: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Seed add holds the listener so sqlite and the queue event run once.
+    queue_note: Mutex<QueueNote>,
     track_listener: Mutex<Option<Arc<dyn Fn(Track) + Send + Sync>>>,
     /// Last video id that began playback. Same id does not announce again.
     started_id: Mutex<String>,
@@ -163,6 +191,10 @@ impl Hub {
             }),
             events,
             queue_listener: Mutex::new(None),
+            queue_note: Mutex::new(QueueNote {
+                hold: false,
+                dirty: false,
+            }),
             track_listener: Mutex::new(None),
             started_id: Mutex::new(String::new()),
             prep: Mutex::new(PrepSlot {
@@ -621,7 +653,24 @@ impl Hub {
         *self.track_listener.lock().expect("track listener") = Some(f);
     }
 
+    /// Batch queue edits. The listener runs once on drop if a row changed.
+    pub fn queue_batch(&self) -> QueueBatch<'_> {
+        self.queue_note.lock().expect("queue note").hold = true;
+        QueueBatch { hub: self }
+    }
+
     fn changed(&self) {
+        {
+            let mut note = self.queue_note.lock().expect("queue note");
+            if note.hold {
+                note.dirty = true;
+                return;
+            }
+        }
+        self.notify_queue();
+    }
+
+    fn notify_queue(&self) {
         let listener = self.queue_listener.lock().expect("queue listener").clone();
         if let Some(listener) = listener {
             listener();

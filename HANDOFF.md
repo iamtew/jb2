@@ -165,7 +165,7 @@ Rejected. Do not bring these back:
 
 ## Queue paint once
 
-Decided. Not built.
+Landed. `cargo test` covers the one rev bump. Live check: a playlist add does not flash the list.
 
 `enqueue` calls `changed`. The queue listener in `App::new` runs `save_queue_snapshot` and `emit_queue` on every `changed`. `enqueue_seed_tracks` calls `enqueue` once per track, then `emit_queue` again. `renderQueue` sets `queueList.innerHTML` for the whole list on every `applyAdminQueue`. A single add still has to save (sqlite kv `queue`, when the list or the index changes).
 

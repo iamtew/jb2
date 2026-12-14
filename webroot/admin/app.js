@@ -1831,6 +1831,8 @@ let playbackState = {
 let queueRefreshToken = 0;
 // Last queue snapshot painted. A late GET with a smaller rev is ignored.
 let queueRev = 0;
+// Video ids in paint order. Same keys means the track index moved, not the rows.
+let queueRowKeys = '';
 let nowPlayingRefreshToken = 0;
 let previousQueueExpanded = readShowPrevious();
 let previousQueueRendered = false;
@@ -2212,6 +2214,7 @@ function handleQueueToggle(event) {
   setPreviousQueueExpanded(!previousQueueExpanded, previousToggle, null);
   writeShowPrevious(previousQueueExpanded);
   renderQueue();
+  if (previousQueueExpanded) requestAnimationFrame(revealCurrentSong);
 }
 
 function shouldHandleQueueAction(event) {
@@ -2585,6 +2588,7 @@ function renderQueue() {
   if (playbackState.queueStatus === 'unavailable') {
     syncPreviousToggle(false);
     setQueueCount(0);
+    queueRowKeys = '';
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue unavailable. Check that JB2 is playing.</div>`;
     return;
   }
@@ -2592,6 +2596,7 @@ function renderQueue() {
   if (playbackState.queueStatus === 'error') {
     syncPreviousToggle(false);
     setQueueCount(0);
+    queueRowKeys = '';
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Unable to load queue. Retrying…</div>`;
     return;
   }
@@ -2599,11 +2604,21 @@ function renderQueue() {
   if (!playbackState.queue?.length || playbackState.queueStatus === 'empty') {
     syncPreviousToggle(false);
     setQueueCount(0);
+    queueRowKeys = '';
     queueList.innerHTML = `${feedbackMarkup}<div class="queue-empty-state">Queue is empty.</div>`;
     return;
   }
 
   const visibleQueueItems = playbackState.queue.filter((item) => item && (item.title || item.artist || item.videoId));
+  // ponytail: nth copy of a video id. Unique ids keep their node across a reorder.
+  const seenId = new Map();
+  const keyOf = new Map();
+  for (const item of visibleQueueItems) {
+    const id = item.videoId || '';
+    const n = seenId.get(id) || 0;
+    seenId.set(id, n + 1);
+    keyOf.set(item, `${n}:${id}`);
+  }
   const previousItems = visibleQueueItems.filter((item) => item.kind === 'previous');
   const currentItem = visibleQueueItems.find((item) => item.kind === 'current');
   const nextItems = visibleQueueItems.filter((item) => item.kind === 'next');
@@ -2650,18 +2665,138 @@ function renderQueue() {
   // Rows on screen: current plus upcoming. Previous stays behind its toggle.
   setQueueCount((currentItem ? 1 : 0) + nextItems.length);
   syncPreviousToggle(previousItems.length > 0);
-  const previousMarkup = previousItems.length > 0
-    ? `
-        <div class="queue-sublist${previousExpanded ? '' : ' is-collapsed'}" data-previous-list ${previousExpanded ? '' : 'hidden'}>
-          ${previousItems.map((entry) => buildItem(entry, 'previous')).join('')}
-        </div>
-    `
-    : '';
   previousQueueRendered = previousItems.length > 0;
 
-  const currentMarkup = currentItem
-    ? buildItem(currentItem, 'current')
-    : '<div class="queue-item"><div class="queue-meta">No current song highlighted.</div></div>';
+  const keys = visibleQueueItems.map((item) => keyOf.get(item)).join('\n');
+  // Same rows: the playing index moved. Do not scroll the current song back into view.
+  const indexOnly = keys !== '' && keys === queueRowKeys;
+  const page = document.getElementById('page-queue');
+  let anchorKey = '';
+  let anchorOffset = 0;
+  if (indexOnly && page) {
+    const hidden = new Set(previousExpanded ? [] : previousItems.map((item) => keyOf.get(item)));
+    const pageTop = page.getBoundingClientRect().top;
+    for (const el of queueList.querySelectorAll('.queue-item[data-row-key]')) {
+      if (hidden.has(el.dataset.rowKey)) continue;
+      const top = el.getBoundingClientRect().top;
+      if (top + el.getBoundingClientRect().height > pageTop + 1) {
+        anchorKey = el.dataset.rowKey;
+        anchorOffset = top - pageTop;
+        break;
+      }
+    }
+  }
+
+  const have = new Map();
+  queueList.querySelectorAll('.queue-item[data-row-key]').forEach((el) => {
+    have.set(el.dataset.rowKey, el);
+  });
+  const used = new Set();
+  const rowEl = (item, kind) => {
+    const key = keyOf.get(item);
+    used.add(key);
+    let el = have.get(key);
+    if (!el) {
+      const host = document.createElement('template');
+      host.innerHTML = buildItem(item, kind).trim();
+      el = host.content.firstElementChild;
+      have.set(key, el);
+    } else {
+      el.classList.toggle('is-current', kind === 'current');
+      el.classList.toggle('is-previous', kind === 'previous');
+      if (kind === 'current') el.id = 'queue-now';
+      else if (el.id === 'queue-now') el.removeAttribute('id');
+      const by = String(item?.requester || '').trim();
+      const name = [queueArtistName(item), item.title].filter(Boolean).join(' - ');
+      const text = by ? `${name} · ${by}` : (name || 'Untitled');
+      const meta = el.querySelector('.queue-meta');
+      if (meta && meta.textContent !== text) meta.textContent = text;
+      let duration = Number(item?.duration);
+      if (!(duration > 0) && kind === 'current') duration = Number(playbackState.duration);
+      let dur = el.querySelector('.queue-duration');
+      if (duration > 0) {
+        const label = formatTime(duration);
+        if (!dur) {
+          dur = document.createElement('span');
+          dur.className = 'queue-duration';
+          const actions = el.querySelector('.queue-actions');
+          if (actions) actions.before(dur);
+          else el.querySelector('.queue-row')?.append(dur);
+        }
+        if (dur.textContent !== label) dur.textContent = label;
+      } else if (dur) {
+        dur.remove();
+      }
+    }
+    el.dataset.rowKey = key;
+    const idx = Number.isFinite(item?.queueIndex) ? String(item.queueIndex) : '';
+    if (idx === '') {
+      delete el.dataset.queueIndex;
+      delete el.dataset.queueDraggable;
+      delete el.dataset.videoId;
+    } else {
+      el.dataset.queueDraggable = 'true';
+      el.dataset.queueIndex = idx;
+      el.dataset.videoId = item.videoId || '';
+    }
+    el.querySelectorAll('[data-queue-action]').forEach((node) => {
+      if (idx === '') {
+        node.removeAttribute('data-queue-index');
+        node.disabled = true;
+      } else {
+        node.dataset.queueIndex = idx;
+        node.dataset.videoId = item.videoId || '';
+        node.disabled = false;
+      }
+    });
+    return el;
+  };
+
+  let feedback = queueList.querySelector(':scope > .queue-feedback');
+  if (!queueActionFeedback) {
+    feedback?.remove();
+    feedback = null;
+  } else {
+    if (!feedback) {
+      feedback = document.createElement('div');
+    }
+    feedback.className = `queue-feedback queue-feedback--${queueActionFeedback.kind}`;
+    feedback.textContent = queueActionFeedback.message;
+  }
+
+  let sub = queueList.querySelector(':scope > [data-previous-list]');
+  if (!previousItems.length) {
+    sub = null;
+  } else if (!sub) {
+    sub = document.createElement('div');
+    sub.className = 'queue-sublist';
+    sub.setAttribute('data-previous-list', '');
+  }
+  if (sub) {
+    sub.classList.toggle('is-collapsed', !previousExpanded);
+    sub.hidden = !previousExpanded;
+    for (const item of previousItems) sub.appendChild(rowEl(item, 'previous'));
+  }
+
+  const order = [];
+  if (feedback) order.push(feedback);
+  if (sub) order.push(sub);
+  if (currentItem) {
+    order.push(rowEl(currentItem, 'current'));
+  } else {
+    let missing = queueList.querySelector(':scope > .queue-no-current');
+    if (!missing) {
+      missing = document.createElement('div');
+      missing.className = 'queue-item queue-no-current';
+      const meta = document.createElement('div');
+      meta.className = 'queue-meta';
+      meta.textContent = 'No current song highlighted.';
+      missing.append(meta);
+    }
+    order.push(missing);
+  }
+  for (const item of nextItems) order.push(rowEl(item, 'next'));
+
   // Last slot is past the final row. Dropping on the last song lands before it.
   let lastQueueIndex = -1;
   for (const entry of visibleQueueItems) {
@@ -2669,16 +2804,43 @@ function renderQueue() {
       lastQueueIndex = Math.max(lastQueueIndex, entry.queueIndex);
     }
   }
-  const appendIndex = lastQueueIndex + 1;
-  const appendAttrs = lastQueueIndex >= 0
-    ? ` data-queue-draggable="true" data-queue-index="${appendIndex}"`
-    : '';
-  const nextMarkup = nextItems.length > 0
-    ? `${nextItems.map((entry) => buildItem(entry, 'next')).join('')}<div class="queue-item queue-append"${appendAttrs} aria-label="Drop at end of queue"></div>`
-    : `<div class="queue-item"${appendAttrs}><div class="queue-meta">No upcoming songs.</div></div>`;
+  let end = queueList.querySelector(nextItems.length > 0 ? ':scope > .queue-append' : ':scope > .queue-no-next');
+  if (!end) {
+    end = document.createElement('div');
+    end.className = nextItems.length > 0 ? 'queue-item queue-append' : 'queue-item queue-no-next';
+    if (nextItems.length > 0) {
+      end.setAttribute('aria-label', 'Drop at end of queue');
+    } else {
+      const meta = document.createElement('div');
+      meta.className = 'queue-meta';
+      meta.textContent = 'No upcoming songs.';
+      end.append(meta);
+    }
+  }
+  if (lastQueueIndex >= 0) {
+    end.dataset.queueDraggable = 'true';
+    end.dataset.queueIndex = String(lastQueueIndex + 1);
+  } else {
+    delete end.dataset.queueDraggable;
+    delete end.dataset.queueIndex;
+  }
+  order.push(end);
 
-  queueList.innerHTML = `${feedbackMarkup}${previousMarkup}${currentMarkup}${nextMarkup}`;
-  if (previousExpanded) requestAnimationFrame(revealCurrentSong);
+  for (const [key, el] of have) {
+    if (!used.has(key)) el.remove();
+  }
+  queueList.replaceChildren(...order);
+  queueRowKeys = keys;
+  if (anchorKey && page) {
+    const pageTop = page.getBoundingClientRect().top;
+    for (const el of queueList.querySelectorAll('.queue-item[data-row-key]')) {
+      if (el.dataset.rowKey !== anchorKey) continue;
+      const drift = el.getBoundingClientRect().top - pageTop - anchorOffset;
+      if (Math.abs(drift) > 1) page.scrollTop += drift;
+      break;
+    }
+  }
+  if (previousExpanded && !indexOnly) requestAnimationFrame(revealCurrentSong);
 }
 
 function flushQueuePaint() {
@@ -3146,6 +3308,7 @@ if (showPreviousInput) {
     writeShowPrevious(on);
     previousQueueExpanded = on;
     renderQueue();
+    if (on) requestAnimationFrame(revealCurrentSong);
   });
 }
 
