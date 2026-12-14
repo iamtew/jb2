@@ -12,7 +12,7 @@ const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPri
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_VER: &str = "1.20250409.01.00";
-/// ponytail: boot and the cipher poll share this window. Play retries every open.
+/// ponytail: one window for every caller. Shorter if a bad page should be retried per open.
 const JS_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// Cipher page patches this export. A body without it is not the player script.
 const PLAYER_JS_EXPORT: &str = "})(_yt_player)";
@@ -39,7 +39,7 @@ pub struct Innertube {
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
     js_gate: Arc<Mutex<()>>,
-    /// When the last download was rejected. Boot and the cipher poll wait `JS_RETRY_AFTER`.
+    /// When the last download was rejected. Every caller waits `JS_RETRY_AFTER`.
     js_retry: Arc<Mutex<Option<Instant>>>,
     /// Client tag that last returned this ceiling's itag. Tried first next open.
     last_client: Arc<Mutex<Option<&'static str>>>,
@@ -83,7 +83,7 @@ impl Innertube {
     }
 
     pub fn audio_urls(&self, video_id: &str, ceiling: AudioCeiling) -> Result<Vec<PickedAudio>, String> {
-        self.ensure_player_js(true);
+        self.ensure_player_js();
         // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
         // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
         let signed_in = signed_in_now();
@@ -280,7 +280,7 @@ impl Innertube {
     }
 
     pub fn prime(&self) {
-        self.ensure_player_js(false);
+        self.ensure_player_js();
     }
 
     pub fn search(&self, query: &str) -> Result<Value, String> {
@@ -297,8 +297,7 @@ impl Innertube {
         }
     }
 
-    /// `play` skips the reject window. Boot and the cipher poll pass false.
-    fn ensure_player_js(&self, play: bool) {
+    fn ensure_player_js(&self) {
         #[cfg(test)]
         if player_script_on() {
             return;
@@ -313,13 +312,12 @@ impl Innertube {
         if cached {
             return;
         }
-        if !play
-            && self
-                .js_retry
-                .lock()
-                .ok()
-                .and_then(|slot| *slot)
-                .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
+        if self
+            .js_retry
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
         {
             return;
         }
