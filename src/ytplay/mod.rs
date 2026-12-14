@@ -917,6 +917,7 @@ impl Hub {
 
     fn spawn_prepare(&self, gen: u64, video_id: String) {
         let Some(hub) = self.me.upgrade() else {
+            self.store_prepared(gen, None);
             return;
         };
         let spawned = thread::Builder::new()
@@ -1611,6 +1612,20 @@ mod tests {
         let got = hub.wait_prepared("ABC", 2).expect("ready");
         assert!(got.video_id.eq_ignore_ascii_case("abc"));
         assert!(hub.prep.lock().expect("prep").ready.is_none());
+    }
+
+    #[test]
+    fn store_prepared_clears_inflight_when_the_job_ends() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.gen = 3;
+            slot.inflight = Some((3, "a".into()));
+        }
+        hub.store_prepared(3, None);
+        let slot = hub.prep.lock().expect("prep");
+        assert!(slot.inflight.is_none());
+        assert!(slot.ready.is_none());
     }
 
     #[test]
