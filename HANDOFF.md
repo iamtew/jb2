@@ -293,3 +293,33 @@ Rejected. Do not bring these back:
 - Emitting on every track so the list flashes
 - A follow-up GET of the queue while the `queue` event already has the rows
 - Preloading audio for every new seed row
+
+## Official song first
+
+Decided. Not built.
+
+Free-text add is `GET /cmd/jb/songrequest` (`App::song_request`). Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all end in `Hub::search` → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. The reply stays `Added to queue: Artist - Title. #N in queue ~m:ss until play.` A miss stays `no close enough match on YouTube Music for "…"`.
+
+`query_relevance_score` keeps a hit only when every significant query word is a whole word in the title plus artist (`query_requires_every_significant_token_as_whole_word`). Extra words in the title do not lower the score. If `title + artist` contains the query string, the score gains 1000. `!sr beastie boys sabotage` therefore queued `SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)`: that title contains `beastie boys sabotage`, and the official row (title `Sabotage`, artist `Beastie Boys`) does not. `QueueEntrySummary` has no song-versus-video flag. `type_token` already reads the byline (`song`, `single`, `ep`, `video`) for the search list, and `find_best_search_result` never calls it.
+
+**An official YouTube Music song wins. With the fallback off, a miss stays a miss. A video or user upload is queued only when that fallback is on and no official song matches.**
+
+This is not **YouTube Music only** (`internalMusicOnly`). That checkbox still refuses a pasted watch URL that is not a Music song. This one only decides whether free-text search may leave the official song set.
+
+- Control Panel → YouTube → Playback, beside **YouTube Music only**. New checkbox **Allow videos and user uploads**, default off, saved the same way (`saveYoutubeSwitch`, `POST /api/config`, a `Config` field and `apply_patch` copied from `internalMusicOnly`). Off is the default: Jukeboks queues an official song or replies with the existing miss line. On: if no official song matches, the same whole-word rule may pick a video or user upload.
+- `!sr beastie boys sabotage` queues the official Beastie Boys song Sabotage, not a live or fan upload whose title happens to contain those words. Words the requester did not type (`live`, `awesome`, `SunnyMedowz`) do not raise a hit.
+- Among official songs, the tighter title and artist wins. `never gonna` still matches `Never Gonna Give You Up` / Rick Astley.
+- Reuse `lookup_from_search_payload`, `query_relevance_score`, and `type_token`. Do not add a second search. Copy lands in [`docs/md/youtube.md`](docs/md/youtube.md) and [`docs/md/requests.md`](docs/md/requests.md) when this ships.
+
+**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`find_best_search_result`, `query_relevance_score`, `collect_search_results`). [`src/config.rs`](src/config.rs) (the new flag, default off). [`webroot/admin/index.html`](webroot/admin/index.html) and [`webroot/admin/app.js`](webroot/admin/app.js) (`saveYoutubeSwitch`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the watch-URL branch in `App::song_request`. Not `internalMusicOnly`.
+
+**Tests:** `cargo test` warning-clean. New assertion beside `query_requires_every_significant_token_as_whole_word` in [`src/ytm/parse.rs`](src/ytm/parse.rs): for `beastie boys sabotage`, title `Sabotage` / artist `Beastie Boys` beats `SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)`. With the fallback off, a video-only result is the miss line. With it on, that video row wins. The whole-word test still passes. In `import_and_sqlite_roundtrip` ([`src/config.rs`](src/config.rs)), a bare config leaves the new flag off, beside `assert!(bare.internal_music_only)`.
+
+Rejected. Do not bring these back:
+
+- Taking the first row in walk order
+- A second Innertube search
+- Dropping the whole-word rule
+- Running this picker on a pasted video id or a Search row the operator clicked
+- Falling back to a video or user upload whenever the official song misses
+- Reusing `internalMusicOnly` as this switch
