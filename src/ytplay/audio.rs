@@ -514,16 +514,13 @@ impl NativeAudio {
 
     /// Swap the decoder on the open output stream.
     ///
-    /// `append` after `stop` waits until the callback drains the old source. That wait runs
-    /// under the player lock, so a dead device would freeze skip, volume, and the queue.
-    /// A busy sink is dropped instead. The `OutputStream` stays.
+    /// Always a new rodio sink. `append` after `stop` waits on the callback, and `Sink`
+    /// does not expose that stopped flag, so an ended track cannot take the safe branch.
     pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {
-        if !self.sink.empty() {
-            let volume = self.sink.volume();
-            let sink = rodio::Sink::connect_new(self.stream.mixer());
-            self.sink = sink;
-            self.sink.set_volume(volume);
-        }
+        let volume = self.sink.volume();
+        let sink = rodio::Sink::connect_new(self.stream.mixer());
+        self.sink = sink;
+        self.sink.set_volume(volume);
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
         self.sink.append(decoder);
