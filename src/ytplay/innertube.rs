@@ -297,11 +297,9 @@ impl Innertube {
         let Ok(text) = resp.into_string() else {
             return;
         };
-        if let Some(ver) = extract_client_version(&text) {
-            if let Ok(mut slot) = self.version.lock() {
-                *slot = Some(ver);
-            }
-        }
+        // Keep the version local until the script is stored. A failed GET must not
+        // publish a client version that search and playback then keep.
+        let parsed_version = extract_client_version(&text);
         if let Some(js_url) = extract_player_js_url(&text) {
             if let Ok(js) = attach_cookie(
                 ureq::get(&js_url)
@@ -315,15 +313,23 @@ impl Innertube {
                     if js.len() <= 1000 {
                         return;
                     }
-                    if let Some(sts) = extract_player_sts(&js) {
+                    let sts = extract_player_sts(&js);
+                    if let Ok(mut slot) = self.player_js.lock() {
+                        *slot = Some(js);
+                    } else {
+                        return;
+                    }
+                    if let Some(ver) = parsed_version {
+                        if let Ok(mut slot) = self.version.lock() {
+                            *slot = Some(ver);
+                        }
+                    }
+                    if let Some(sts) = sts {
                         if let Ok(mut slot) = self.sts.lock() {
                             *slot = Some(sts);
                         }
                     }
-                    if let Ok(mut slot) = self.player_js.lock() {
-                        *slot = Some(js);
-                        crate::log("player js: ready");
-                    }
+                    crate::log("player js: ready");
                 }
             }
         }
