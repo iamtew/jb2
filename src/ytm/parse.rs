@@ -916,8 +916,8 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
             entry.title = extract_text_from_runs(shelf.get("title").unwrap_or(&Value::Null));
         }
         let subtitle = extract_text_from_runs(shelf.get("subtitle").unwrap_or(&Value::Null));
-        if official_song_byline(&subtitle) {
-            entry.official = true;
+        if !subtitle.trim().is_empty() {
+            entry.official = official_song_byline(&subtitle);
         }
         if entry.artist.is_empty() {
             entry.artist = extract_artist_from_search_subtitle(&subtitle);
@@ -932,9 +932,6 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
     }
     if let Some(renderer) = extract_queue_renderer_candidate(value) {
         let (flex_title, flex_artist) = extract_flex_column_metadata(renderer);
-        if official_song_byline(&flex_byline(renderer)) {
-            entry.official = true;
-        }
         if entry.title.is_empty() {
             entry.title = flex_title;
         }
@@ -946,6 +943,12 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
         }
         if entry.video_id.is_empty() {
             entry.video_id = extract_video_id_from_value(renderer);
+        }
+    }
+    if let Some(item) = nested_map(value, "musicResponsiveListItemRenderer") {
+        let byline = flex_byline(item);
+        if !byline.trim().is_empty() {
+            entry.official = official_song_byline(&byline);
         }
     }
     if entry.duration_seconds == 0 {
@@ -2322,6 +2325,26 @@ mod tests {
         let (id, _) =
             lookup_from_search_payload(&loose_first, "sabotage", false).expect("ranked");
         assert_eq!(id, "tight");
+
+        let card_hides_song = json!({
+            "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Beastie Boys Sabotage" }] },
+                "subtitle": { "runs": [{ "text": "Video • SunnyMedowz • 3:12" }] },
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "fanVid" } },
+                "contents": [{
+                    "musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                            flex("Sabotage"),
+                            flex("Song • Beastie Boys • 4:05")
+                        ],
+                        "navigationEndpoint": { "watchEndpoint": { "videoId": "official" } }
+                    }
+                }]
+            }
+        });
+        let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false)
+            .expect("song inside the card");
+        assert_eq!(id, "official");
     }
 
     #[test]
