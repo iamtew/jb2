@@ -522,8 +522,9 @@ async function enqueueSeedPlaylist(playlistId) {
     const payload = await readCommandEnvelope(response);
     if (seedInputFeedback) seedInputFeedback.textContent = payload.message || 'Playlist queued';
     // The queue event paints the rows. Waiting on the seed panel kept the old list up.
+    // A closed stream has no event: get the list before the dock, or the dock lands first.
     if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
-      refreshQueueFromProxy();
+      await refreshQueueFromProxy();
       refreshNowPlayingFromProxy();
       loadSeedPanel();
     }
