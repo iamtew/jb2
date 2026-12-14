@@ -12,7 +12,7 @@ const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPri
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_VER: &str = "1.20250409.01.00";
-/// ponytail: one window for every caller. Shorter if a bad page should be retried per open.
+/// ponytail: the wait starts on the second miss. Shorter if a bad page should be retried per open.
 const JS_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// Cipher page patches this export. A body without it is not the player script.
 const PLAYER_JS_EXPORT: &str = "})(_yt_player)";
@@ -39,14 +39,23 @@ pub struct Innertube {
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
     js_gate: Arc<Mutex<()>>,
-    /// When the last download was rejected. Every caller waits `JS_RETRY_AFTER`.
-    js_retry: Arc<Mutex<Option<Instant>>>,
+    /// Misses since the last stored script. The wait starts on the second miss.
+    js_retry: Arc<Mutex<JsMiss>>,
     /// Client tag that last returned this ceiling's itag. Tried first next open.
     last_client: Arc<Mutex<Option<&'static str>>>,
 }
 
 fn usable_player_js(js: &str) -> bool {
     js.len() > 1000 && js.contains(PLAYER_JS_EXPORT)
+}
+
+struct JsMiss {
+    n: u8,
+    at: Option<Instant>,
+}
+
+fn reject_waits(misses: u8, since: Option<Duration>) -> bool {
+    misses >= 2 && since.is_some_and(|d| d < JS_RETRY_AFTER)
 }
 
 /// Marks `js_retry` unless the download stored a script.
@@ -61,7 +70,10 @@ impl Drop for JsRetry<'_> {
             return;
         }
         if let Ok(mut slot) = self.tube.js_retry.lock() {
-            *slot = Some(Instant::now());
+            slot.n = slot.n.saturating_add(1);
+            if slot.n >= 2 {
+                slot.at = Some(Instant::now());
+            }
         }
     }
 }
@@ -73,7 +85,7 @@ impl Innertube {
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
             js_gate: Arc::new(Mutex::new(())),
-            js_retry: Arc::new(Mutex::new(None)),
+            js_retry: Arc::new(Mutex::new(JsMiss { n: 0, at: None })),
             last_client: Arc::new(Mutex::new(None)),
         }
     }
@@ -312,13 +324,10 @@ impl Innertube {
         if cached {
             return;
         }
-        if self
-            .js_retry
-            .lock()
-            .ok()
-            .and_then(|slot| *slot)
-            .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
-        {
+        let waiting = self.js_retry.lock().ok().is_some_and(|slot| {
+            reject_waits(slot.n, slot.at.map(|at| at.elapsed()))
+        });
+        if waiting {
             return;
         }
         // Drop marks a reject at the moment of failure, including every early return.
@@ -368,7 +377,7 @@ impl Innertube {
                     }
                     retry.keep = true;
                     if let Ok(mut slot) = self.js_retry.lock() {
-                        *slot = None;
+                        *slot = JsMiss { n: 0, at: None };
                     }
                     crate::log("player js: ready");
                 }
@@ -1558,6 +1567,14 @@ mod tests {
         let out = stitch_url(&parsed.url, &parsed.sp, Some("SIG"), Some("NVAL"));
         assert!(out.contains("sig=SIG"));
         assert!(out.contains("n=NVAL"));
+    }
+
+    #[test]
+    fn player_js_reject_waits_after_the_second_miss() {
+        assert!(!reject_waits(1, None));
+        assert!(!reject_waits(0, Some(Duration::from_secs(1))));
+        assert!(reject_waits(2, Some(Duration::from_secs(4))));
+        assert!(!reject_waits(2, Some(Duration::from_secs(5))));
     }
 
     #[test]
