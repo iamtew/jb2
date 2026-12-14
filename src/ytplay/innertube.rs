@@ -12,7 +12,7 @@ const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPri
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_VER: &str = "1.20250409.01.00";
-/// ponytail: one window for every caller. Shorter if a bad page should be retried per poll.
+/// ponytail: boot and the cipher poll share this window. Play retries every open.
 const JS_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// Cipher page patches this export. A body without it is not the player script.
 const PLAYER_JS_EXPORT: &str = "})(_yt_player)";
@@ -39,7 +39,7 @@ pub struct Innertube {
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
     js_gate: Arc<Mutex<()>>,
-    /// When the last download was rejected. Callers inside `JS_RETRY_AFTER` do not GET again.
+    /// When the last download was rejected. Boot and the cipher poll wait `JS_RETRY_AFTER`.
     js_retry: Arc<Mutex<Option<Instant>>>,
     /// Client tag that last returned this ceiling's itag. Tried first next open.
     last_client: Arc<Mutex<Option<&'static str>>>,
