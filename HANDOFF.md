@@ -238,7 +238,7 @@ Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after cookies are lo
 
 `audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. `Hub::player_script` still calls it for the cipher page. Boot calls it once, off the play thread.
 
-**Boot starts that fetch once, off the play request. The first Play does not wait on a Music page download.**
+**Boot starts that fetch once, off the play request. A play during that fetch waits for it instead of starting a second download. After it finishes, play does not download the Music page again.**
 
 - Reuse `Innertube::prime`. Start it from process start ([`src/server.rs`](src/server.rs) `App::new`, or [`src/tray.rs`](src/tray.rs) next to the sig WebView boot). Do not block `handle` on it.
 - If prime fails, `audio_urls` still calls `ensure_player_js` as it does today.
