@@ -366,7 +366,7 @@ The dock pill is `#volumePill`. The number is `.cmd-pill__label`, set in `setVol
 
 - At 100 the thumb is at the top of the track. At 0 it is at the bottom. The fill meets the thumb. The pill number is that same value.
 - Paint the track the way `.progress-bar` does. Give the input an explicit length so the thumb math is the painted track. A native range in the flex popup brings the short thumb back, including after it is turned vertical.
-- Mute sits at the bottom of `#volumePopup`, inside `.volume-pill-wrap`, so the outside click still ignores it and does not close the popup first. `POST /cmd/ytmd/toggle-mute`. `setVolumeUi` and `volumeConfirmed` take `data.volume`. Level 0 shows Tabler outline `volume-off` (vendor one `<symbol>`, same as `volume`) and the button says Unmute. Any other level shows the existing `volume` symbol and says Mute. Mute saves. It does not send `save=0` or `POST /api/config`.
+- Mute sits at the bottom of `#volumePopup`, inside `.volume-pill-wrap`, so the outside click still ignores it and does not close the popup first. `POST /cmd/ytmd/toggle-mute`. `setVolumeUi` and `volumeConfirmed` take `data.volume`. Level 0 shows Tabler outline `volume-off` (vendor one `<symbol>`, same as `volume`) and the button's name is Unmute. Any other level shows the existing `volume` symbol and the name is Mute. The button is the glyph only. Mute saves. It does not send `save=0` or `POST /api/config`.
 - Round `.volume-popup` only. Leave `--radius` at 0.
 - When this lands, [`docs/md/admin.md`](docs/md/admin.md) no longer says mute has no Control Panel button. [`docs/md/internal-player.md`](docs/md/internal-player.md) and [`docs/md/youtube.md`](docs/md/youtube.md) mention the vertical popup. Bump `style.css?v=` when the CSS changes.
 

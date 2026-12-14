@@ -1350,8 +1350,6 @@ function setVolumeUi(pct) {
     const muted = v === 0;
     const glyph = muted ? 'volume-off' : 'volume';
     const word = muted ? 'Unmute' : 'Mute';
-    const text = volumeMute.querySelector('.volume-mute__label');
-    if (text) text.textContent = word;
     volumeMute.setAttribute('aria-label', word);
     const svg = volumeMute.querySelector('svg.icon');
     if (svg && svg.dataset.icon !== glyph) {
