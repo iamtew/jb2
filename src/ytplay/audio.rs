@@ -468,7 +468,7 @@ pub fn live_decode(buf: HttpSeekBuf) -> Result<LiveStream, String> {
 }
 
 pub struct NativeAudio {
-    _stream: rodio::OutputStream,
+    stream: rodio::OutputStream,
     sink: rodio::Sink,
     total: Option<f64>,
     clock_at: Instant,
@@ -485,7 +485,7 @@ impl NativeAudio {
         let sink = rodio::Sink::connect_new(stream.mixer());
         sink.set_volume(volume.clamp(0.0, 1.0));
         Ok(Self {
-            _stream: stream,
+            stream,
             sink,
             total: None,
             clock_at: Instant::now(),
@@ -504,9 +504,18 @@ impl NativeAudio {
         self.loaded
     }
 
-    /// Swap the decoder on the open stream. The previous source is stopped so it is not queued behind this one.
+    /// Swap the decoder on the open output stream.
+    ///
+    /// `append` after `stop` waits until the callback drains the old source. That wait runs
+    /// under the player lock, so a dead device would freeze skip, volume, and the queue.
+    /// A busy sink is dropped instead. The `OutputStream` stays.
     pub fn load(&mut self, decoder: LiveStream, duration: Option<f64>) -> Result<(), String> {
-        self.sink.stop();
+        if !self.sink.empty() {
+            let volume = self.sink.volume();
+            let sink = rodio::Sink::connect_new(self.stream.mixer());
+            self.sink = sink;
+            self.sink.set_volume(volume);
+        }
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
         self.sink.append(decoder);
