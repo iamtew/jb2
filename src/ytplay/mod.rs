@@ -852,6 +852,10 @@ impl Hub {
             let volume = g.volume;
             let paused = g.paused;
             // One output stream. A prepared handoff only loads the next decoder.
+            // A dead device does not recover; drop it and open again.
+            if g.audio.as_ref().is_some_and(|a| a.failed()) {
+                g.audio = None;
+            }
             if g.audio.is_none() {
                 crate::log("speaker output open");
                 match NativeAudio::new(volume) {

@@ -476,12 +476,14 @@ pub struct NativeAudio {
     clock_running: bool,
     /// A track was loaded into this device. `stop` keeps it; `unload` clears it.
     loaded: bool,
+    /// Set from the cpal error callback. The stream does not recover on its own.
+    broken: Arc<AtomicBool>,
 }
 
 impl NativeAudio {
     pub fn new(volume: f32) -> Result<Self, String> {
-        let stream = rodio::OutputStreamBuilder::open_default_stream()
-            .map_err(|e| format!("audio output: {e}"))?;
+        let broken = Arc::new(AtomicBool::new(false));
+        let stream = open_output(&broken)?;
         let sink = rodio::Sink::connect_new(stream.mixer());
         sink.set_volume(volume.clamp(0.0, 1.0));
         Ok(Self {
@@ -492,7 +494,13 @@ impl NativeAudio {
             clock_offset: 0.0,
             clock_running: false,
             loaded: false,
+            broken,
         })
+    }
+
+    /// The output device reported an error. The next open must build a new stream.
+    pub fn failed(&self) -> bool {
+        self.broken.load(Ordering::SeqCst)
     }
 
     pub fn set_volume(&mut self, volume: f32) {
@@ -595,4 +603,39 @@ impl NativeAudio {
             t
         }
     }
+}
+
+/// Default device, then any other. `open_default_stream` cannot take an error callback,
+/// and without one a dead device stays dead for the rest of the process.
+fn open_output(broken: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> {
+    use rodio::cpal::traits::HostTrait;
+    let host = rodio::cpal::default_host();
+    let mut last = "audio output: no device".to_string();
+    let open = |device: rodio::Device| {
+        let flag = broken.clone();
+        rodio::OutputStreamBuilder::from_device(device)
+            .and_then(|b| {
+                b.with_error_callback(move |err| {
+                    flag.store(true, Ordering::SeqCst);
+                    crate::log(format!("speaker output error: {err}"));
+                })
+                .open_stream()
+            })
+            .map_err(|e| format!("audio output: {e}"))
+    };
+    if let Some(device) = host.default_output_device() {
+        match open(device) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = e,
+        }
+    }
+    let devices = host
+        .output_devices()
+        .map_err(|e| format!("audio output: {e}"))?;
+    for device in devices {
+        if let Ok(stream) = open(device) {
+            return Ok(stream);
+        }
+    }
+    Err(last)
 }
