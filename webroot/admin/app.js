@@ -1853,6 +1853,8 @@ let seekHoldTarget = null;
 let seekHoldUntil = 0;
 // Wall time of the last position write. The bar adds elapsed from here between song events.
 let playheadBaseMs = 0;
+// False after a held frame, so the next running frame does not bank the pause.
+let playheadRunning = false;
 let lastSeekSeconds = null;
 let lastSeekAt = 0;
 
@@ -1891,7 +1893,10 @@ function setPlayhead(position) {
 function startPlayhead() {
   const tick = () => {
     if (playheadHeld()) {
+      playheadRunning = false;
+    } else if (!playheadRunning) {
       playheadBaseMs = performance.now();
+      playheadRunning = true;
     } else {
       let next = playbackState.position + (performance.now() - playheadBaseMs) / 1000;
       if (playbackState.duration > 0) next = Math.min(playbackState.duration, next);
