@@ -311,6 +311,10 @@ impl Innertube {
             .call()
             {
                 if let Ok(js) = js.into_string() {
+                    // Same bar as GET /api/internal/player-script. A short body must not stick.
+                    if js.len() <= 1000 {
+                        return;
+                    }
                     if let Some(sts) = extract_player_sts(&js) {
                         if let Ok(mut slot) = self.sts.lock() {
                             *slot = Some(sts);
