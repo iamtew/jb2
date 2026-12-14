@@ -112,6 +112,9 @@ struct PrepSlot {
     inflight: Option<(u64, String)>,
     /// Next row, then previous. Not the rest of the queue.
     ready: Vec<Prepared>,
+    /// Came back empty for the current neighbors. Dropped when they are no longer wanted.
+    /// ponytail: no retry timer. A new neighbor tries again.
+    missed: Vec<String>,
 }
 
 struct QueueNote {
@@ -202,6 +205,7 @@ impl Hub {
                 gen: 0,
                 inflight: None,
                 ready: Vec::new(),
+                missed: Vec::new(),
             }),
             prep_cv: Condvar::new(),
             audio_out: AtomicBool::new(false),
@@ -1057,8 +1061,10 @@ impl Hub {
         let mut slot = self.prep.lock().expect("prep");
         slot.ready
             .retain(|p| wanted.iter().any(|id| id.eq_ignore_ascii_case(&p.video_id)));
+        slot.missed
+            .retain(|id| wanted.iter().any(|want| want.eq_ignore_ascii_case(id)));
         let inflight = slot.inflight.as_ref().map(|(_, id)| id.as_str());
-        let Some(video_id) = next_prepare_id(&wanted, &slot.ready, inflight) else {
+        let Some(video_id) = next_prepare_id(&wanted, &slot.ready, inflight, &slot.missed) else {
             return;
         };
         slot.gen = slot.gen.wrapping_add(1);
@@ -1115,8 +1121,21 @@ impl Hub {
             )
         });
         let mut slot = self.prep.lock().expect("prep");
+        let missed_id = if prepared.is_none() && slot.gen == gen {
+            slot.inflight
+                .as_ref()
+                .filter(|(g, _)| *g == gen)
+                .map(|(_, id)| id.clone())
+        } else {
+            None
+        };
         if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
             slot.inflight = None;
+        }
+        if let Some(id) = &missed_id {
+            if !slot.missed.iter().any(|have| have.eq_ignore_ascii_case(id)) {
+                slot.missed.push(id.clone());
+            }
         }
         let stored = if slot.gen == gen && !discard {
             if let Some(p) = prepared {
@@ -1130,8 +1149,8 @@ impl Hub {
         };
         self.prep_cv.notify_all();
         drop(slot);
-        // Next finished: start previous. A miss does not immediately retry.
-        if stored {
+        // A hit starts the other neighbor. A miss does not retry that id.
+        if stored || missed_id.is_some() {
             self.kick_prepare();
         }
     }
@@ -1172,6 +1191,7 @@ impl Hub {
         slot.gen = slot.gen.wrapping_add(1);
         slot.inflight = None;
         slot.ready.clear();
+        slot.missed.clear();
         self.prep_cv.notify_all();
     }
 
@@ -1460,14 +1480,22 @@ fn prepare_target_ids(
     ids
 }
 
-/// First missing neighbor. None while a job is already in flight.
-fn next_prepare_id(wanted: &[String], ready: &[Prepared], inflight: Option<&str>) -> Option<String> {
+/// First missing neighbor. None while a job is already in flight, or the id already came back empty.
+fn next_prepare_id(
+    wanted: &[String],
+    ready: &[Prepared],
+    inflight: Option<&str>,
+    missed: &[String],
+) -> Option<String> {
     if inflight.is_some() {
         return None;
     }
     wanted
         .iter()
-        .find(|id| !ready.iter().any(|p| p.video_id.eq_ignore_ascii_case(id)))
+        .find(|id| {
+            !missed.iter().any(|miss| miss.eq_ignore_ascii_case(id))
+                && !ready.iter().any(|p| p.video_id.eq_ignore_ascii_case(id))
+        })
         .cloned()
 }
 
@@ -1965,12 +1993,20 @@ mod tests {
             picks: Vec::new(),
             opened: None,
         };
-        assert_eq!(next_prepare_id(&wanted, &[], None).as_deref(), Some("c"));
         assert_eq!(
-            next_prepare_id(&wanted, &[next], None).as_deref(),
+            next_prepare_id(&wanted, &[], None, &[]).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            next_prepare_id(&wanted, &[next], None, &[]).as_deref(),
             Some("a")
         );
-        assert!(next_prepare_id(&wanted, &[prev], Some("c")).is_none());
+        assert!(next_prepare_id(&wanted, &[prev], Some("c"), &[]).is_none());
+        assert_eq!(
+            next_prepare_id(&wanted, &[], None, &["c".to_string()]).as_deref(),
+            Some("a")
+        );
+        assert!(next_prepare_id(&wanted, &[], None, &["c".to_string(), "a".to_string()]).is_none());
     }
 
     #[test]
@@ -2100,6 +2136,7 @@ mod tests {
         let slot = hub.prep.lock().expect("prep");
         assert!(slot.inflight.is_none());
         assert!(slot.ready.is_empty());
+        assert_eq!(slot.missed, vec!["a".to_string()]);
     }
 
     #[test]
