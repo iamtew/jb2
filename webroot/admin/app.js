@@ -2579,7 +2579,11 @@ function queueArtistName(item) {
 
 function renderQueue() {
   if (!queueList) return;
-  if (queueDragActive || queueMoveInFlight) return;
+  // A toast or a track change during a drag waits. dragend / the move flush paints it.
+  if (queueDragActive || queueMoveInFlight) {
+    queuePaintPending = true;
+    return;
+  }
 
   const feedbackMarkup = queueActionFeedback
     ? `<div class="queue-feedback queue-feedback--${escapeHtml(queueActionFeedback.kind)}">${escapeHtml(queueActionFeedback.message)}</div>`
