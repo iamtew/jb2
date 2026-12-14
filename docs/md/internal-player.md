@@ -31,7 +31,7 @@ JB2’s list is the only queue (previous / current / upcoming, play-from-row, la
 
 `event: song` goes out when the track, pause, or loading flag changes, including `position` at that moment and `audioStream` / `lastError`. A moving playhead does not send another event. The Control Panel dock and the overlay advance the bar on their own clock between those events. A song event corrects the time. Pause and loading hold the bar. A dock seek stays where it was dragged until the player position catches up. Overlay Stage uses the same overlay script. Both pages also read `GET /api/internal/now` on connect.
 
-`GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet. Process start fetches that script once in the background (`player js: prime` in the log). A play or cipher poll that arrives during the download waits for it instead of starting a second one. A failed fetch leaves the cache empty, so the next caller tries again.
+`GET /api/internal/player-script` returns cached YouTube player JS for the hidden cipher page (`data.script`). `204` means not fetched yet. Process start fetches that script once in the background (`player js: prime` in the log). A play or cipher poll that arrives during the download waits for it instead of starting a second one. A failed fetch leaves the cache empty. The next try waits 5 seconds, so a cipher poll does not download that page again on every tick.
 
 ## Control Panel tab
 

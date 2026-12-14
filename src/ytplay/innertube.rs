@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::sig;
 
@@ -12,6 +12,10 @@ const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPri
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_VER: &str = "1.20250409.01.00";
+/// ponytail: one window for every caller. Shorter if a bad page should be retried per poll.
+const JS_RETRY_AFTER: Duration = Duration::from_secs(5);
+/// Cipher page patches this export. A body without it is not the player script.
+const PLAYER_JS_EXPORT: &str = "})(_yt_player)";
 pub const UA_WEB: &str = crate::ytm::INNERTUBE_UA;
 const UA_ANDROID_YT: &str = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip";
 const UA_ANDROID_VR: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
@@ -35,8 +39,31 @@ pub struct Innertube {
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
     js_gate: Arc<Mutex<()>>,
+    /// When the last download was rejected. Callers inside `JS_RETRY_AFTER` do not GET again.
+    js_retry: Arc<Mutex<Option<Instant>>>,
     /// Client tag that last returned this ceiling's itag. Tried first next open.
     last_client: Arc<Mutex<Option<&'static str>>>,
+}
+
+fn usable_player_js(js: &str) -> bool {
+    js.len() > 1000 && js.contains(PLAYER_JS_EXPORT)
+}
+
+/// Marks `js_retry` unless the download stored a script.
+struct JsRetry<'a> {
+    tube: &'a Innertube,
+    keep: bool,
+}
+
+impl Drop for JsRetry<'_> {
+    fn drop(&mut self) {
+        if self.keep {
+            return;
+        }
+        if let Ok(mut slot) = self.tube.js_retry.lock() {
+            *slot = Some(Instant::now());
+        }
+    }
 }
 
 impl Innertube {
@@ -46,6 +73,7 @@ impl Innertube {
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
             js_gate: Arc::new(Mutex::new(())),
+            js_retry: Arc::new(Mutex::new(None)),
             last_client: Arc::new(Mutex::new(None)),
         }
     }
@@ -284,6 +312,17 @@ impl Innertube {
         if cached {
             return;
         }
+        if self
+            .js_retry
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .is_some_and(|at| at.elapsed() < JS_RETRY_AFTER)
+        {
+            return;
+        }
+        // Drop marks a reject at the moment of failure, including every early return.
+        let mut retry = JsRetry { tube: self, keep: false };
         crate::log("player js: fetch");
         let Ok(resp) = attach_cookie(
             ureq::get("https://music.youtube.com/")
@@ -309,8 +348,8 @@ impl Innertube {
             .call()
             {
                 if let Ok(js) = js.into_string() {
-                    // Same bar as GET /api/internal/player-script. A short body must not stick.
-                    if js.len() <= 1000 {
+                    // Same bar as the cipher page. A short body or a page with no export must not stick.
+                    if !usable_player_js(&js) {
                         return;
                     }
                     let sts = extract_player_sts(&js);
@@ -328,6 +367,10 @@ impl Innertube {
                         if let Ok(mut slot) = self.sts.lock() {
                             *slot = Some(sts);
                         }
+                    }
+                    retry.keep = true;
+                    if let Ok(mut slot) = self.js_retry.lock() {
+                        *slot = None;
                     }
                     crate::log("player js: ready");
                 }
@@ -1517,6 +1560,15 @@ mod tests {
         let out = stitch_url(&parsed.url, &parsed.sp, Some("SIG"), Some("NVAL"));
         assert!(out.contains("sig=SIG"));
         assert!(out.contains("n=NVAL"));
+    }
+
+    #[test]
+    fn player_js_needs_the_cipher_export() {
+        assert!(!usable_player_js("})(_yt_player)"));
+        let mut js = "})(_yt_player)".to_string();
+        js.push_str(&"x".repeat(1000));
+        assert!(usable_player_js(&js));
+        assert!(!usable_player_js(&"x".repeat(1001)));
     }
 
     #[test]
