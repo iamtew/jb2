@@ -444,3 +444,30 @@ Rejected. Do not bring these back:
 - Copying `icons.svg` or renaming stage symbols with a `tabler-` prefix
 - A second icon set, a lock button, or a color picker
 - Changing what a control saves
+
+## Oxide theme
+
+Decided. Not built.
+
+Control Panel Look is a chip list. The id is stored in this browser (`localStorage` key `jb2-admin-theme`). Default is `:root`. Named rooms are `[data-theme]` blocks in [`webroot/admin/style.css`](webroot/admin/style.css). The boot list is `known` in [`webroot/admin/index.html`](webroot/admin/index.html). `THEME_IDS` in [`webroot/admin/app.js`](webroot/admin/app.js) drops any other id back to Default. Chip order is Default, Dark, Grove, Siren, Hearth, Harbor, Ember, Wine, Cyber, Cyber Neon. Each chip sets `data-theme` so its two dots are that room's `--cyan` and `--orange`.
+
+The page wash is `--lamp` plus a 155° gradient of `--cyan` at `--wash-a` into `--page-bg` into `--orange` at `--wash-b`. Panels can take `--sheen`, `--coals`, `--stripe`, `--floor`. Titles can take `--title-shadow`. `--scan` is the CRT lines. Those signatures are already used: Grove's floor, Siren's stripe, Hearth's and Wine's lamps, Harbor's sheen, Ember's coals, Cyber's scan and phosphor, Cyber Neon's split title. [`webroot/admin/metal.js`](webroot/admin/metal.js) `paintTheme` gives Default a moving sweep, gives Dark a flat black sheet with brush and orbs at 0 (`quiet`), and gives every other room the same brushed sheet plus two tinted orbs. `wantTicker` runs only for Default.
+
+**Oxide is a new room, directly after Dark. Charcoal, verdigris, and rust. The page stays dark.**
+
+- Id `oxide`, chip label Oxide. Order in the chip list, the docs list, `known`, and nowhere else: Default, Dark, Oxide, Grove, and the rest unchanged. The chip has `data-theme="oxide"` so the dots are verdigris and rust.
+- Tokens: `--page-bg: #101210`, `--panel-bg: #1a211c`, `--field: #0c100e`, `--row: #161c18`, `--control: #243028`, `--text: #e4e6df`, `--muted: #8e998f`, `--ink: #0a0c0a`, `--cyan: #7dbea8`, `--orange: #c46a3c`. Border is verdigris at low alpha. `--wash-a: 12%`, `--wash-b: 7%`, so the corners tint and the middle stays charcoal. `--sheen` is a short top glint of verdigris. No scan, stripe, lamp, coals, floor, or title glow.
+- `paintTheme` treats `oxide` as its own sheet: a still vertical charcoal grain, brush almost off, orbs off, sweep off. Reduced motion still stops the ticker. A missing WebGL context keeps the CSS wash.
+- [`docs/md/admin.md`](docs/md/admin.md) lists Oxide after Dark and describes the patina room in one sentence. Bump `style.css?v=` when the CSS changes. Do not change `[data-theme="dark"]` or any other room. Not an overlay or Stage theme.
+
+**Files:** [`webroot/admin/style.css`](webroot/admin/style.css) (`[data-theme="oxide"]`, after the Dark block). [`webroot/admin/index.html`](webroot/admin/index.html) (`known`, the chip after Dark). [`webroot/admin/app.js`](webroot/admin/app.js) (`THEME_IDS`). [`webroot/admin/metal.js`](webroot/admin/metal.js) (`paintTheme`). [`docs/md/admin.md`](docs/md/admin.md) (the Look list). Not [`webroot/overlay/`](webroot/overlay/). Not [`webroot/stage/`](webroot/stage/). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. No admin JS test file. Live check: Oxide is the chip after Dark, the room stays dark, main controls are verdigris and the second action is rust, the metal sheet is still grain without the moving highlight, reload keeps Oxide, and Default, Dark, and Grove look as they did.
+
+Rejected. Do not bring these back:
+
+- Recoloring Dark, Grove, Cyber, Harbor, or Ember instead of a new id
+- A bright page
+- Scanlines, a moving sweep, or the shared two-orb sheet
+- An overlay or Stage theme
+- A second theme list
