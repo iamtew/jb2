@@ -250,21 +250,26 @@ impl Hub {
             None => (String::new(), String::new(), String::new(), 0.0, String::new()),
         };
         let open = !video_id.is_empty();
-        let pos = if open {
+        // The sink can still be the previous song. Report the claimed row.
+        let pos = if !open {
+            0.0
+        } else if g.loading {
+            g.seek_pos.unwrap_or(0.0)
+        } else {
             g.seek_pos
                 .or_else(|| g.audio.as_ref().map(|a| a.pos()))
                 .unwrap_or(0.0)
-        } else {
-            0.0
         };
-        let total = if open {
+        let total = if !open {
+            0.0
+        } else if g.loading {
+            duration
+        } else {
             g.audio
                 .as_ref()
                 .map(|a| a.total())
                 .filter(|d| *d > 0.0)
                 .unwrap_or(duration)
-        } else {
-            0.0
         };
         json!({
             "videoId": video_id,
@@ -851,6 +856,10 @@ impl Hub {
                 Started::Failed(_) => {}
             }
         }
+        // wait_prepared returns None when a newer click won. Do not walk that row.
+        if !self.generation_is(gen) {
+            return Ok(());
+        }
         let ceiling = self.tube_and_ceiling().1;
         let picks = match innertube.audio_urls(&meta.video_id, ceiling) {
             Ok(v) => v,
@@ -987,6 +996,10 @@ impl Hub {
                 g.paused = true;
                 g.last_error = err.to_string();
                 clear_stream(&mut g);
+                // The claim left the previous decoder playing. Do not resume it under this row.
+                if let Some(a) = g.audio.as_mut() {
+                    a.unload();
+                }
                 self.play_cv.notify_all();
                 true
             }
@@ -1399,10 +1412,7 @@ fn begin_play(g: &mut Inner, idx: usize) -> Result<(Track, u64, Innertube), Stri
     g.loading = true;
     g.last_error.clear();
     g.generation += 1;
-    // Keep the output device. The next install loads into this sink.
-    if let Some(a) = g.audio.as_mut() {
-        a.unload();
-    }
+    // Keep this decoder until install replaces the sink. A cold open stays audible.
     g.seek_pos = None;
     clear_stream(g);
     Ok((g.queue[idx].clone(), g.generation, g.innertube.clone()))
@@ -1880,6 +1890,37 @@ mod tests {
             .unwrap()
             .video_id
             .eq_ignore_ascii_case("abc"));
+    }
+
+    #[test]
+    fn moved_generation_skips_the_cold_walk() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.generation = 1;
+        }
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.inflight = Some((4, "abc".into()));
+        }
+        let bump = std::sync::Arc::clone(&hub);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            bump.inner.lock().expect("player").generation = 2;
+            bump.prep_cv.notify_all();
+        });
+        let started = std::time::Instant::now();
+        let result = hub.finish_play((
+            Track::from_ids("abc", "A", "", 1),
+            1,
+            Innertube::new(),
+        ));
+        assert!(result.is_ok());
+        assert!(hub.inner.lock().expect("player").last_error.is_empty());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "cold walk started"
+        );
     }
 
     #[test]
