@@ -100,3 +100,163 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 | [`webroot/admin/index.html`](webroot/admin/index.html) | Control Panel pages |
 | [`webroot/admin/app.js`](webroot/admin/app.js) | SSE `song` + `/api/internal/now` |
 | [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
+
+Ship the snappy-playback items below in this order. Do not use a later item to hide an earlier wait.
+
+## Cold player lookup
+
+Decided. Not built.
+
+`Innertube::audio_urls` in [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) posts IOS_PRODUCER, ANDROID_VR, ANDROID, VISIONOS, then TVHTML5 when signed in, then WEB_REMIX. Unsigned non-low stops at the first plaintext 140. Signed-in does not. Low keeps looking for itag 139. `Hub::finish_play` and `fetch_prepared` both call `audio_urls`. `kick_prepare` / `wait_prepared` only cover the immediate next row, or the current row when paused with no sink.
+
+**A cold open tries the client that last succeeded, and stops once the ceiling's itag is in hand. If that client fails, the existing walk is the fallback.**
+
+- Play, Next onto a row that was not prepared, previous, and play-from-row start after one player call when that client still works.
+- Reuse `audio_urls`. Do not add a second resolver.
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`audio_urls`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) only if the remembered client has to live on `Hub`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. New assertions in the [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) tests: signed-in high stops once itag 141 is ranked; the remembered client is tried first; a failure still falls through the existing walk.
+
+Rejected. Do not bring these back:
+
+- Preloading every upcoming row
+- Stopping a signed-in high ceiling at the first plaintext 140 (that drops Premium itag 141)
+- Rewriting the Range fill in `audio.rs`
+
+## Reuse the output device
+
+Decided. Not built.
+
+`Hub::install` calls `NativeAudio::new` on every successful open. That opens a default output stream after `fetch_prepared` has already warmed the decoder.
+
+**The output stream stays open across tracks. A prepared handoff only loads the next decoder into the existing sink.**
+
+- Skip or natural advance onto a prepared row does not open a new WASAPI device.
+- Reuse `NativeAudio` for the device only. Do not change `HttpSeekBuf`, `fill_loop`, or `SeekFrom::End` handling.
+
+**Files:** [`src/ytplay/audio.rs`](src/ytplay/audio.rs) (`NativeAudio::new`, `load`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`install`). Not the Range buffer.
+
+**Tests:** `cargo test` warning-clean. No new unit test that opens WASAPI. Live check: two songs, prepared handoff, the device is not opened again between them.
+
+Rejected. Do not bring these back:
+
+- Seek-coalesce, fill-loop rewrite, interrupt-on-read, `share()` decoder, extra Range GET on decoder open
+
+## Wake the track change
+
+Decided. Not built.
+
+`Hub::run_clock` sleeps 400 ms, then `skip_delta(1, true)` when `is_ended`, and `emit_song` with the full `now()` JSON whenever `generation > 0`. Announce stays on `maybe_announce` from `finish_play` / `install` only. The song clock must not announce.
+
+**The swap starts when the sink ends. `event: song` goes out when the track, pause, or loading flag changes, not on a position tick.**
+
+- After a prepared song ends, the next row is claimed in that moment.
+- Reuse `is_ended`, `skip_delta`, `emit_song`. Leave `maybe_announce` on `finish_play`.
+
+**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`run_clock`, `emit_song`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. Existing skip / `is_ended` tests in [`src/ytplay/mod.rs`](src/ytplay/mod.rs) still pass. New assertion there: a tick that only moves position does not emit `song`. End still calls `skip_delta`.
+
+Rejected. Do not bring these back:
+
+- Polling faster and still treating that poll as the end detector
+- Announcing from the clock
+
+## Queue paint once
+
+Decided. Not built.
+
+`enqueue` calls `changed`. The queue listener in `App::new` runs `save_queue_snapshot` and `emit_queue` on every `changed`. `enqueue_seed_tracks` calls `enqueue` once per track, then `emit_queue` again. `renderQueue` sets `queueList.innerHTML` for the whole list on every `applyAdminQueue`. A single add still has to save (sqlite kv `queue`, when the list or the index changes).
+
+**A batch of adds saves and emits once. The panel updates the rows that moved instead of rebuilding the list.**
+
+- Adding a seed playlist appends the rows in one paint. Scroll and the current row stay put when only the index changes.
+- Reuse `changed`, `emit_queue`, `applyAdminQueue`. One `enqueue` (chat `!sr`, Add) still saves.
+
+**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`enqueue`, `changed`) and [`src/server.rs`](src/server.rs) (`enqueue_seed_tracks`, the queue listener) for the one-shot batch. [`webroot/admin/app.js`](webroot/admin/app.js) (`renderQueue`, `applyAdminQueue`). Not a second queue list.
+
+**Tests:** `cargo test` warning-clean. New assertion beside `queue_snapshot_rev_bumps_only_when_the_list_changes` in [`src/server.rs`](src/server.rs): a multi-track seed add bumps the queue rev once. No admin JS test file. Live check: a playlist add does not flash the list.
+
+Rejected. Do not bring these back:
+
+- Dropping the sqlite save
+- Rebuilding the list on a position tick
+
+## Volume without a config save
+
+Decided. Not built.
+
+The volume pill `input` calls `queueVolume` → `flushVolume` → `saveVolume`, which POSTs the whole config. `config_save` calls `Hub::set_volume` inside that request, then `store.update`. `volumeBusy` holds the next level until the POST returns. The knob already paints in `setVolumeUi`. The sound does not move until the save is done. `internalVolume` is the persisted field. `/api/v1/volume` also `set_volume`s and then writes sqlite in the same request.
+
+**Dragging the pill changes the sound immediately. sqlite `internalVolume` is written when the drag settles.**
+
+- Knob and sound move together. A restart still restores the last settled level.
+- Reuse `Hub::set_volume` and `internalVolume`. Apply the level before any sqlite write. Do not POST the whole config on each `input`.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`queueVolume`, `flushVolume`, `saveVolume`). [`src/server.rs`](src/server.rs) (`config_save`, the `/api/v1/volume` arm) so `set_volume` is not stuck behind the config write. Not a second volume field.
+
+**Tests:** `cargo test` warning-clean. `query_or_body_number_reads_seconds_and_volume` in [`src/server.rs`](src/server.rs) still passes. No JS test file. Live check: drag the pill, sound tracks it, restart keeps the last level.
+
+Rejected. Do not bring these back:
+
+- Skipping the save (the level must survive a restart)
+- Waiting on the config POST before `set_volume`
+
+## Local playhead
+
+Decided. Not built.
+
+The dock sets the clock from each `song` event in `applyNowPlaying` and `applyPositionFromWS`. The overlay does the same in `applyInternalSong`. Those events come from `Hub::run_clock` every 400 ms. After "Wake the track change", a position tick is no longer a `song` event, so the bar has to move on its own.
+
+**The dock and the overlay advance the bar on their own clock between server corrections. A `song` event corrects position, pause, and track.**
+
+- Pause freezes the bar. Seek lands on the dragged time and stays there until the server catches up.
+- Reuse `mayApplyPosition` and `seekHoldTarget` in the dock. Do not let the local clock yank the bar during a drag. The overlay has no seek drag. Advance and correct `applyInternalSong` from the same events. Do not add a seek hold there.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`applyNowPlaying`, `applyPositionFromWS`). [`webroot/overlay/now.js`](webroot/overlay/now.js) (`applyInternalSong`). Not a faster server poll.
+
+**Tests:** `cargo test` warning-clean (no JS suite). Live check: the bar moves smoothly, a seek drag is not pulled back, pause freezes it.
+
+Rejected. Do not bring these back:
+
+- Polling `/api/internal/now` or `event: song` faster to fake a smooth bar
+
+## Add song from the event
+
+Decided. Not built.
+
+`submitSongRequest` GETs `/api/queue` after Add, and also GETs now-playing after Play now. The queue listener already `emit_queue`s the snapshot. Play now emits `song` from `finish_play`. `sendPlayerCommand` already skips those reads when `adminEvents` is open.
+
+**Add and Play now paint from the queue and song events. No follow-up GET while the event stream is open.**
+
+- When `adminEvents` is not open, keep `refreshQueueFromProxy` and `refreshNowPlayingFromProxy`, same as `sendPlayerCommand`.
+- Reuse `applyAdminQueue` and `applyNowPlaying`.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`submitSongRequest`). Not the server.
+
+**Tests:** `cargo test` warning-clean (no JS suite). Live check: Add and Play now update the list and the dock without a second load.
+
+Rejected. Do not bring these back:
+
+- A delayed GET "just in case" while `adminEvents` is open
+
+## Prime player JS at boot
+
+Decided. Not built.
+
+`audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. The only caller is `Hub::player_script`, which the cipher page hits. Boot does not call it, so the first Play pays that download.
+
+**Boot starts that fetch once, off the play request. The first Play does not wait on a Music page download.**
+
+- Reuse `Innertube::prime`. Start it from process start ([`src/server.rs`](src/server.rs) `App::new`, or [`src/tray.rs`](src/tray.rs) next to the sig WebView boot). Do not block `handle` on it.
+- If prime fails, `audio_urls` still calls `ensure_player_js` as it does today.
+- `cargo test` constructs players and servers. Prime must not open YouTube from a test, same idea as `fetch_prepared` (`#[cfg(not(test))]` or the test stub).
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`prime`, `ensure_player_js`) only if the boot call needs a non-blocking wrapper. [`src/server.rs`](src/server.rs) or [`src/tray.rs`](src/tray.rs) for the call. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean and must not open YouTube. Live check: startup logs the prime, and the first Play does not start with a player-JS fetch.
+
+Rejected. Do not bring these back:
+
+- Calling `prime` inside `finish_play` on the thread that is trying to start audio
