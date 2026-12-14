@@ -405,3 +405,42 @@ Rejected. Do not bring these back:
 - A new theme id
 - Turning Dark's metal highlight on
 - Painting overlay Violet Glass or another room with this blue
+
+## Stage controls
+
+Decided. Not built.
+
+Overlay Stage is the canvas: checkerboard, drag and resize, top bar (grid, Snap, 720p/1080p, Copy Overlay URL), left column (theme and look, Layers). OBS `/overlay/` still follows `event: overlay`. That page stays that page.
+
+Look sliders are a native range, 88px, `accent-color: #0ff`, plus a separate number (`.stage-viz-out`) and a reset button. They are Playing, Paused, Pulse, Smoothing, Bands, and Peak fall. `pairRange` in [`webroot/stage/app.js`](webroot/stage/app.js) keeps the range and the number together. `rangeNum` finds that number as a direct child of the range's parent. Peak fall runs from -1 to 1. Closed selects are forced light (`color-scheme: light`, `#eee` / `#111`) so the open list stays readable. Short lists use that same select: seek direction (`#seekDirSelect`), visualizer style (`#vizStyle`), color direction (`#vizColorDir`). Glass, Mirror, and Snap are loose checkboxes. Grid is five checkboxes. Icons already on the page are vendored Tabler outline symbols in the sprite at the top of [`webroot/stage/index.html`](webroot/stage/index.html): `refresh`, `copy`, `check`, `grip-vertical`, `eye`, `eye-off`, `trash`, `plus`. Buttons use `<use href="#…">`.
+
+The composer in `C:\Users\Mikael\src\hesh-ups\cmd\hesh-ups\web\composer\` is the reference for the control, not the page. In `app.js` and `#inspector` in `style.css`:
+
+- `sliderRow` / `sliderPct`: one track, fill is `--p` from min to max, the typed number and unit sit on the track, the range covers the track and is not drawn (`opacity: 0`).
+- `.prop-track.menu select`: the closed select matches that track (`appearance: none`, dark type, a chevron). `:focus-within` lights the border.
+- `choiceRow`: a short set is pressed buttons (`aria-pressed`), not a select.
+- `checkRow`: the name and the checkbox share one row.
+- `icon()` is a Tabler outline glyph with `aria-hidden`. Reset is `insp-reset` plus that glyph.
+
+**Stage controls learn that. The canvas, the layers, and the top bar stay Overlay Stage.**
+
+- Each of those six sliders is one track. The fill is the fraction from min to max, including Peak fall below 0. The number sits on the track. Dragging the track moves the value. Typing the number does too. Reset stays the `refresh` glyph beside the control.
+- Reuse `pairRange`. `rangeNum` must still find the number after the markup changes. A parent-only lookup leaves the number stuck.
+- Seek direction, visualizer style, and color direction become a `choiceRow`: one pressed button, `aria-pressed`. Theme, seek style, visualizer color, and output stay selects. Their closed face matches the track. The open list must stay readable. The light-scheme comment in [`webroot/stage/style.css`](webroot/stage/style.css) is why it is light today.
+- Glass, Mirror, and Snap sit on the same row as their name. Grid stays five checks. A focused track shows a border. A focused icon button stays visible. Do not drop the outline and leave nothing.
+- New glyphs are Tabler outline symbols in that same stage sprite, drawn with `<use href="#…">`. Do not copy `icons.svg` or the `tabler-` id prefix from hesh-ups.
+- Do not take the composer layout: no inspector, collections, slots, Fire, or OBS attach. No lock button. No color picker. Theme, seek, grid, Snap, canvas size, layers, and the live overlay stay.
+- [`docs/md/stage.md`](docs/md/stage.md) still says a range has a typed number beside it. Say the number sits on the track, and that those three short lists are buttons. Bump `/stage/style.css?v=` when the CSS changes.
+
+**Files:** [`webroot/stage/index.html`](webroot/stage/index.html) (sliders, the three short lists, Glass / Mirror / Snap, the sprite). [`webroot/stage/style.css`](webroot/stage/style.css) (track, closed select, choice, check, focus). [`webroot/stage/app.js`](webroot/stage/app.js) (`pairRange`, `rangeNum`, `--p`). [`docs/md/stage.md`](docs/md/stage.md) (the range sentence). Not [`webroot/overlay/`](webroot/overlay/). Not `overlayLayout`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the hesh-ups tree.
+
+**Tests:** `cargo test` warning-clean. No stage JS test file. Live check: drag and type each slider, the fill matches, Peak fall works below 0, reset restores, the three short lists press one button, the long selects still open a readable list, Glass / Mirror / Snap still toggle, `/overlay/` still follows, and the canvas, layers, and top bar are still Overlay Stage.
+
+Rejected. Do not bring these back:
+
+- The native 88px range with `accent-color: #0ff` and a separate number box
+- A light closed select when the track is dark
+- Copying the composer page
+- Copying `icons.svg` or renaming stage symbols with a `tabler-` prefix
+- A second icon set, a lock button, or a color picker
+- Changing what a control saves
