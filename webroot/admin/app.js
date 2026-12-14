@@ -521,8 +521,12 @@ async function enqueueSeedPlaylist(playlistId) {
     });
     const payload = await readCommandEnvelope(response);
     if (seedInputFeedback) seedInputFeedback.textContent = payload.message || 'Playlist queued';
-    await loadSeedPanel();
-    refreshQueueFromProxy();
+    // The queue event paints the rows. Waiting on the seed panel kept the old list up.
+    if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
+      refreshQueueFromProxy();
+      refreshNowPlayingFromProxy();
+      loadSeedPanel();
+    }
   } catch (err) {
     if (seedInputFeedback) seedInputFeedback.textContent = err.message;
   } finally {
@@ -1855,6 +1859,8 @@ let playbackState = {
 let queueRefreshToken = 0;
 // Last queue snapshot painted. A late GET with a smaller rev is ignored.
 let queueRev = 0;
+// Song event for a row the list does not have yet. Applied with that snapshot.
+let songAheadOfQueue = null;
 // Video ids in paint order. Same keys means the track index moved, not the rows.
 let queueRowKeys = '';
 let nowPlayingRefreshToken = 0;
@@ -2926,10 +2932,24 @@ function renderQueue() {
   if (previousExpanded && !indexOnly) requestAnimationFrame(revealCurrentSong);
 }
 
+function queueListsVideo(id) {
+  const want = String(id || '').trim();
+  if (!want) return true;
+  return (playbackState.queue || []).some((item) => String(item?.videoId || '') === want);
+}
+
+function releaseSongAheadOfQueue() {
+  const pending = songAheadOfQueue;
+  if (!pending || !queueListsVideo(pending.videoId)) return;
+  songAheadOfQueue = null;
+  applySongPayload(pending);
+}
+
 function flushQueuePaint() {
   if (!queuePaintPending || queueDragActive || queueMoveInFlight) return;
   queuePaintPending = false;
   renderQueue();
+  releaseSongAheadOfQueue();
 }
 
 function applyAdminQueue(data) {
@@ -2947,6 +2967,7 @@ function applyAdminQueue(data) {
     return true;
   }
   renderQueue();
+  releaseSongAheadOfQueue();
   return true;
 }
 
@@ -3103,6 +3124,13 @@ async function refreshNowPlayingFromProxy() {
 }
 
 function applySongPayload(data) {
+  const id = String(data?.videoId || '').trim();
+  // Empty-queue seed starts the first row before the queue snapshot is out.
+  if (queueRev > 0 && id && !queueListsVideo(id)) {
+    songAheadOfQueue = data;
+    return;
+  }
+  songAheadOfQueue = null;
   applyNowPlaying(data);
   applyPositionFromWS(data && data.position);
   applyPlayerStateFromWS({

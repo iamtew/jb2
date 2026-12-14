@@ -274,9 +274,9 @@ Rejected. Do not bring these back:
 
 ## Seed add queue
 
-Decided. Not built.
+Landed. `enqueueSeedPlaylist` paints from the `queue` event. It does not wait on `loadSeedPanel` before that. A closed stream still GETs `/api/queue` and the dock, then loads the seed panel. A `song` event whose video id is missing from the list is held and applied in `applyAdminQueue` once that snapshot has the row. One `queue` emit per playlist stays (`queue_batch`). The busy bar still covers the playlist lookup.
 
-Control Panel → Seed → **Add** on a saved playlist calls `enqueueSeedPlaylist`, which POSTs `/cmd/jb/seed/enqueue` and then awaits `loadSeedPanel()` before `refreshQueueFromProxy()`. `seed_enqueue` calls `ytm::lookup_playlist_by_id` (one browse, no continuation) before any row is inserted. `enqueue_seed_tracks` holds `queue_batch`, so the queue listener (sqlite `queue` plus `emit_queue`) runs once, when the last row is in. `event: song` is not held. An empty queue starts the first seed row inside that loop (`enqueue` with `now`), so the dock can move while the list is still the old snapshot. After the rows exist, Add still waits on `GET /api/seed/status` (`seed_status` / `refresh_seed_playlist_names`) before it GETs the queue again. The queue page stays unchanged for that whole stretch. The tracks do land. The list is late. The seed busy bar (`setSeedBusy`, `#seedBusy`) already covers the lookup on the Seed page. One emit per playlist stays; that is the landed queue-paint item.
+Control Panel → Seed → **Add** on a saved playlist POSTs `/cmd/jb/seed/enqueue`. `seed_enqueue` calls `ytm::lookup_playlist_by_id` (one browse, no continuation) before any row is inserted. `enqueue_seed_tracks` holds `queue_batch`, so the queue listener (sqlite `queue` plus `emit_queue`) runs once, when the last row is in. `event: song` is still not held on the hub. The panel holds that paint until the rows are in the list. The seed event still refreshes the Seed page. One emit per playlist stays; that is the landed queue-paint item.
 
 **Add puts the playlist's tracks on the queue, and the queue list shows those rows when they are in the hub. The dock and the list stay on the same tracks.**
 
