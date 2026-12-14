@@ -274,7 +274,7 @@ Rejected. Do not bring these back:
 
 ## Seed add queue
 
-Landed. `enqueueSeedPlaylist` paints from the `queue` event. It does not wait on `loadSeedPanel` before that. A closed stream still GETs `/api/queue` and the dock, then loads the seed panel. A `song` event whose video id is missing from the list is held and applied in `applyAdminQueue` once that snapshot has the row. One `queue` emit per playlist stays (`queue_batch`). The busy bar still covers the playlist lookup.
+Landed. `enqueueSeedPlaylist` paints from the `queue` event. It does not wait on `loadSeedPanel` before that. A closed stream awaits `GET /api/queue` before the dock, then loads the seed panel. A `song` event whose video id is not in the painted list is held. `applyAdminQueue` releases it after that paint. `flushQueuePaint` releases it when a drag deferred the paint. Going idle drops the hold. One `queue` emit per playlist stays (`queue_batch`). The busy bar still covers the playlist lookup.
 
 Control Panel → Seed → **Add** on a saved playlist POSTs `/cmd/jb/seed/enqueue`. `seed_enqueue` calls `ytm::lookup_playlist_by_id` (one browse, no continuation) before any row is inserted. `enqueue_seed_tracks` holds `queue_batch`, so the queue listener (sqlite `queue` plus `emit_queue`) runs once, when the last row is in. `event: song` is still not held on the hub. The panel holds that paint until the rows are in the list. The seed event still refreshes the Seed page. One emit per playlist stays; that is the landed queue-paint item.
 
