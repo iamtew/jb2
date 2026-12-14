@@ -29,16 +29,26 @@
         throw new Error("no player script");
       }
 
+      // Names rotate every player build. Hang the current locals on _yt_player.
+      // n rewrites /n/ on a playback URL. sig is the descramble call in the
+      // format walker, before that walker encodeURIComponent's the result.
+      function playerHooks(js) {
+        const n = js.match(
+          /([A-Za-z0-9_$]+)=function\(a\)\{try\{var b=\(new g\.op\(a,!0\)\)\.get\("n"\)/
+        );
+        const sig = js.match(
+          /if\(([A-Za-z0-9_$]+)\.s\)\{var [A-Za-z0-9_$]+=[A-Za-z0-9_$]+,[A-Za-z0-9_$]+=\1\.sp,[A-Za-z0-9_$]+=([^;]+?)\1\.s\)\)/
+        );
+        if (!n || !sig) throw new Error("player sig site missing");
+        return "g.jb2n=" + n[1] + ";g.jb2sig=function(s){return " + sig[2] + "s))};";
+      }
+
       async function prime() {
         if (primed) return playerSource;
         let js = await loadPlayerJs();
-        // aQ / fXa are locals of the player IIFE. Hang them on _yt_player before it closes.
-        if (!js.includes("g.jb2aQ=aQ")) {
+        if (!js.includes("g.jb2sig=")) {
           if (!js.includes("})(_yt_player)")) throw new Error("player has no export site");
-          js = js.replace(
-            "})(_yt_player)",
-            "g.jb2aQ=aQ;g.jb2n=fXa;})(_yt_player)"
-          );
+          js = js.replace("})(_yt_player)", playerHooks(js) + "})(_yt_player)");
         }
         try {
           (0, eval)(js);
@@ -52,16 +62,15 @@
 
       window.jb2Unwrap = async function (payload) {
         await prime();
-        const aQ = window._yt_player && window._yt_player.jb2aQ;
+        const sigFn = window._yt_player && window._yt_player.jb2sig;
         const fixN = window._yt_player && window._yt_player.jb2n;
         const sIn = payload && payload.s ? String(payload.s) : "";
         const nIn = payload && payload.n ? String(payload.n) : "";
-        if (sIn && typeof aQ !== "function") throw new Error("no sig function");
+        if (sIn && typeof sigFn !== "function") throw new Error("no sig function");
         let sOut = "";
         if (sIn) {
-          const url = aQ("https://www.youtube.com/watch?v=yt", "s", sIn);
-          const got = url && typeof url.get === "function" ? url.get("s") : "";
-          sOut = got ? decodeURIComponent(got) : "";
+          const got = sigFn(sIn);
+          sOut = got ? String(got) : "";
           if (!sOut || sOut === sIn) throw new Error("sig unchanged");
         }
         let nOut = "";
