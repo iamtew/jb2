@@ -116,7 +116,7 @@ Landed.
 
 **Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`audio_urls`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) only if the remembered client has to live on `Hub`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
 
-**Tests:** `cargo test` warning-clean. New assertions in the [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) tests: signed-in high stops once itag 141 is ranked; the remembered client is tried first; a failure still falls through the existing walk.
+**Tests:** `cargo test` warning-clean. New assertions in the [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) tests: signed-in high stops once itag 141 resolves; a failed unwrap keeps walking; the remembered client is tried first; a failure still falls through the existing walk; signed out does not lead with WEB or TV.
 
 Rejected. Do not bring these back:
 
