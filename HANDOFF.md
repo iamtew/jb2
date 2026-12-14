@@ -471,3 +471,34 @@ Rejected. Do not bring these back:
 - Scanlines, a moving sweep, or the shared two-orb sheet
 - An overlay or Stage theme
 - A second theme list
+
+## Panel queue mark
+
+Decided. Not built.
+
+Control Panel Add and Play now call `submitSongRequest` in [`webroot/admin/app.js`](webroot/admin/app.js), which GETs `/cmd/jb/songrequest` with `input` and, for Play now, `now=1`. That hits `App::song_request` in [`src/server.rs`](src/server.rs). Chat `!sr` calls the same method from [`src/twitch.rs`](src/twitch.rs) with the display name. Streamer.bot calls the same URL and leaves `by` off. `Track::from_ids` is `request` with an empty `requester`, then `.requested_by`. A panel add and a Streamer.bot add with no `by` are the same row today. `queueMark` paints `user` when `requester` is set, `plant` when `role` is `seed`, and nothing otherwise. `buildItem` and `syncQueueMark` draw that glyph. The sprite already has Tabler outline `plant` and `user`. There is no control-panel symbol yet. Tabler outline `layout-dashboard` is the panel (https://tabler.io/icons, `icons/outline/layout-dashboard.svg`).
+
+**A song added from the Control Panel shows the dashboard glyph and no name. Chat still shows the user glyph and the name. Seed still shows the plant. Streamer.bot without `by` stays unmarked.**
+
+- Add and Play now, from the dock or from Search: drag handle, play, `layout-dashboard`, song name. No username.
+- Chat (`requester` set) stays the user glyph and the italic name before the song. That wins if a row somehow has both.
+- Seed stays the plant glyph and no name.
+- Streamer.bot with no `by` stays drag handle, play, song name. No glyph.
+- `submitSongRequest` is the only caller that marks the add as the panel. `App::song_request` stores that on `Track`. `queue_items` sends it as its own field. `export_queue` saves it and `restore_queue` reads it back. Do not put it in `Track.kind`, live `kind`, `role`, or `requester`.
+- Vendor that one outline symbol into the admin sprite, same shape as `plant` and `user` (one `<symbol id="layout-dashboard">`, path data, `viewBox="0 0 24 24"`). `icon()` draws it. `queueMark`, `queueMarkMarkup`, and `syncQueueMark` all know it. Bump `app.js?v=` when the script changes. Bump `style.css?v=` only if the CSS changes. Reuse `.queue-mark`. No new username style.
+- When this lands, locked behavior 2, [`docs/md/requests.md`](docs/md/requests.md), and [`docs/md/admin.md`](docs/md/admin.md) stop saying Add / Play now show the song only. The overlay third line stays `requested by Name`. Chat announce stays ` (requested by Name)`.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`submitSongRequest`, `queueMark`, `buildItem`, `syncQueueMark`). [`webroot/admin/index.html`](webroot/admin/index.html) (the `layout-dashboard` symbol, the `app.js?v=` query). [`src/server.rs`](src/server.rs) (`song_request`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`Track`, `queue_items`, `export_queue`, `restore_queue`). [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/admin.md`](docs/md/admin.md) (the Add / Play now sentence). Locked behavior 2 in this file when it lands. Not [`src/twitch.rs`](src/twitch.rs). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`docs/icons.svg`](docs/icons.svg). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. Extend `queue_kinds_follow_index_not_row_role` in [`src/ytplay/mod.rs`](src/ytplay/mod.rs): a panel row keeps position `kind` and `role` `request`, `requester` stays empty, and the panel field is set. A row with `requester` does not set it. An `as_seed()` row does not set it. No admin JS test file. Live check: Queue page, Add and Play now show the dashboard glyph and no name, a chat request still has the user glyph and an italic name, a seed row still has the plant, and the overlay third line is unchanged.
+
+Rejected. Do not bring these back:
+
+- The `settings` gear, or a symbol id `seed-icon`
+- `crown` or a second "higher power" glyph (`layout-dashboard` is the panel)
+- A user glyph, or any username, on a panel add
+- The plant glyph on a panel add
+- Marking Streamer.bot when `by` is omitted
+- Putting the panel flag into `Track.kind`, live `kind`, `role`, or `requester`
+- The whole Tabler set, or an icon font
+- Changing the overlay line or the chat announce
