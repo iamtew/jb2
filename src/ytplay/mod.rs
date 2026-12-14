@@ -112,6 +112,8 @@ struct PrepSlot {
 enum Started {
     Playing,
     Stale,
+    /// Generation moved before the decoder was attached. Caller puts it back.
+    Rejected(OpenedAudio),
     Failed(String),
 }
 
@@ -694,17 +696,22 @@ impl Hub {
         if !self.generation_is(gen) {
             return Ok(());
         }
-        if let Some(ready) = self.wait_prepared(&meta.video_id) {
-            if let Some(opened) = ready.opened {
+        if let Some(mut ready) = self.wait_prepared(&meta.video_id, gen) {
+            if let Some(opened) = ready.opened.take() {
                 crate::log(format!("speaker {} {}", opened.label, opened.via));
                 match self.install(gen, &meta, opened) {
                     Started::Playing | Started::Stale => return Ok(()),
+                    Started::Rejected(opened) => {
+                        ready.opened = Some(opened);
+                        self.restore_prepared(ready);
+                        return Ok(());
+                    }
                     Started::Failed(_) if !self.generation_is(gen) => return Ok(()),
                     Started::Failed(_) => {}
                 }
             }
             match self.open_picks(gen, &meta, ready.picks) {
-                Started::Playing | Started::Stale => return Ok(()),
+                Started::Playing | Started::Stale | Started::Rejected(_) => return Ok(()),
                 Started::Failed(_) if !self.generation_is(gen) => return Ok(()),
                 Started::Failed(_) => {}
             }
@@ -718,7 +725,7 @@ impl Hub {
             }
         };
         match self.open_picks(gen, &meta, picks) {
-            Started::Playing | Started::Stale => Ok(()),
+            Started::Playing | Started::Stale | Started::Rejected(_) => Ok(()),
             Started::Failed(e) => {
                 self.fail_play(gen, &e);
                 Err(e)
@@ -747,7 +754,7 @@ impl Hub {
             match audio::live_decode(buf) {
                 Ok(decoder) => {
                     crate::log(format!("speaker {label} {via}"));
-                    return self.install(
+                    return match self.install(
                         gen,
                         meta,
                         OpenedAudio {
@@ -757,7 +764,14 @@ impl Hub {
                             label,
                             via,
                         },
-                    );
+                    ) {
+                        // This decoder was opened for this attempt. A newer play resolves its own.
+                        Started::Rejected(opened) => {
+                            drop(opened);
+                            Started::Stale
+                        }
+                        other => other,
+                    };
                 }
                 Err(e) => {
                     crate::log(format!("speaker skip itag {itag}: {e}"));
@@ -769,18 +783,18 @@ impl Hub {
     }
 
     fn install(&self, gen: u64, meta: &Track, opened: OpenedAudio) -> Started {
-        let OpenedAudio {
-            decoder,
-            itag,
-            bitrate,
-            label,
-            via: _,
-        } = opened;
         {
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
-                return Started::Stale;
+                return Started::Rejected(opened);
             }
+            let OpenedAudio {
+                decoder,
+                itag,
+                bitrate,
+                label,
+                via: _,
+            } = opened;
             let mut audio = match NativeAudio::new(g.volume) {
                 Ok(a) => a,
                 Err(e) => return Started::Failed(e),
@@ -928,26 +942,42 @@ impl Hub {
         self.prep_cv.notify_all();
     }
 
-    /// Block only while this video's prepare is still in flight. A different row stays put.
-    fn wait_prepared(&self, video_id: &str) -> Option<Prepared> {
-        let mut slot = self.prep.lock().expect("prep");
+    /// Block only while this video's prepare is still in flight. A newer play does not take it.
+    fn wait_prepared(&self, video_id: &str, play_gen: u64) -> Option<Prepared> {
         let started = Instant::now();
         loop {
+            if !self.generation_is(play_gen) || started.elapsed() > Duration::from_secs(25) {
+                return None;
+            }
+            let mut slot = self.prep.lock().expect("prep");
             if let Some(ready) = take_prepared(&mut slot.ready, video_id) {
+                drop(slot);
+                if !self.generation_is(play_gen) {
+                    self.restore_prepared(ready);
+                    return None;
+                }
                 return Some(ready);
             }
             let waiting = slot
                 .inflight
                 .as_ref()
                 .is_some_and(|(_, id)| id.eq_ignore_ascii_case(video_id));
-            if !waiting || started.elapsed() > Duration::from_secs(25) {
+            if !waiting {
                 return None;
             }
             let (guard, _) = self
                 .prep_cv
-                .wait_timeout(slot, Duration::from_secs(25))
+                .wait_timeout(slot, Duration::from_millis(200))
                 .expect("prep");
-            slot = guard;
+            drop(guard);
+        }
+    }
+
+    fn restore_prepared(&self, prepared: Prepared) {
+        let mut slot = self.prep.lock().expect("prep");
+        if slot.ready.is_none() {
+            slot.ready = Some(prepared);
+            self.prep_cv.notify_all();
         }
     }
 
@@ -1496,6 +1526,51 @@ mod tests {
         );
         assert_eq!(prepare_target_id(&queue, Some(0), true, false, false), None);
         assert_eq!(prepare_target_id(&queue, Some(1), false, false, true), None);
+    }
+
+    #[test]
+    fn stale_play_leaves_the_prepared_row() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.generation = 2;
+        }
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.ready = Some(Prepared {
+                video_id: "AbC".into(),
+                picks: Vec::new(),
+                opened: None,
+            });
+        }
+        assert!(hub.wait_prepared("abc", 1).is_none());
+        let slot = hub.prep.lock().expect("prep");
+        assert!(slot
+            .ready
+            .as_ref()
+            .unwrap()
+            .video_id
+            .eq_ignore_ascii_case("abc"));
+    }
+
+    #[test]
+    fn current_play_takes_the_prepared_row() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.generation = 2;
+        }
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.ready = Some(Prepared {
+                video_id: "abc".into(),
+                picks: Vec::new(),
+                opened: None,
+            });
+        }
+        let got = hub.wait_prepared("ABC", 2).expect("ready");
+        assert!(got.video_id.eq_ignore_ascii_case("abc"));
+        assert!(hub.prep.lock().expect("prep").ready.is_none());
     }
 
     #[test]
