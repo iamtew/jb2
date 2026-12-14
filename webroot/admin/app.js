@@ -159,6 +159,7 @@ const youtubeSessionState = document.getElementById('youtubeSessionState');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
 const allowVideosInput = document.getElementById('allowVideos');
+let youtubeSwitchGen = 0;
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
 const twitchChatLog = document.getElementById('twitchChatLog');
@@ -1031,14 +1032,17 @@ function renderYoutubeStatus(data) {
 }
 
 async function loadYoutubePanel() {
+  const gen = youtubeSwitchGen;
   try {
     const response = await fetch('/api/internal/status');
     const payload = await response.json();
     if (!response.ok || payload.exitCode !== 0) {
       throw new Error(payload.message || 'Unable to load YouTube status');
     }
+    if (gen !== youtubeSwitchGen) return;
     renderYoutubeStatus(payload.data || {});
   } catch (err) {
+    if (gen !== youtubeSwitchGen) return;
     setYoutubeFeedback(`Failed to load: ${err.message}`);
   }
 }
@@ -1057,11 +1061,15 @@ async function saveYoutubeSwitch(body) {
 }
 
 async function onYoutubeSwitchChange(body) {
+  const gen = ++youtubeSwitchGen;
   try {
     await saveYoutubeSwitch(body);
+    if (gen !== youtubeSwitchGen) return;
     setYoutubeFeedback('Saved.');
   } catch (err) {
+    if (gen !== youtubeSwitchGen) return;
     await loadYoutubePanel();
+    if (gen !== youtubeSwitchGen) return;
     setYoutubeFeedback(err.message);
   }
 }
