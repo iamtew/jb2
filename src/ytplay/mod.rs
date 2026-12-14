@@ -80,7 +80,7 @@ struct Inner {
     volume: f32,
     /// Last non-zero percent. Mute applies 0; unmute restores this.
     last_unmuted: i32,
-    /// Playhead to publish while `audio` is taken out for a blocking seek.
+    /// Pending playhead. Wins over the device clock, including while the device is kept across a load.
     seek_pos: Option<f64>,
     audio_itag: i64,
     audio_bitrate: i64,
@@ -194,10 +194,8 @@ impl Hub {
             None => (String::new(), String::new(), String::new(), 0.0, String::new()),
         };
         let pos = g
-            .audio
-            .as_ref()
-            .map(|a| a.pos())
-            .or(g.seek_pos)
+            .seek_pos
+            .or_else(|| g.audio.as_ref().map(|a| a.pos()))
             .unwrap_or(0.0);
         let total = g
             .audio
