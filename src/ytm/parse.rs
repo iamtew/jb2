@@ -39,6 +39,8 @@ pub struct QueueEntrySummary {
     pub duration_seconds: i32,
     pub duration_label: String,
     pub display_text: String,
+    /// Byline says Song, Single, or EP. Videos and user uploads stay false.
+    pub official: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -511,20 +513,28 @@ fn direct_browse_id(renderer: &Value) -> String {
         .to_string()
 }
 
-fn type_token(byline: &str) -> &'static str {
-    let first = byline
+fn byline_head(byline: &str) -> String {
+    byline
         .split('•')
         .next()
         .unwrap_or("")
         .trim()
-        .to_ascii_lowercase();
-    match first.as_str() {
+        .to_ascii_lowercase()
+}
+
+fn type_token(byline: &str) -> &'static str {
+    match byline_head(byline).as_str() {
         "album" => "album",
         "artist" => "artist",
         "playlist" => "playlist",
         "song" | "video" | "music" | "single" | "ep" => "song",
         _ => "",
     }
+}
+
+/// Official Music song. `type_token` also maps Video onto `song` for the search list.
+fn official_song_byline(byline: &str) -> bool {
+    matches!(byline_head(byline).as_str(), "song" | "single" | "ep")
 }
 
 fn browse_id_matches(kind: &str, id: &str) -> bool {
@@ -635,8 +645,9 @@ fn is_albums_shelf(shelf: &Value) -> bool {
 pub fn lookup_from_search_payload(
     payload: &Value,
     query: &str,
+    allow_videos: bool,
 ) -> Result<(String, SongLookup), String> {
-    let entry = find_best_search_result(payload, query)
+    let entry = find_best_search_result(payload, query, allow_videos)
         .ok_or_else(|| format!("no close enough match on YouTube Music for \"{query}\""))?;
     if entry.video_id.is_empty() {
         return Err(format!(
@@ -691,14 +702,32 @@ fn find_queue_entry_for_video_id(payload: &Value, video_id: &str) -> Option<Queu
     }
 }
 
-fn find_best_search_result(payload: &Value, query: &str) -> Option<QueueEntrySummary> {
+fn find_best_search_result(
+    payload: &Value,
+    query: &str,
+    allow_videos: bool,
+) -> Option<QueueEntrySummary> {
     let entries = collect_search_results(payload, 40);
-    if entries.is_empty() {
-        return None;
+    if let Some(hit) = best_scored(&entries, query, true) {
+        return Some(hit);
     }
+    if allow_videos {
+        return best_scored(&entries, query, false);
+    }
+    None
+}
+
+fn best_scored(
+    entries: &[QueueEntrySummary],
+    query: &str,
+    official_only: bool,
+) -> Option<QueueEntrySummary> {
     let mut matched = Vec::new();
     let mut has_duration = false;
     for (i, entry) in entries.iter().enumerate() {
+        if entry.official != official_only {
+            continue;
+        }
         if let Some(score) = query_relevance_score(query, &entry.title, &entry.artist) {
             matched.push((i, score));
             if entry.duration_seconds > 0 {
@@ -803,11 +832,19 @@ fn query_relevance_score(query: &str, title: &str, artist: &str) -> Option<i32> 
             score += 5;
         }
     }
-    if query_norm == haystack || haystack.contains(&query_norm) {
+    if query_norm == haystack {
         score += 1000 + query_norm.len() as i32;
     }
     score += tokens.len() as i32 * 100;
-    Some(score)
+    // A longer title that merely contains the query used to gain 1000. Extra words lower the rank.
+    let token_set: std::collections::HashSet<&str> = tokens.iter().map(String::as_str).collect();
+    let extra = haystack
+        .split_whitespace()
+        .filter(|word| !token_set.contains(word))
+        .count() as i32;
+    score -= extra * 20;
+    // Floor keeps a loose official hit (never gonna / Never Gonna Give You Up) a match.
+    Some(score.max(1))
 }
 
 fn significant_query_tokens(normalized_query: &str) -> Vec<String> {
@@ -883,6 +920,9 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
             entry.title = extract_text_from_runs(shelf.get("title").unwrap_or(&Value::Null));
         }
         let subtitle = extract_text_from_runs(shelf.get("subtitle").unwrap_or(&Value::Null));
+        if official_song_byline(&subtitle) {
+            entry.official = true;
+        }
         if entry.artist.is_empty() {
             entry.artist = extract_artist_from_search_subtitle(&subtitle);
         }
@@ -896,6 +936,9 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
     }
     if let Some(renderer) = extract_queue_renderer_candidate(value) {
         let (flex_title, flex_artist) = extract_flex_column_metadata(renderer);
+        if official_song_byline(&flex_byline(renderer)) {
+            entry.official = true;
+        }
         if entry.title.is_empty() {
             entry.title = flex_title;
         }
@@ -935,6 +978,15 @@ fn extract_flex_column_metadata(renderer: &Value) -> (String, String) {
         .map(|c| display_artist(&extract_flex_column_text(c)))
         .unwrap_or_default();
     (title, artist)
+}
+
+fn flex_byline(renderer: &Value) -> String {
+    renderer
+        .get("flexColumns")
+        .and_then(|v| v.as_array())
+        .and_then(|columns| columns.get(1))
+        .map(extract_flex_column_text)
+        .unwrap_or_default()
 }
 
 fn extract_flex_column_text(column: &Value) -> String {
@@ -1393,6 +1445,7 @@ fn summarize_queue_entry(value: &Value) -> QueueEntrySummary {
         duration_seconds,
         duration_label: format_minutes(duration_seconds),
         display_text,
+        official: false,
     };
     entry = enrich_search_entry(value, entry);
     if entry.display_text.is_empty() {
@@ -2176,6 +2229,64 @@ mod tests {
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
         );
+        let official = query_relevance_score(
+            "beastie boys sabotage",
+            "Sabotage",
+            "Beastie Boys",
+        )
+        .expect("official song");
+        let upload = query_relevance_score(
+            "beastie boys sabotage",
+            "SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)",
+            "",
+        )
+        .expect("upload title");
+        assert!(official > upload);
+    }
+
+    #[test]
+    fn official_song_wins_unless_videos_are_allowed() {
+        let video_only = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)"),
+                    flex("Video • SunnyMedowz • 3:12")
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "fanVid" } }
+            }
+        }]);
+        let miss = lookup_from_search_payload(&video_only, "beastie boys sabotage", false)
+            .expect_err("video only");
+        assert!(miss.contains("no close enough match"));
+        let (picked, _) =
+            lookup_from_search_payload(&video_only, "beastie boys sabotage", true).expect("video");
+        assert_eq!(picked, "fanVid");
+
+        let both = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)"),
+                        flex("Video • SunnyMedowz • 3:12")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "fanVid" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Sabotage"),
+                        flex("Song • Beastie Boys • 4:05")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "official" } }
+                }
+            }
+        ]);
+        let (id, lookup) =
+            lookup_from_search_payload(&both, "beastie boys sabotage", false).expect("song");
+        assert_eq!(id, "official");
+        assert_eq!(lookup.title, "Sabotage");
+        assert_eq!(lookup.artist, "Beastie Boys");
     }
 
     #[test]

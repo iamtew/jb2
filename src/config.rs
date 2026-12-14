@@ -940,6 +940,9 @@ pub struct Config {
     /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
     #[serde(rename = "internalMusicOnly", default = "default_true")]
     pub internal_music_only: bool,
+    /// Free-text search may queue a video or user upload when no official song matches.
+    #[serde(rename = "allowVideos", default)]
+    pub allow_videos: bool,
     /// Speaker volume 0–100.
     #[serde(rename = "internalVolume", default = "default_volume")]
     pub internal_volume: i32,
@@ -978,6 +981,7 @@ impl Default for Config {
             tray_toast: true,
             internal_player: true,
             internal_music_only: true,
+            allow_videos: false,
             internal_volume: 100,
             audio_quality: String::new(),
         }
@@ -1190,6 +1194,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(b) = parsed.get("internalMusicOnly").and_then(|v| v.as_bool()) {
         cfg.internal_music_only = b;
+    }
+    if let Some(b) = parsed.get("allowVideos").and_then(|v| v.as_bool()) {
+        cfg.allow_videos = b;
     }
     if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
         cfg.internal_volume = i32::try_from(n).unwrap_or(100);
@@ -1503,6 +1510,7 @@ mod tests {
         assert!(!bare.open_admin && !bare.open_overlay);
         assert!(bare.internal_player);
         assert!(bare.internal_music_only);
+        assert!(!bare.allow_videos);
         assert!(bare.play_when_silent);
         let migrated = normalize(
             serde_json::from_value(json!({
@@ -1519,6 +1527,8 @@ mod tests {
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
         assert!(!cfg.internal_music_only);
+        apply_patch(&mut cfg, &json!({"allowVideos": true}));
+        assert!(cfg.allow_videos);
         apply_patch(&mut cfg, &json!({"internalVolume": 40}));
         assert_eq!(normalize(cfg.clone()).internal_volume, 40);
         apply_patch(&mut cfg, &json!({"audioQuality": "HIGH"}));

@@ -1,12 +1,14 @@
 # YouTube
 
-JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then **YouTube Music only** and audio quality.
+JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then **YouTube Music only**, **Allow videos and user uploads**, and audio quality.
 
 ![YouTube speaker](../img/admin-youtube.png)
 
 ## Playback
 
 **YouTube Music only** (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
+
+**Allow videos and user uploads** (`allowVideos`, default off) applies as soon as you change it. Off, a typed search queues an official Music song (Song, Single, or EP) or replies that nothing matched. On, the same word rule may pick a video or user upload when no official song matches. Pasted watch URLs still follow **YouTube Music only**.
 
 The session card shows **Premium** or **Free** once YouTube has said which account this is. Until then it shows neither.
 

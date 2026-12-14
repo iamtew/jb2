@@ -158,6 +158,7 @@ const youtubeSessionEmail = document.getElementById('youtubeSessionEmail');
 const youtubeSessionState = document.getElementById('youtubeSessionState');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
+const allowVideosInput = document.getElementById('allowVideos');
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
 const twitchChatLog = document.getElementById('twitchChatLog');
@@ -1019,6 +1020,9 @@ function renderYoutubeStatus(data) {
   if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
     internalMusicOnlyInput.checked = data.internalMusicOnly;
   }
+  if (allowVideosInput && typeof data?.allowVideos === 'boolean') {
+    allowVideosInput.checked = data.allowVideos;
+  }
   syncYoutubeDependents(signedIn);
   if (account) {
     clearInterval(youtubeSessionPoll);
@@ -1042,6 +1046,7 @@ async function loadYoutubePanel() {
 async function saveYoutubeSwitch() {
   const body = {
     internalMusicOnly: Boolean(internalMusicOnlyInput?.checked),
+    allowVideos: Boolean(allowVideosInput?.checked),
   };
   const response = await fetch('/api/config', {
     method: 'POST',
@@ -1055,15 +1060,20 @@ async function saveYoutubeSwitch() {
   await loadYoutubePanel();
 }
 
+async function onYoutubeSwitchChange() {
+  try {
+    await saveYoutubeSwitch();
+    setYoutubeFeedback('Saved.');
+  } catch (err) {
+    setYoutubeFeedback(err.message);
+  }
+}
+
 if (internalMusicOnlyInput) {
-  internalMusicOnlyInput.addEventListener('change', async () => {
-    try {
-      await saveYoutubeSwitch();
-      setYoutubeFeedback('Saved.');
-    } catch (err) {
-      setYoutubeFeedback(err.message);
-    }
-  });
+  internalMusicOnlyInput.addEventListener('change', onYoutubeSwitchChange);
+}
+if (allowVideosInput) {
+  allowVideosInput.addEventListener('change', onYoutubeSwitchChange);
 }
 
 async function saveAudioQuality(quality) {

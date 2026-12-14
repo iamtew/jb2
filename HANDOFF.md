@@ -296,7 +296,7 @@ Rejected. Do not bring these back:
 
 ## Official song first
 
-Decided. Not built.
+Landed. `allowVideos` (default off) is the Playback checkbox. Official Song / Single / EP wins. Videos wait for that switch.
 
 Free-text add is `GET /cmd/jb/songrequest` (`App::song_request`). Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all end in `Hub::search` → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. The reply stays `Added to queue: Artist - Title. #N in queue ~m:ss until play.` A miss stays `no close enough match on YouTube Music for "…"`.
 

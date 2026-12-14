@@ -485,6 +485,7 @@ Transfer-Encoding: chunked\r\n\
         let (audio_itag, audio_bitrate, audio_stream) = self.player.audio_stream();
         let cfg = self.store.get().ok();
         let music_only = cfg.as_ref().map(|c| c.internal_music_only).unwrap_or(true);
+        let allow_videos = cfg.as_ref().map(|c| c.allow_videos).unwrap_or(false);
         let stored = cfg
             .as_ref()
             .map(|c| c.audio_quality.clone())
@@ -493,6 +494,7 @@ Transfer-Encoding: chunked\r\n\
             "internalPlayer": true,
             "applied": true,
             "internalMusicOnly": music_only,
+            "allowVideos": allow_videos,
             "audioQuality": config::effective_audio_quality(&stored, session.premium),
             "signedIn": session.signed_in,
             "account": session.account,
@@ -638,7 +640,11 @@ Transfer-Encoding: chunked\r\n\
                     link_artist = sp.artist;
                     match self.player.search(&sp.query) {
                         Ok(payload) => {
-                            match ytm::lookup_from_search_payload(&payload, &sp.query) {
+                            match ytm::lookup_from_search_payload(
+                                &payload,
+                                &sp.query,
+                                cfg.allow_videos,
+                            ) {
                                 Ok(v) => v,
                                 Err(_) => {
                                     let msg = if link_title.is_empty() {
@@ -716,7 +722,11 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
                 match self.player.search(input) {
-                    Ok(payload) => match ytm::lookup_from_search_payload(&payload, input) {
+                    Ok(payload) => match ytm::lookup_from_search_payload(
+                        &payload,
+                        input,
+                        cfg.allow_videos,
+                    ) {
                         Ok(v) => v,
                         Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
                     },
