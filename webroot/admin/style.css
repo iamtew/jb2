@@ -722,6 +722,8 @@ body {
   gap: 8px;
   width: max-content;
   padding: 10px 8px;
+  /* Track length. A short window keeps Mute on screen; the thumb uses this same length. */
+  --volume-track: clamp(72px, calc(100dvh - 110px), 140px);
   /* This box only. --radius stays 0 for the rest of the panel. */
   border-radius: 8px;
   background: var(--panel-bg);
@@ -739,14 +741,14 @@ body {
   position: relative;
   align-self: center;
   width: var(--hit);
-  height: 140px;
+  height: var(--volume-track);
 }
 
 .volume-slider {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 140px;
+  width: var(--volume-track);
   height: var(--hit);
   margin: 0;
   padding: 0;
