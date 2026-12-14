@@ -1837,6 +1837,7 @@ let queueDragFromVideoId = '';
 let queueMoveInFlight = false;
 let queuePaintPending = false;
 let queueRefreshDebounceTimer = null;
+let playbackLoading = false;
 let progressStallTimer = null;
 let holdPaused = null;
 let holdUntil = 0;
@@ -2099,8 +2100,10 @@ function setAdminPaused(isPaused) {
 
 // YTMD keeps sending POSITION_CHANGED while playing and stops when paused.
 function notePlaybackProgress() {
+  if (playbackLoading) return;
   window.clearTimeout(progressStallTimer);
   progressStallTimer = window.setTimeout(() => {
+    if (playbackLoading) return;
     if (!playbackState.hasSong || playbackState.isPaused) return;
     if (!wsMaySetPaused(true)) return;
     setAdminPaused(true);
@@ -2297,11 +2300,6 @@ async function handleQueueItemAction(event) {
     button.classList.add('is-success');
     button.innerHTML = icon('check');
     setQueueActionFeedback(action === 'delete' ? 'Deleted queue item' : 'Started queue item', 'success');
-
-    window.setTimeout(() => {
-      refreshQueueFromProxy();
-      refreshNowPlayingFromProxy();
-    }, 700);
   } catch (err) {
     button.classList.remove('is-pending');
     button.classList.add('is-error');
@@ -2328,13 +2326,10 @@ async function handleClearQueue() {
       headers: { Accept: 'application/json' },
     }));
     setQueueActionFeedback('Queue cleared', 'success');
-    playbackState.queue = [];
-    playbackState.queueStatus = 'empty';
-    renderQueue();
-    window.setTimeout(() => {
+    if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
       refreshQueueFromProxy();
       refreshNowPlayingFromProxy();
-    }, 500);
+    }
   } catch (err) {
     setQueueActionFeedback(err?.message || 'Unable to clear queue', 'error');
     console.error('Clear queue failed', err);
@@ -2363,10 +2358,6 @@ async function moveQueueItem(fromIndex, toIndex, fromVideoId, toVideoId) {
       body: JSON.stringify({ toIndex, videoId: fromVideoId || '', toVideoId: toVideoId || '' }),
     }));
     setQueueActionFeedback('Moved queue item', 'success');
-    window.setTimeout(() => {
-      refreshQueueFromProxy();
-      refreshNowPlayingFromProxy();
-    }, 700);
   } catch (err) {
     setQueueActionFeedback(err?.message || 'Unable to move queue item', 'error');
     console.error('Queue move failed', err);
@@ -2789,6 +2780,10 @@ async function refreshQueueFromProxy(fromRetry = false) {
 
 function applyNowPlaying(payload) {
   const source = payload?.song ?? payload?.data?.song ?? payload?.data ?? payload;
+  if (typeof source?.loading === 'boolean') {
+    playbackLoading = source.loading;
+    if (playbackLoading) window.clearTimeout(progressStallTimer);
+  }
   const song = source?.song ?? source;
   // Do not take play/pause from PLAYER_INFO / GET /song — isPaused is stale and
   // PLAYER_INFO.isPlaying is derived from it. Use PLAYER_STATE_CHANGED + position ticks.
@@ -2875,13 +2870,10 @@ function connectNowPlaying() {
 async function sendPlayerCommand(path) {
   try {
     await fetch(path, { method: 'POST', headers: { Accept: 'application/json' } });
-    window.setTimeout(() => {
-      // WS already owns play/pause; HTTP song.isPaused is stale and was wiping the glow.
-      if (!isNowPlayingSocketOpen()) {
-        refreshNowPlayingFromProxy();
-      }
+    if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
+      refreshNowPlayingFromProxy();
       refreshQueueFromProxy();
-    }, 600);
+    }
   } catch (err) {
     output.textContent = `Control request failed: ${err.message}`;
   }
