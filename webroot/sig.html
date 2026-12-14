@@ -30,16 +30,18 @@
       }
 
       // Names rotate every player build. Hang the current locals on _yt_player.
-      // n rewrites /n/ on a playback URL. sig is the descramble call in the
-      // format walker, before that walker encodeURIComponent's the result.
+      // n rewrites /n/ on a playback URL. The URL constructor name rotates too
+      // (g.op, then g.Xo). sig is the descramble call in the format walker,
+      // before that walker puts the result on the URL.
       function playerHooks(js) {
         const n = js.match(
-          /([A-Za-z0-9_$]+)=function\(a\)\{try\{var b=\(new g\.op\(a,!0\)\)\.get\("n"\)/
+          /([A-Za-z0-9_$]+)=function\(a\)\{try\{var b=\(new g\.[A-Za-z0-9_$]+\(a,!0\)\)\.get\("n"\)/
         );
         const sig = js.match(
           /if\(([A-Za-z0-9_$]+)\.s\)\{var [A-Za-z0-9_$]+=[A-Za-z0-9_$]+,[A-Za-z0-9_$]+=\1\.sp,[A-Za-z0-9_$]+=([^;]+?)\1\.s\)\)/
         );
-        if (!n || !sig) throw new Error("player sig site missing");
+        if (!n) throw new Error("player n site missing");
+        if (!sig) throw new Error("player sig site missing");
         return "g.jb2n=" + n[1] + ";g.jb2sig=function(s){return " + sig[2] + "s))};";
       }
 

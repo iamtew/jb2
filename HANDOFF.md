@@ -6,29 +6,11 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
-### Itag 141 still plays as 140 (2026-12-14)
+### Itag 141 (fixed 2026-12-14)
 
-High is selected. Premium is on. `just run` still opens itag 140. Meat Bag played the test songs after the cipher-page patch and the terminal still logged itag 140. The patch is not the fix.
+High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched.
 
-**What.** YouTube tab **High** is itag 141 (AAC 256 kbps). The speaker line and the `just run` log show itag 140 (AAC ~131 kbps, plain).
-
-**Where.** Cipher page [`webroot/sig.html`](webroot/sig.html) (`playerHooks`, `jb2Unwrap`). Stream walk [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) `audio_urls`. First URL that decodes wins in [`src/ytplay/mod.rs`](src/ytplay/mod.rs) `open_picks`. Do not edit [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**What was tried.** Commit `1c5b5d9` stopped exporting player locals `aQ` and `fXa`. In player `web_20261208` those names are other functions. Calling `aQ` threw `sig unchanged`, WEB_REMIX itag 141 was dropped, and IOS plaintext 140 played. The patch regex-exports the current n helper (`yXa`, rewrites `/n/`) and the descramble call in the format walker (`Ae(18,8747,mp(40,4203,s))`, before `encodeURIComponent`).
-
-**Play check that does not count.** An agent `cargo run --release` used a sandbox target (`F:\Temp\cursor-sandbox-cache\...\cargo-target\release\jb2.exe`) with this repo's `webroot` and `jb2.sqlite`. That process logged `sig unwrap s_len=100` and `speaker itag 141 · AAC 260 kbps · high (Premium) web` for both ids below. Meat Bag then started JB2 with `just run` and the same songs still logged itag 140. Trust the Meat Bag terminal.
-
-**Session.** Signed in, `premium: true`, `audioQuality: high`. Store `jb2.sqlite` and `youtube.cookies` beside it. `just run` is `cargo run --release` on port 42420. Test ids: `gAdkX3_Id_E`, `svceFKmjtuA`. WEB_REMIX listed itag 141. IOS_PRODUCER had plaintext 140. ANDROID_VR and VISIONOS were `LOGIN_REQUIRED`. TVHTML5 was empty or `UNPLAYABLE`.
-
-**Read the log before editing.**
-
-- `sig unchanged` or `player sig site missing`: the cipher page is still not producing a signature. 141 never enters `audio pick`.
-- `sig unwrap s_len=` then `speaker skip itag 141` then `speaker itag 140`: a signature was applied and the 141 URL was refused. Plaintext 140 is the fallback in `open_picks`.
-- `speaker itag 141`: this bug is fixed.
-
-**Done when.** Meat Bag's own `just run` (repo `target\release`, not a sandbox cargo-target) plays both ids and the terminal shows `speaker itag 141`. `/api/internal/now` `audioItag` is 141.
-
-**Do not.** Stop a signed-in High walk on the first plaintext 140. Rewrite Range fill or `SeekFrom::End` in `audio.rs`. Treat the 2026-12-14 sandbox run as verified.
+Verified on the logged-in Premium session: `svceFKmjtuA` and `gAdkX3_Id_E` both log `speaker itag 141 · AAC 260 kbps · high (Premium) web`. `/api/internal/now` `audioItag` is 141. Snappy early-stop was not the miss: the walk reached WEB_REMIX, then the cipher page rejected the script.
 
 Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Live audio is still the play check.
 
@@ -94,7 +76,7 @@ Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in
 
 Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
 
-`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap, opened URL with no `pot`. That played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 Meat Bag's `just run` still logs itag 140 with High selected. See **Itag 141 still plays as 140** above.
+`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap, opened URL with no `pot`. That played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 the n-helper constructor was `g.Xo`, not `g.op`, so the cipher page dropped 141 until `playerHooks` stopped pinning the name. See **Itag 141 (fixed 2026-12-14)** above.
 
 ## Session
 
