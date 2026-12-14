@@ -135,6 +135,7 @@ impl App {
             if let Err(e) = saved.store.save_queue_snapshot(&raw) {
                 crate::log(format!("queue save failed: {e}"));
             }
+            saved.emit_queue();
         }));
         let announced = Arc::clone(&app);
         app.player
