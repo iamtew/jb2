@@ -126,9 +126,9 @@ Rejected. Do not bring these back:
 
 ## Reuse the output device
 
-Landed. `NativeAudio::new` opens the device once. `load` swaps the decoder on that sink. `begin_play` calls `unload` and keeps the device. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
+Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder on a new rodio sink on that same stream (`append` after `stop` waits on the callback). `begin_play` calls `unload` and keeps the device. A cpal error sets `failed`; the next `install` drops that stream and opens again. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
 
-`begin_play` unloads the decoder and keeps the device. `install` calls `NativeAudio::new` only when nothing is open yet.
+`begin_play` unloads the decoder and keeps the device. `install` calls `NativeAudio::new` only when nothing is open, or the open stream has failed.
 
 **The output stream stays open across tracks. A prepared handoff only loads the next decoder into the existing sink.**
 

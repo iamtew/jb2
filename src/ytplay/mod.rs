@@ -933,7 +933,7 @@ impl Hub {
         }
     }
 
-    /// Next row while a sink is open. The current row when paused with no sink.
+    /// Next row while a track is loaded. The current row when paused and nothing is loaded.
     fn kick_prepare(&self) {
         let target = {
             let g = self.inner.lock().expect("player");
@@ -1194,7 +1194,7 @@ fn discard_prepared_playback(
     same && !next_same
 }
 
-/// Next row while a sink is open (playing or paused). The current row when nothing is loaded yet.
+/// Next row while a track is loaded. The current row when paused and nothing is loaded yet.
 fn prepare_target_id(
     queue: &[Track],
     index: Option<usize>,
