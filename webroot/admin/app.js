@@ -2936,6 +2936,13 @@ function renderQueue() {
 function queueListsVideo(id) {
   const want = String(id || '').trim();
   if (!want) return true;
+  // The state updates before a deferred paint. The dock follows the rows on screen.
+  if (queueList) {
+    for (const el of queueList.querySelectorAll('[data-video-id]')) {
+      if (el.dataset.videoId === want) return true;
+    }
+    return false;
+  }
   return (playbackState.queue || []).some((item) => String(item?.videoId || '') === want);
 }
 
