@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261214a" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261215a" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -191,6 +191,12 @@
         <path d="M17.7 5a9 9 0 0 1 0 14" />
         <path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />
       </symbol>
+      <symbol id="volume-off" viewBox="0 0 24 24">
+        <path d="M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602a5 5 0 0 1 -.535 .464" />
+        <path d="M17.7 5a9 9 0 0 1 2.362 11.086m-1.676 2.299a9 9 0 0 1 -.686 .615" />
+        <path d="M9.069 5.054l.431 -.554a.8 .8 0 0 1 1.5 .5v2m0 4v8a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l1.294 -1.664" />
+        <path d="M3 3l18 18" />
+      </symbol>
     </svg>
     <main class="admin-shell">
       <header class="dock">
@@ -214,7 +220,10 @@
                 <div class="volume-pill-wrap">
                   <button id="volumePill" class="cmd-pill" type="button" title="Volume" aria-label="Volume" aria-expanded="false" aria-haspopup="true"><svg class="icon cmd-pill__icon" data-icon="volume" aria-hidden="true"></svg><span class="cmd-pill__label">100</span></button>
                   <div id="volumePopup" class="volume-popup" hidden>
-                    <input id="volumeSlider" type="range" min="0" max="100" step="1" value="100" aria-label="Speaker volume" />
+                    <div class="volume-slider-slot">
+                      <input id="volumeSlider" class="volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Speaker volume" />
+                    </div>
+                    <button id="volumeMute" type="button"><svg class="icon" data-icon="volume" aria-hidden="true"></svg><span class="volume-mute__label">Mute</span></button>
                   </div>
                 </div>
                 <button id="chatCmdsPill" class="cmd-pill is-need" type="button" title="Twitch isn't connected, so chat commands can't run." aria-label="Twitch isn't connected, so chat commands can't run."><svg class="icon cmd-pill__icon" data-icon="message-circle" aria-hidden="true"></svg><span class="cmd-pill__label">Needs Twitch</span></button>
@@ -683,7 +692,7 @@
 
     <script src="/vendor/pixi.min.js"></script>
     <script src="/admin/metal.js"></script>
-    <script src="/admin/app.js?v=20261214m"></script>
+    <script src="/admin/app.js?v=20261215a"></script>
     <script src="/update.js"></script>
   </body>
 </html>

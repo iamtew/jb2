@@ -169,6 +169,7 @@ const chatFormFeedback = document.getElementById('chatFormFeedback');
 const volumePill = document.getElementById('volumePill');
 const volumePopup = document.getElementById('volumePopup');
 const volumeSlider = document.getElementById('volumeSlider');
+const volumeMute = document.getElementById('volumeMute');
 const chatCmdsPill = document.getElementById('chatCmdsPill');
 const chatCmdsEnabled = document.getElementById('chatCmdsEnabled');
 const cmdCooldownRows = document.getElementById('cmdCooldownRows');
@@ -1335,19 +1336,44 @@ function clampVolume(n) {
 
 function setVolumeUi(pct) {
   const v = clampVolume(pct);
-  if (volumeSlider) volumeSlider.value = String(v);
+  if (volumeSlider) {
+    volumeSlider.value = String(v);
+    volumeSlider.style.setProperty('--seek', `${v}%`);
+  }
   if (volumePill) {
     const label = volumePill.querySelector('.cmd-pill__label');
     if (label) label.textContent = String(v);
     volumePill.title = `Volume ${v}`;
     volumePill.setAttribute('aria-label', `Volume ${v}`);
   }
+  if (volumeMute) {
+    const muted = v === 0;
+    const glyph = muted ? 'volume-off' : 'volume';
+    const word = muted ? 'Unmute' : 'Mute';
+    const text = volumeMute.querySelector('.volume-mute__label');
+    if (text) text.textContent = word;
+    volumeMute.setAttribute('aria-label', word);
+    const svg = volumeMute.querySelector('svg.icon');
+    if (svg && svg.dataset.icon !== glyph) {
+      svg.dataset.icon = glyph;
+      svg.innerHTML = iconBody(glyph);
+    }
+  }
+}
+
+function placeVolumePopup() {
+  if (!volumePopup || !volumePill || volumePopup.hidden) return;
+  // .now-playing clips overflow, so the popup is fixed to the pill.
+  const rect = volumePill.getBoundingClientRect();
+  volumePopup.style.top = `${rect.bottom + 6}px`;
+  volumePopup.style.right = `${window.innerWidth - rect.right}px`;
 }
 
 function setVolumePopupOpen(open) {
   if (!volumePopup || !volumePill) return;
   volumePopup.hidden = !open;
   volumePill.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) placeVolumePopup();
 }
 
 function queueVolume(pct, persist) {
@@ -1385,8 +1411,23 @@ async function saveVolume(pct, persist) {
   }));
 }
 
+async function toggleVolumeMute() {
+  try {
+    const payload = await readCommandEnvelope(await fetch('/cmd/ytmd/toggle-mute', {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    }));
+    const v = clampVolume(payload?.data?.volume);
+    volumeConfirmed = v;
+    setVolumeUi(v);
+  } catch (_) {
+    setVolumeUi(volumeConfirmed);
+  }
+}
+
 async function initVolumePill() {
   if (!volumePill) return;
+  setVolumeUi(volumeSlider ? volumeSlider.value : volumeConfirmed);
   try {
     const response = await fetch('/api/config');
     const payload = await response.json();
@@ -1409,6 +1450,14 @@ async function initVolumePill() {
       queueVolume(volumeSlider.value, true);
     });
   }
+  if (volumeMute) {
+    volumeMute.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleVolumeMute();
+    });
+  }
+  window.addEventListener('resize', placeVolumePopup);
+  document.addEventListener('scroll', placeVolumePopup, true);
   document.addEventListener('click', (event) => {
     if (!volumePopup || volumePopup.hidden) return;
     if (event.target.closest('.volume-pill-wrap')) return;

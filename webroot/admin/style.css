@@ -714,14 +714,16 @@ body {
 }
 
 .volume-popup {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
+  position: fixed;
   z-index: 40;
   display: flex;
-  min-width: 180px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: max-content;
+  padding: 10px 8px;
+  /* This box only. --radius stays 0 for the rest of the panel. */
+  border-radius: 8px;
   background: var(--panel-bg);
   border: 1px solid color-mix(in srgb, var(--cyan) 45%, transparent);
   box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
@@ -731,9 +733,64 @@ body {
   display: none;
 }
 
-.volume-popup input[type="range"] {
-  width: 100%;
+/* Horizontal track turned so 100 is the top. Width is the length the thumb uses.
+   A stretched native range puts 100 short of the end. */
+.volume-slider-slot {
+  position: relative;
+  align-self: center;
+  width: var(--hit);
+  height: 140px;
+}
+
+.volume-slider {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140px;
+  height: var(--hit);
   margin: 0;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.volume-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(90deg, var(--cyan) var(--seek, 0%), color-mix(in srgb, var(--text) 18%, var(--page-bg)) var(--seek, 0%));
+  border-radius: 999px;
+}
+
+.volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 0;
+}
+
+.volume-slider::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(90deg, var(--cyan) var(--seek, 0%), color-mix(in srgb, var(--text) 18%, var(--page-bg)) var(--seek, 0%));
+  border: 0;
+  border-radius: 999px;
+}
+
+.volume-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 0;
+}
+
+.volume-popup button {
+  width: 100%;
 }
 
 .dock--folded .cmd-pill {
