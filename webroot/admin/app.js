@@ -1327,6 +1327,8 @@ let volumeBusy = false;
 let volumeQueued = null;
 let volumePersist = false;
 let volumeConfirmed = 100;
+let muteBusy = false;
+let volumeWaiters = [];
 
 function clampVolume(n) {
   const v = Math.round(Number(n));
@@ -1381,8 +1383,20 @@ function queueVolume(pct, persist) {
   flushVolume();
 }
 
+function wakeVolumeWaiters() {
+  if (volumeBusy) return;
+  const pending = volumeWaiters;
+  volumeWaiters = [];
+  for (const resolve of pending) resolve();
+}
+
+function whenVolumeIdle() {
+  if (!volumeBusy) return Promise.resolve();
+  return new Promise((resolve) => volumeWaiters.push(resolve));
+}
+
 async function flushVolume() {
-  if (volumeBusy || volumeQueued == null) return;
+  if (muteBusy || volumeBusy || volumeQueued == null) return;
   const v = volumeQueued;
   const persist = volumePersist;
   volumeQueued = null;
@@ -1397,7 +1411,8 @@ async function flushVolume() {
     if (persist && volumeQueued == null) setVolumeUi(volumeConfirmed);
   }
   volumeBusy = false;
-  if (volumeQueued != null) flushVolume();
+  if (volumeQueued != null && !muteBusy) flushVolume();
+  else wakeVolumeWaiters();
 }
 
 async function saveVolume(pct, persist) {
@@ -1410,16 +1425,35 @@ async function saveVolume(pct, persist) {
 }
 
 async function toggleVolumeMute() {
+  // A drag post still in flight would land after mute and undo it.
+  if (muteBusy) return;
+  muteBusy = true;
   try {
+    await whenVolumeIdle();
+    if (volumeQueued != null) {
+      const v = volumeQueued;
+      const persist = volumePersist;
+      volumeQueued = null;
+      volumePersist = false;
+      try {
+        await saveVolume(v, persist);
+        if (persist) volumeConfirmed = v;
+      } catch (_) {
+        if (persist && volumeQueued == null) setVolumeUi(volumeConfirmed);
+      }
+    }
     const payload = await readCommandEnvelope(await fetch('/cmd/ytmd/toggle-mute', {
       method: 'POST',
       headers: { Accept: 'application/json' },
     }));
     const v = clampVolume(payload?.data?.volume);
     volumeConfirmed = v;
-    setVolumeUi(v);
+    if (volumeQueued == null) setVolumeUi(v);
   } catch (_) {
-    setVolumeUi(volumeConfirmed);
+    // Mute did not move the knob. Snapping back would undo a drag that already posted.
+  } finally {
+    muteBusy = false;
+    if (volumeQueued != null) flushVolume();
   }
 }
 
