@@ -8,12 +8,12 @@ pub mod sig;
 
 use crate::events::EventBus;
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use audio::NativeAudio;
-use innertube::Innertube;
+use innertube::{Innertube, PickedAudio};
 
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -88,18 +88,49 @@ struct Inner {
     audio_quality: String,
 }
 
+/// One resolved row. `opened` is a decoder already filling, so the next start is a sink load.
+struct Prepared {
+    video_id: String,
+    picks: Vec<PickedAudio>,
+    opened: Option<OpenedAudio>,
+}
+
+struct OpenedAudio {
+    decoder: audio::LiveStream,
+    itag: i64,
+    bitrate: i64,
+    label: String,
+    via: &'static str,
+}
+
+struct PrepSlot {
+    gen: u64,
+    inflight: Option<(u64, String)>,
+    ready: Option<Prepared>,
+}
+
+enum Started {
+    Playing,
+    Stale,
+    Failed(String),
+}
+
 pub struct Hub {
+    me: Weak<Hub>,
     inner: Mutex<Inner>,
     events: EventBus,
     queue_listener: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     track_listener: Mutex<Option<Arc<dyn Fn(Track) + Send + Sync>>>,
     /// Last video id that began playback. Same id does not announce again.
     started_id: Mutex<String>,
+    prep: Mutex<PrepSlot>,
+    prep_cv: Condvar,
 }
 
 impl Hub {
     pub fn new(events: EventBus) -> Arc<Self> {
-        let hub = Arc::new(Self {
+        let hub = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             inner: Mutex::new(Inner {
                 innertube: Innertube::new(),
                 audio: None,
@@ -121,6 +152,12 @@ impl Hub {
             queue_listener: Mutex::new(None),
             track_listener: Mutex::new(None),
             started_id: Mutex::new(String::new()),
+            prep: Mutex::new(PrepSlot {
+                gen: 0,
+                inflight: None,
+                ready: None,
+            }),
+            prep_cv: Condvar::new(),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
@@ -165,6 +202,7 @@ impl Hub {
             "title": title,
             "artist": artist,
             "paused": g.paused,
+            "loading": g.loading,
             "position": pos,
             "duration": total,
             "hasSignal": g.index.is_some(),
@@ -294,6 +332,9 @@ impl Hub {
             return self.play_at(idx);
         }
         self.emit_song();
+        if play {
+            self.kick_prepare();
+        }
         Ok(())
     }
 
@@ -512,6 +553,7 @@ impl Hub {
             g.seek_pos = None;
         }
         *self.started_id.lock().expect("started") = started;
+        self.kick_prepare();
         Ok(())
     }
 
@@ -528,6 +570,7 @@ impl Hub {
         if let Some(listener) = listener {
             listener();
         }
+        self.kick_prepare();
     }
 
     fn maybe_announce(&self, track: &Track) {
@@ -585,11 +628,14 @@ impl Hub {
             };
             (at, load)
         };
-        if let Some(load) = load {
-            // Row is in the list even if the URL fails; Play retries.
-            let _ = self.finish_play(load);
+        // The row is claimed even if the URL fails. Play retries.
+        if load.is_some() {
+            self.emit_song();
         }
         self.changed();
+        if let Some(load) = load {
+            self.spawn_finish(load);
+        }
         Ok(at)
     }
 
@@ -609,9 +655,10 @@ impl Hub {
             let mut g = self.inner.lock().expect("player");
             begin_play(&mut g, idx)?
         };
-        let result = self.finish_play(load);
+        self.emit_song();
         self.changed();
-        result
+        self.spawn_finish(load);
+        Ok(())
     }
 
     fn skip_delta(&self, delta: i32, only_if_ended: bool) -> Result<(), String> {
@@ -629,26 +676,40 @@ impl Hub {
                     pause_end(&mut g);
                     drop(g);
                     self.emit_song();
-                    self.emit_queue_refresh();
                 }
                 return Ok(());
             }
             Some(begin_play(&mut g, n as usize)?)
         };
         if let Some(load) = load {
-            let result = self.finish_play(load);
+            self.emit_song();
             self.changed();
-            result?;
+            self.spawn_finish(load);
         }
         Ok(())
     }
 
     fn finish_play(&self, load: (Track, u64, Innertube)) -> Result<(), String> {
         let (meta, gen, innertube) = load;
-        let stored = self.inner.lock().expect("player").audio_quality.clone();
-        let ceiling = innertube::AudioCeiling::from_effective(
-            crate::config::effective_audio_quality(&stored, session::snapshot().premium),
-        );
+        if !self.generation_is(gen) {
+            return Ok(());
+        }
+        if let Some(ready) = self.wait_prepared(&meta.video_id) {
+            if let Some(opened) = ready.opened {
+                crate::log(format!("speaker {} {}", opened.label, opened.via));
+                match self.install(gen, &meta, opened) {
+                    Started::Playing | Started::Stale => return Ok(()),
+                    Started::Failed(_) if !self.generation_is(gen) => return Ok(()),
+                    Started::Failed(_) => {}
+                }
+            }
+            match self.open_picks(gen, &meta, ready.picks) {
+                Started::Playing | Started::Stale => return Ok(()),
+                Started::Failed(_) if !self.generation_is(gen) => return Ok(()),
+                Started::Failed(_) => {}
+            }
+        }
+        let ceiling = self.tube_and_ceiling().1;
         let picks = match innertube.audio_urls(&meta.video_id, ceiling) {
             Ok(v) => v,
             Err(e) => {
@@ -656,31 +717,47 @@ impl Hub {
                 return Err(e);
             }
         };
-        {
-            let g = self.inner.lock().expect("player");
-            if g.generation != gen {
-                return Ok(());
+        match self.open_picks(gen, &meta, picks) {
+            Started::Playing | Started::Stale => Ok(()),
+            Started::Failed(e) => {
+                self.fail_play(gen, &e);
+                Err(e)
             }
         }
+    }
+
+    fn open_picks(&self, gen: u64, meta: &Track, picks: Vec<PickedAudio>) -> Started {
+        if !self.generation_is(gen) {
+            return Started::Stale;
+        }
         let mut last = "no playable audio URL from Innertube".to_string();
-        let mut opened = None;
         for picked in picks {
+            if !self.generation_is(gen) {
+                return Started::Stale;
+            }
+            let via = if picked.ua == innertube::UA_WEB {
+                "web"
+            } else {
+                "plain"
+            };
             let itag = picked.itag;
             let bitrate = picked.bitrate;
             let label = picked.label;
             let buf = audio::HttpSeekBuf::start(picked.url, picked.ua, 0);
             match audio::live_decode(buf) {
-                Ok(d) => {
-                    crate::log(format!(
-                        "speaker {label} {}",
-                        if picked.ua == innertube::UA_WEB {
-                            "web"
-                        } else {
-                            "plain"
-                        }
-                    ));
-                    opened = Some((d, itag, bitrate, label));
-                    break;
+                Ok(decoder) => {
+                    crate::log(format!("speaker {label} {via}"));
+                    return self.install(
+                        gen,
+                        meta,
+                        OpenedAudio {
+                            decoder,
+                            itag,
+                            bitrate,
+                            label,
+                            via,
+                        },
+                    );
                 }
                 Err(e) => {
                     crate::log(format!("speaker skip itag {itag}: {e}"));
@@ -688,24 +765,25 @@ impl Hub {
                 }
             }
         }
-        let Some((decoder, itag, bitrate, label)) = opened else {
-            self.fail_play(gen, &last);
-            return Err(last);
-        };
+        Started::Failed(last)
+    }
+
+    fn install(&self, gen: u64, meta: &Track, opened: OpenedAudio) -> Started {
+        let OpenedAudio {
+            decoder,
+            itag,
+            bitrate,
+            label,
+            via: _,
+        } = opened;
         {
             let mut g = self.inner.lock().expect("player");
             if g.generation != gen {
-                return Ok(());
+                return Started::Stale;
             }
             let mut audio = match NativeAudio::new(g.volume) {
                 Ok(a) => a,
-                Err(e) => {
-                    g.loading = false;
-                    g.paused = true;
-                    g.last_error = e.clone();
-                    clear_stream(&mut g);
-                    return Err(e);
-                }
+                Err(e) => return Started::Failed(e),
             };
             let dur = if meta.duration > 0 {
                 Some(meta.duration as f64)
@@ -713,11 +791,7 @@ impl Hub {
                 None
             };
             if let Err(e) = audio.load(decoder, dur) {
-                g.loading = false;
-                g.paused = true;
-                g.last_error = e.clone();
-                clear_stream(&mut g);
-                return Err(e);
+                return Started::Failed(e);
             }
             apply_sink(&mut audio, &g);
             g.audio = Some(audio);
@@ -728,18 +802,152 @@ impl Hub {
             g.audio_stream = label;
         }
         self.emit_song();
-        self.emit_queue_refresh();
-        self.maybe_announce(&meta);
-        Ok(())
+        self.maybe_announce(meta);
+        self.kick_prepare();
+        Started::Playing
     }
 
     fn fail_play(&self, gen: u64, err: &str) {
-        let mut g = self.inner.lock().expect("player");
-        if g.generation == gen {
-            g.loading = false;
-            g.paused = true;
-            g.last_error = err.to_string();
-            clear_stream(&mut g);
+        let matched = {
+            let mut g = self.inner.lock().expect("player");
+            if g.generation != gen {
+                false
+            } else {
+                g.loading = false;
+                g.paused = true;
+                g.last_error = err.to_string();
+                clear_stream(&mut g);
+                true
+            }
+        };
+        if matched {
+            crate::log(format!("speaker: {err}"));
+            self.emit_song();
+            self.kick_prepare();
+        }
+    }
+
+    fn generation_is(&self, gen: u64) -> bool {
+        self.inner.lock().expect("player").generation == gen
+    }
+
+    fn tube_and_ceiling(&self) -> (Innertube, innertube::AudioCeiling) {
+        let g = self.inner.lock().expect("player");
+        let ceiling = innertube::AudioCeiling::from_effective(crate::config::effective_audio_quality(
+            &g.audio_quality,
+            session::snapshot().premium,
+        ));
+        (g.innertube.clone(), ceiling)
+    }
+
+    fn spawn_finish(&self, load: (Track, u64, Innertube)) {
+        let gen = load.1;
+        let Some(hub) = self.me.upgrade() else {
+            self.fail_play(gen, "player stopped");
+            return;
+        };
+        let spawned = thread::Builder::new()
+            .name("jb2-open".into())
+            .spawn(move || {
+                let _ = hub.finish_play(load);
+            })
+            .is_ok();
+        if !spawned {
+            self.fail_play(gen, "could not start playback");
+        }
+    }
+
+    /// Next row while a sink is open. The current row when paused with no sink.
+    fn kick_prepare(&self) {
+        let target = {
+            let g = self.inner.lock().expect("player");
+            prepare_target_id(&g.queue, g.index, g.loading, g.paused, g.audio.is_some())
+        };
+        let Some(video_id) = target else {
+            return;
+        };
+        let mut slot = self.prep.lock().expect("prep");
+        if slot
+            .ready
+            .as_ref()
+            .is_some_and(|p| p.video_id.eq_ignore_ascii_case(&video_id))
+        {
+            return;
+        }
+        if slot
+            .inflight
+            .as_ref()
+            .is_some_and(|(_, id)| id.eq_ignore_ascii_case(&video_id))
+        {
+            return;
+        }
+        slot.gen = slot.gen.wrapping_add(1);
+        let gen = slot.gen;
+        slot.inflight = Some((gen, video_id.clone()));
+        slot.ready = None;
+        drop(slot);
+        self.spawn_prepare(gen, video_id);
+    }
+
+    fn spawn_prepare(&self, gen: u64, video_id: String) {
+        let Some(hub) = self.me.upgrade() else {
+            return;
+        };
+        let spawned = thread::Builder::new()
+            .name("jb2-prepare".into())
+            .spawn(move || {
+                let prepared = hub.resolve_prepared(&video_id);
+                hub.store_prepared(gen, prepared);
+            })
+            .is_ok();
+        if !spawned {
+            self.store_prepared(gen, None);
+        }
+    }
+
+    fn resolve_prepared(&self, video_id: &str) -> Option<Prepared> {
+        fetch_prepared(self, video_id)
+    }
+
+    fn store_prepared(&self, gen: u64, prepared: Option<Prepared>) {
+        let playing_same = prepared.as_ref().is_some_and(|p| {
+            let g = self.inner.lock().expect("player");
+            !g.loading
+                && g.audio.is_some()
+                && g.index
+                    .and_then(|i| g.queue.get(i))
+                    .is_some_and(|t| t.video_id.eq_ignore_ascii_case(&p.video_id))
+        });
+        let mut slot = self.prep.lock().expect("prep");
+        if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
+            slot.inflight = None;
+        }
+        if slot.gen == gen && !playing_same {
+            slot.ready = prepared;
+        }
+        self.prep_cv.notify_all();
+    }
+
+    /// Block only while this video's prepare is still in flight. A different row stays put.
+    fn wait_prepared(&self, video_id: &str) -> Option<Prepared> {
+        let mut slot = self.prep.lock().expect("prep");
+        let started = Instant::now();
+        loop {
+            if let Some(ready) = take_prepared(&mut slot.ready, video_id) {
+                return Some(ready);
+            }
+            let waiting = slot
+                .inflight
+                .as_ref()
+                .is_some_and(|(_, id)| id.eq_ignore_ascii_case(video_id));
+            if !waiting || started.elapsed() > Duration::from_secs(25) {
+                return None;
+            }
+            let (guard, _) = self
+                .prep_cv
+                .wait_timeout(slot, Duration::from_secs(25))
+                .expect("prep");
+            slot = guard;
         }
     }
 
@@ -761,10 +969,6 @@ impl Hub {
 
     fn emit_song(&self) {
         self.events.emit("song", &self.now());
-    }
-
-    fn emit_queue_refresh(&self) {
-        self.events.emit("queue", &json!({"refresh": true}));
     }
 }
 
@@ -797,6 +1001,79 @@ fn is_ended(g: &Inner) -> bool {
         && !g.loading
         && g.audio.as_ref().map(|a| a.empty()).unwrap_or(false)
         && g.index.is_some()
+}
+
+/// Some: these picks (and any warm decoder) are for this video. None: resolve again.
+fn take_prepared(slot: &mut Option<Prepared>, video_id: &str) -> Option<Prepared> {
+    match slot.take() {
+        Some(p) if p.video_id.eq_ignore_ascii_case(video_id) => Some(p),
+        Some(other) => {
+            *slot = Some(other);
+            None
+        }
+        None => None,
+    }
+}
+
+#[cfg(test)]
+fn fetch_prepared(_hub: &Hub, _video_id: &str) -> Option<Prepared> {
+    // Queue edits in unit tests must not open YouTube.
+    None
+}
+
+#[cfg(not(test))]
+fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
+    let (innertube, ceiling) = hub.tube_and_ceiling();
+    let picks = innertube.audio_urls(video_id, ceiling).ok()?;
+    let mut opened = None;
+    for picked in &picks {
+        let buf = audio::HttpSeekBuf::start(picked.url.clone(), picked.ua, 0);
+        match audio::live_decode(buf) {
+            Ok(decoder) => {
+                let via = if picked.ua == innertube::UA_WEB {
+                    "web"
+                } else {
+                    "plain"
+                };
+                crate::log(format!("speaker preload {} {via}", picked.label));
+                opened = Some(OpenedAudio {
+                    decoder,
+                    itag: picked.itag,
+                    bitrate: picked.bitrate,
+                    label: picked.label.clone(),
+                    via,
+                });
+                break;
+            }
+            Err(e) => crate::log(format!("speaker preload skip itag {}: {e}", picked.itag)),
+        }
+    }
+    Some(Prepared {
+        video_id: video_id.to_string(),
+        picks,
+        opened,
+    })
+}
+
+/// Next row while a sink is open (playing or paused). The current row when nothing is loaded yet.
+fn prepare_target_id(
+    queue: &[Track],
+    index: Option<usize>,
+    loading: bool,
+    paused: bool,
+    has_audio: bool,
+) -> Option<String> {
+    if loading {
+        return None;
+    }
+    let idx = index?;
+    if paused && !has_audio {
+        return queue.get(idx).map(|t| t.video_id.clone());
+    }
+    if has_audio {
+        return queue.get(idx + 1).map(|t| t.video_id.clone());
+    }
+    None
 }
 
 /// Claim this row before Innertube. Later loads with an older generation stop.
@@ -1177,5 +1454,63 @@ mod tests {
         assert_eq!(items[0]["requester"], "Ann");
         assert_eq!(items[0]["kind"], "current");
         assert_eq!(items[1]["requester"], "");
+    }
+
+    #[test]
+    fn prepared_pick_matches_video_or_resolves_again() {
+        let mut slot = Some(Prepared {
+            video_id: "AbC".into(),
+            picks: Vec::new(),
+            opened: None,
+        });
+        let hit = take_prepared(&mut slot, "abc").expect("match");
+        assert!(hit.video_id.eq_ignore_ascii_case("abc"));
+        assert!(slot.is_none());
+
+        let mut other = Some(Prepared {
+            video_id: "next".into(),
+            picks: Vec::new(),
+            opened: None,
+        });
+        assert!(take_prepared(&mut other, "abc").is_none());
+        assert!(other.is_some());
+    }
+
+    #[test]
+    fn prepare_target_is_next_while_playing_and_current_when_idle() {
+        let queue = vec![
+            Track::from_ids("a", "A", "", 1),
+            Track::from_ids("b", "B", "", 1),
+        ];
+        assert_eq!(
+            prepare_target_id(&queue, Some(0), false, false, true).as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            prepare_target_id(&queue, Some(0), false, true, false).as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            prepare_target_id(&queue, Some(0), false, true, true).as_deref(),
+            Some("b")
+        );
+        assert_eq!(prepare_target_id(&queue, Some(0), true, false, false), None);
+        assert_eq!(prepare_target_id(&queue, Some(1), false, false, true), None);
+    }
+
+    #[test]
+    fn now_includes_loading() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 30));
+            g.index = Some(0);
+            g.paused = false;
+            g.loading = true;
+        }
+        let now = hub.now();
+        assert_eq!(now["loading"], true);
+        assert_eq!(now["paused"], false);
+        assert_eq!(now["videoId"], "a");
     }
 }
