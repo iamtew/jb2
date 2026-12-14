@@ -226,13 +226,15 @@ impl Hub {
     #[cfg(not(test))]
     pub fn prime_player_js(&self) {
         let tube = self.inner.lock().expect("player").innertube.clone();
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("jb2-prime".into())
             .spawn(move || {
                 crate::log("player js: prime");
                 tube.prime();
-            })
-            .ok();
+            });
+        if spawned.is_err() {
+            crate::log("player js: prime did not start");
+        }
     }
 
     pub fn now(&self) -> Value {
