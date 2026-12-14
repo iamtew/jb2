@@ -355,3 +355,29 @@ Rejected. Do not bring these back:
 - Putting `Track.kind` into live `kind`
 - The whole Tabler set, or an icon font
 - Changing the overlay line or the chat announce
+
+## Volume popup
+
+Decided. Not built.
+
+The dock pill is `#volumePill`. The number is `.cmd-pill__label`, set in `setVolumeUi` from the same percent as `#volumeSlider` (`min="0"` `max="100"`). Opened, `#volumePopup` (`.volume-popup`) is a horizontal native range. The popup is `display: flex` with `min-width: 180px`. The input is only `width: 100%`. On this Windows range, the thumb is placed on the control's intrinsic width while the box is stretched, so a value of 100 sits short of the right end. The pill still reads 100. `.volume-popup` uses `border-radius: var(--radius)`, and `--radius` is 0, so the box is square. The seek bar (`.progress-bar`) already paints its own track and thumb (`appearance: none`, `--seek` fill). Mute is `POST /cmd/ytmd/toggle-mute` → `Hub::toggle_mute`. It writes sqlite `internalVolume` and, on a failed write, puts the speaker back. The reply is `volume`, `state`, and `muted`. There is no Control Panel button. The sprite already has Tabler outline `volume`. Dragging still posts `/cmd/ytmd/volume?volume=N&save=0`. Releasing posts without `save=0`. A click outside `.volume-pill-wrap` closes the popup.
+
+**The thumb sits on the value. 100 is the top of a vertical slider. Mute is a button under that slider. The popup corners are rounded.**
+
+- At 100 the thumb is at the top of the track. At 0 it is at the bottom. The fill meets the thumb. The pill number is that same value.
+- Paint the track the way `.progress-bar` does. Give the input an explicit length so the thumb math is the painted track. A native range in the flex popup brings the short thumb back, including after it is turned vertical.
+- Mute sits at the bottom of `#volumePopup`, inside `.volume-pill-wrap`, so the outside click still ignores it and does not close the popup first. `POST /cmd/ytmd/toggle-mute`. `setVolumeUi` and `volumeConfirmed` take `data.volume`. Level 0 shows Tabler outline `volume-off` (vendor one `<symbol>`, same as `volume`) and the button says Unmute. Any other level shows the existing `volume` symbol and says Mute. Mute saves. It does not send `save=0` or `POST /api/config`.
+- Round `.volume-popup` only. Leave `--radius` at 0.
+- When this lands, [`docs/md/admin.md`](docs/md/admin.md) no longer says mute has no Control Panel button. [`docs/md/internal-player.md`](docs/md/internal-player.md) and [`docs/md/youtube.md`](docs/md/youtube.md) mention the vertical popup. Bump `style.css?v=` when the CSS changes.
+
+**Files:** [`webroot/admin/index.html`](webroot/admin/index.html) (`#volumePopup`, the `volume-off` symbol). [`webroot/admin/style.css`](webroot/admin/style.css) (`.volume-popup`, the vertical track). [`webroot/admin/app.js`](webroot/admin/app.js) (`setVolumeUi`, `initVolumePill`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not `Hub::toggle_mute`. Not `--radius`. Not the seek bar's behavior.
+
+**Tests:** `cargo test` warning-clean. `toggle_mute_restores_last_nonzero` in [`src/ytplay/mod.rs`](src/ytplay/mod.rs) still passes. No admin JS test file. Live check: open the pill at 100 and the thumb is at the top; drag still moves the speaker before the save; release still restores after a restart; Mute goes to 0 and back to the previous level; the popup corners are rounded; a click outside still closes it.
+
+Rejected. Do not bring these back:
+
+- Leaving the native Windows range in the flex popup
+- A second mute path, or `save=0` on the mute button
+- Changing `--radius` for the rest of the panel
+- Putting the mute button on the dock bar
+- The whole Tabler set
