@@ -2591,15 +2591,17 @@ function updatePlaybackButtons() {
 function updateProgressBar() {
   const maxDuration = Math.max(1, playbackState.duration || 100);
   // Writing .value mid-drag cancels the thumb on WebKit. Paint fill from the live range.
-  const position = progressPointerDown
+  const live = progressPointerDown
     ? (Number(progressBar.value) || 0)
-    : Math.min(maxDuration, playbackState.position || 0);
+    : (playbackState.position || 0);
+  const position = Math.min(maxDuration, live);
   if (!progressPointerDown) {
     progressBar.max = String(maxDuration);
     progressBar.value = String(position);
   }
   progressBar.style.setProperty('--seek', `${(position / maxDuration) * 100}%`);
-  currentTime.textContent = formatTime(position);
+  // A missing duration used to pin the label at the fake 100s scale.
+  currentTime.textContent = formatTime(playbackState.duration > 0 || progressPointerDown ? position : live);
   totalTime.textContent = formatTime(playbackState.duration);
 }
 
