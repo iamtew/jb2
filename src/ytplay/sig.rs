@@ -121,7 +121,10 @@ fn run_job(
     .map_err(|_| "cipher unwrap: sig thread gone")?;
     drop(tx);
     rx.recv_timeout(Duration::from_secs(timeout_secs))
-        .map_err(|_| "cipher unwrap: timeout")?
+        .map_err(|e| match e {
+            mpsc::RecvTimeoutError::Timeout => "cipher unwrap: timeout".to_string(),
+            mpsc::RecvTimeoutError::Disconnected => "cipher unwrap: sig thread gone".to_string(),
+        })?
 }
 
 #[cfg(windows)]
