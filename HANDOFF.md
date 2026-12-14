@@ -271,3 +271,25 @@ Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after cookies are lo
 Rejected. Do not bring these back:
 
 - Calling `prime` inside `finish_play` on the thread that is trying to start audio
+
+## Seed add queue
+
+Decided. Not built.
+
+Control Panel → Seed → **Add** on a saved playlist calls `enqueueSeedPlaylist`, which POSTs `/cmd/jb/seed/enqueue` and then awaits `loadSeedPanel()` before `refreshQueueFromProxy()`. `seed_enqueue` calls `ytm::lookup_playlist_by_id` (one browse, no continuation) before any row is inserted. `enqueue_seed_tracks` holds `queue_batch`, so the queue listener (sqlite `queue` plus `emit_queue`) runs once, when the last row is in. `event: song` is not held. An empty queue starts the first seed row inside that loop (`enqueue` with `now`), so the dock can move while the list is still the old snapshot. After the rows exist, Add still waits on `GET /api/seed/status` (`seed_status` / `refresh_seed_playlist_names`) before it GETs the queue again. The queue page stays unchanged for that whole stretch. The tracks do land. The list is late. The seed busy bar (`setSeedBusy`, `#seedBusy`) already covers the lookup on the Seed page. One emit per playlist stays; that is the landed queue-paint item.
+
+**Add puts the playlist's tracks on the queue, and the queue list shows those rows when they are in the hub. The dock and the list stay on the same tracks.**
+
+- Click Add. The busy bar stays up while YouTube looks the playlist up. The queue list shows the new rows from that one `queue` event. It does not stay on the old snapshot through `loadSeedPanel`.
+- An empty queue that starts the first seed row shows that row in the list at the same time as the dock.
+- Reuse `enqueue_seed_tracks`, `queue_batch`, `emit_queue`, `applyAdminQueue`, `lookup_playlist_by_id`. One `enqueue` (chat `!sr`, the song box) still saves and emits by itself. Do not drop the sqlite save.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`enqueueSeedPlaylist`, `applyAdminQueue`). [`src/server.rs`](src/server.rs) (`seed_enqueue`, `enqueue_seed_tracks`) only if the event is still late after the panel paints it. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not a second playlist walker.
+
+**Tests:** `cargo test` warning-clean. Keep `seed_add_bumps_queue_rev_once` in [`src/server.rs`](src/server.rs): a multi-track seed add still bumps the queue rev once. No admin JS test file. Live check: Seed → Add, the queue list shows the new rows when they are in, and the dock is not on a seed row the list does not show.
+
+Rejected. Do not bring these back:
+
+- Emitting on every track so the list flashes
+- A follow-up GET of the queue while the `queue` event already has the rows
+- Preloading audio for every new seed row
