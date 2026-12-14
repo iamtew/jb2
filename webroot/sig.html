@@ -46,9 +46,12 @@
       async function prime() {
         if (primed) return playerSource;
         let js = await loadPlayerJs();
+        // slice, not replace: a player name with $$ or $& would be rewritten.
+        const site = "})(_yt_player)";
         if (!js.includes("g.jb2sig=")) {
-          if (!js.includes("})(_yt_player)")) throw new Error("player has no export site");
-          js = js.replace("})(_yt_player)", playerHooks(js) + "})(_yt_player)");
+          const at = js.lastIndexOf(site);
+          if (at < 0) throw new Error("player has no export site");
+          js = js.slice(0, at) + playerHooks(js) + site;
         }
         try {
           (0, eval)(js);
