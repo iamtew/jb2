@@ -92,12 +92,14 @@ impl Innertube {
         }
         attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
         // One player call when the last winner still works. A miss keeps the same list.
+        // WEB/TV need a session. Signed out, leave them in place so mobile stays first.
         if let Some(tag) = self.last_client.lock().ok().and_then(|slot| *slot) {
             if let Some(i) = attempts
                 .iter()
                 .position(|(_, _, ua, _)| client_tag(ua.unwrap_or(UA_WEB)) == tag)
             {
-                if i > 0 {
+                let needs_session = attempts[i].2.is_some_and(session_cdn);
+                if i > 0 && (signed_in || !needs_session) {
                     let first = attempts.remove(i);
                     attempts.insert(0, first);
                 }
@@ -1687,5 +1689,37 @@ mod tests {
         assert_eq!(picks[0].itag, 141);
         assert!(picks[0].url.contains("vr"));
         assert_eq!(take_player_calls(), ["IOS_PRODUCER", "ANDROID_VR"]);
+    }
+
+    #[test]
+    fn signed_out_does_not_lead_with_web() {
+        let _guard = ScriptGuard;
+        let tube = Innertube::new();
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios", 140)),
+                ("ANDROID_VR", plain("vr", 140)),
+                ("ANDROID", plain("android", 140)),
+                ("VISIONOS", plain("vision", 140)),
+                ("TVHTML5", plain("tv", 140)),
+                ("WEB_REMIX", plain("web", 141)),
+            ],
+        );
+        tube.audio_urls("vid", AudioCeiling::High).expect("learn");
+        assert_eq!(take_player_calls().last().copied(), Some("WEB_REMIX"));
+
+        set_player_script(
+            false,
+            vec![
+                ("WEB_REMIX", plain("web2", 140)),
+                ("IOS_PRODUCER", plain("ios2", 140)),
+            ],
+        );
+        let picks = tube
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("unsigned");
+        assert_eq!(picks[0].itag, 140);
+        assert_eq!(take_player_calls(), ["IOS_PRODUCER"]);
     }
 }
