@@ -32,7 +32,7 @@ Control Panel → Search is the full YouTube Music lookup: more hits than the do
 
 ## Queue
 
-The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. Opening it puts the current song in the middle. A later track change leaves the scroll where it is, and a playlist add updates the new rows in place. Drag a row by its handle to reorder. **Clear** asks in the Control Panel, then removes upcoming tracks. The current song and history stay. The list survives a restart. See [Requests](requests.md).
+The Queue page lists what is still coming up. It updates when JB2 sends `event: queue`. A bad read keeps the rows already on screen and tries once more. **Previous** expands tracks already played and stays on the toolbar while the list scrolls. Opening it puts the current song in the middle. A later track change leaves the scroll where it is, and a playlist add updates the new rows in place. Drag a row by its handle to reorder. **Clear** asks in the Control Panel, then stops playback and empties the queue. The dock and the overlay go idle. Pause still holds the current song. The list survives a restart. See [Requests](requests.md).
 
 JB2's list is the queue. Song requests go after the current track, after earlier requests, and before seed (the filler playlist) and radio. See [Seed](seed.md) and [Requests](requests.md).
 

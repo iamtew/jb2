@@ -249,16 +249,23 @@ impl Hub {
             ),
             None => (String::new(), String::new(), String::new(), 0.0, String::new()),
         };
-        let pos = g
-            .seek_pos
-            .or_else(|| g.audio.as_ref().map(|a| a.pos()))
-            .unwrap_or(0.0);
-        let total = g
-            .audio
-            .as_ref()
-            .map(|a| a.total())
-            .filter(|d| *d > 0.0)
-            .unwrap_or(duration);
+        let open = !video_id.is_empty();
+        let pos = if open {
+            g.seek_pos
+                .or_else(|| g.audio.as_ref().map(|a| a.pos()))
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let total = if open {
+            g.audio
+                .as_ref()
+                .map(|a| a.total())
+                .filter(|d| *d > 0.0)
+                .unwrap_or(duration)
+        } else {
+            0.0
+        };
         json!({
             "videoId": video_id,
             "title": title,
@@ -267,7 +274,7 @@ impl Hub {
             "loading": g.loading,
             "position": pos,
             "duration": total,
-            "hasSignal": g.index.is_some(),
+            "hasSignal": open,
             "requester": requester,
             "audioItag": g.audio_itag,
             "audioBitrate": g.audio_bitrate,
@@ -385,12 +392,15 @@ impl Hub {
         let retry = {
             let mut g = self.inner.lock().expect("player");
             let retry = if play {
-                if !track_loaded(&g)
-                    && g.seek_pos.is_none()
-                    && !g.loading
-                    && g.index.is_some()
-                {
-                    g.index
+                if !track_loaded(&g) && g.seek_pos.is_none() && !g.loading {
+                    match g.index.filter(|i| *i < g.queue.len()) {
+                        Some(i) => Some(i),
+                        None => {
+                            // Nothing loaded. Play does not invent a track.
+                            g.paused = true;
+                            None
+                        }
+                    }
                 } else {
                     g.paused = false;
                     if let Some(a) = g.audio.as_mut() {
@@ -533,14 +543,20 @@ impl Hub {
         Ok(())
     }
 
-    pub fn clear_upcoming(&self) {
-        let mut g = self.inner.lock().expect("player");
-        if let Some(i) = g.index {
-            g.queue.truncate(i + 1);
-        } else {
+    /// Stop and empty the list. Pause keeps a song; clear does not.
+    pub fn clear_queue(&self) {
+        {
+            let mut g = self.inner.lock().expect("player");
             g.queue.clear();
+            g.index = None;
+            stop_loaded(&mut g);
+            // A play still resolving must not load the song we just dropped.
+            g.generation = g.generation.wrapping_add(1);
+            self.play_cv.notify_all();
+            self.audio_cv.notify_all();
         }
-        drop(g);
+        self.invalidate_prepare();
+        self.emit_song();
         self.changed();
     }
 
@@ -1211,6 +1227,17 @@ fn pause_end(g: &mut Inner) {
     }
 }
 
+/// Drop the decoder. The output device stays open for the next song.
+fn stop_loaded(g: &mut Inner) {
+    g.paused = true;
+    g.loading = false;
+    g.seek_pos = None;
+    clear_stream(g);
+    if let Some(a) = g.audio.as_mut() {
+        a.unload();
+    }
+}
+
 /// Clears `Hub::audio_out` under the player lock so a waiting `install` cannot miss the wake.
 struct AudioOutGuard<'a> {
     hub: &'a Hub,
@@ -1528,6 +1555,44 @@ mod tests {
             sink_ended: false,
         };
         assert_eq!(insert_slot(&g), 2);
+    }
+
+    #[test]
+    fn clear_queue_unloads_the_player() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("old", "Old", "A", 10));
+            g.queue.push(Track::from_ids("now", "Now", "B", 20));
+            g.queue.push(Track::from_ids("next", "Next", "C", 30));
+            g.index = Some(1);
+            g.paused = false;
+            g.generation = 4;
+            g.seek_pos = Some(3.0);
+        }
+        hub.clear_queue();
+        {
+            let g = hub.inner.lock().expect("player");
+            assert!(g.queue.is_empty());
+            assert!(g.index.is_none());
+            assert!(g.paused);
+            assert!(g.seek_pos.is_none());
+            assert!(g.generation > 4);
+            assert!(!track_loaded(&g));
+        }
+        let now = hub.now();
+        assert_eq!(now["hasSignal"], false);
+        assert_eq!(now["videoId"], "");
+        assert_eq!(now["paused"], true);
+        assert_eq!(now["position"], 0.0);
+        hub.play_pause(true).expect("play");
+        assert_eq!(hub.now()["videoId"], "");
+        assert!(hub.is_silent());
+        let raw = hub.export_queue().to_string();
+        let next = Hub::new(EventBus::new());
+        next.restore_queue(&raw).unwrap();
+        assert!(next.queue_ids().is_empty());
+        assert_eq!(next.now()["hasSignal"], false);
     }
 
     #[test]

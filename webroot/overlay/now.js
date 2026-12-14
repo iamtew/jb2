@@ -20,11 +20,9 @@
   const state = {
     songDuration: 0,
     position: 0,
-    pauseFadeTimer: null,
     isPaused: true,
     loading: false,
     hasSignal: false,
-    fadeGeneration: 0,
   };
   // Wall time of the last position write. The bar adds elapsed from here between song events.
   let playheadBaseMs = 0;
@@ -35,9 +33,6 @@
     fadeOutDuration: 600,
     fadeInDuration: 180,
   };
-  // Hold last track through YTMD's between-song pause blip; retune if the desk gap feels wrong.
-  const PAUSE_COPY_GRACE_MS = 2000;
-
   let look = {
     playingOpacity: 1,
     pausedOpacity: 0.25,
@@ -144,14 +139,7 @@
     onChange();
   }
 
-  function resetPauseFade() {
-    if (state.pauseFadeTimer) {
-      clearTimeout(state.pauseFadeTimer);
-      state.pauseFadeTimer = null;
-    }
-  }
-
-  // Paused → fade + request cover. Playing → track. No WS → NO SIGNAL.
+  // Paused → fade to the paused card. Playing → track. No song → NO SIGNAL.
   function handlePlaybackState(isPaused) {
     const next = Boolean(isPaused);
     if (state.hasSignal && state.isPaused === next) {
@@ -159,29 +147,17 @@
       return;
     }
     state.isPaused = next;
-    resetPauseFade();
-    state.fadeGeneration += 1;
-    const generation = state.fadeGeneration;
-
     if (!state.hasSignal) {
       applyVisual({ duration: 0 });
       return;
     }
-
-    if (next) {
-      state.pauseFadeTimer = window.setTimeout(() => {
-        if (generation !== state.fadeGeneration) return;
-        applyVisual({ duration: timings.fadeOutDuration });
-      }, PAUSE_COPY_GRACE_MS);
-      return;
-    }
-
-    applyVisual({ duration: timings.fadeInDuration });
+    applyVisual({
+      duration: next ? timings.fadeOutDuration : timings.fadeInDuration,
+    });
   }
 
   function setHasSignal(ok) {
     state.hasSignal = Boolean(ok);
-    resetPauseFade();
     applyVisual({ duration: ok ? timings.fadeInDuration : 0 });
   }
 

@@ -1863,7 +1863,7 @@ let playheadRunning = false;
 let lastSeekSeconds = null;
 let lastSeekAt = 0;
 
-// Leftover POSITION_CHANGED / stale PLAYER_STATE_CHANGED after a click snap the glow back.
+// A click holds this state so a late song event cannot flip it back.
 const PLAYBACK_HOLD_MS = 2500;
 const SEEK_CATCHUP_S = 0.4;
 
@@ -2150,15 +2150,7 @@ function setAdminPaused(isPaused) {
 function applyPositionFromWS(position) {
   const next = Math.max(0, Number(position) || 0);
   if (!mayApplyPosition(next)) return;
-  const advanced = next > playbackState.position + 0.05;
   setPlayhead(next);
-  if (advanced && playbackState.hasSong) {
-    if (wsMaySetPaused(false)) {
-      setAdminPaused(false);
-    }
-  } else if (playbackState.hasSong) {
-    setPlayGlyph(playbackState.isPaused);
-  }
   currentTime.textContent = formatTime(playbackState.position);
   updateProgressBar();
 }
@@ -2347,7 +2339,7 @@ async function handleQueueItemAction(event) {
 
 async function handleClearQueue() {
   if (!clearQueueButton) return;
-  if (!await confirmInApp('Clear upcoming tracks? The current song and history stay.', 'Clear')) {
+  if (!await confirmInApp('Stop playback and clear the queue?', 'Clear')) {
     return;
   }
 
@@ -2981,11 +2973,35 @@ async function refreshQueueFromProxy(fromRetry = false) {
   }
 }
 
+function clearNowPlaying() {
+  clearPlaybackHold();
+  seekHoldTarget = null;
+  seekHoldServer = null;
+  playbackState.hasSong = false;
+  playbackState.isPaused = true;
+  playbackState.loading = false;
+  playbackState.position = 0;
+  playbackState.duration = 0;
+  playbackState.title = '';
+  playbackState.artist = '';
+  playbackState.videoId = '';
+  setCurrentMetaText('Waiting for a song…');
+  currentMeta?.classList.remove('is-marquee');
+  setPlayGlyph(true);
+  currentTime.textContent = '00:00';
+  totalTime.textContent = '00:00';
+  updatePlaybackButtons();
+  updateProgressBar();
+}
+
 function applyNowPlaying(payload) {
   const source = payload?.song ?? payload?.data?.song ?? payload?.data ?? payload;
   const song = source?.song ?? source;
-  // Do not take play/pause from PLAYER_INFO / GET /song — isPaused is stale and
-  // PLAYER_INFO.isPlaying is derived from it. Use PLAYER_STATE_CHANGED + position ticks.
+  // No row means the player is idle. Pause still has a song; clear does not.
+  if (song && song.hasSignal === false) {
+    clearNowPlaying();
+    return;
+  }
   const position = Number(
     payload?.position
       ?? source?.position
@@ -3016,6 +3032,10 @@ function applyNowPlaying(payload) {
     playbackState.title = nextTitle || playbackState.title;
     playbackState.artist = nextArtist || playbackState.artist;
     playbackState.videoId = nextVideoId || playbackState.videoId;
+  }
+
+  if (typeof song?.paused === 'boolean' && wsMaySetPaused(song.paused)) {
+    setAdminPaused(song.paused);
   }
 
   const metaText = `${playbackState.artist || 'Unknown artist'} • ${playbackState.title || 'Unknown title'}`;

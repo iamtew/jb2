@@ -1674,7 +1674,7 @@ Transfer-Encoding: chunked\r\n\
             return Envelope::ok_data(json!({"items": self.player.queue_items()}));
         }
         if m == "DELETE" && upstream == "/api/v1/queue" {
-            self.player.clear_upcoming();
+            self.player.clear_queue();
             self.emit_queue();
             return Envelope::ok_only("ok");
         }
