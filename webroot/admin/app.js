@@ -3026,6 +3026,7 @@ async function refreshQueueFromProxy(fromRetry = false) {
 }
 
 function clearNowPlaying() {
+  songAheadOfQueue = null;
   clearPlaybackHold();
   seekHoldTarget = null;
   seekHoldServer = null;
