@@ -8,7 +8,7 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ### Itag 141 (fixed 2026-12-14)
 
-High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched.
+High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched. A High preload with no itag 141 is dropped, so play unwraps again instead of installing that 140. Cipher jobs wait until `sig.html` has loaded.
 
 Verified on the logged-in Premium session: `svceFKmjtuA` and `gAdkX3_Id_E` both log `speaker itag 141 · AAC 260 kbps · high (Premium) web`. `/api/internal/now` `audioItag` is 141. Snappy early-stop was not the miss: the walk reached WEB_REMIX, then the cipher page rejected the script.
 
