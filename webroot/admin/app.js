@@ -1043,11 +1043,7 @@ async function loadYoutubePanel() {
   }
 }
 
-async function saveYoutubeSwitch() {
-  const body = {
-    internalMusicOnly: Boolean(internalMusicOnlyInput?.checked),
-    allowVideos: Boolean(allowVideosInput?.checked),
-  };
+async function saveYoutubeSwitch(body) {
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1060,9 +1056,9 @@ async function saveYoutubeSwitch() {
   await loadYoutubePanel();
 }
 
-async function onYoutubeSwitchChange() {
+async function onYoutubeSwitchChange(body) {
   try {
-    await saveYoutubeSwitch();
+    await saveYoutubeSwitch(body);
     setYoutubeFeedback('Saved.');
   } catch (err) {
     setYoutubeFeedback(err.message);
@@ -1070,10 +1066,18 @@ async function onYoutubeSwitchChange() {
 }
 
 if (internalMusicOnlyInput) {
-  internalMusicOnlyInput.addEventListener('change', onYoutubeSwitchChange);
+  internalMusicOnlyInput.addEventListener('change', () => {
+    onYoutubeSwitchChange({
+      internalMusicOnly: Boolean(internalMusicOnlyInput.checked),
+    });
+  });
 }
 if (allowVideosInput) {
-  allowVideosInput.addEventListener('change', onYoutubeSwitchChange);
+  allowVideosInput.addEventListener('change', () => {
+    onYoutubeSwitchChange({
+      allowVideos: Boolean(allowVideosInput.checked),
+    });
+  });
 }
 
 async function saveAudioQuality(quality) {

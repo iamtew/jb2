@@ -1529,6 +1529,8 @@ mod tests {
         assert!(!cfg.internal_music_only);
         apply_patch(&mut cfg, &json!({"allowVideos": true}));
         assert!(cfg.allow_videos);
+        apply_patch(&mut cfg, &json!({"internalMusicOnly": true}));
+        assert!(cfg.allow_videos);
         apply_patch(&mut cfg, &json!({"internalVolume": 40}));
         assert_eq!(normalize(cfg.clone()).internal_volume, 40);
         apply_patch(&mut cfg, &json!({"audioQuality": "HIGH"}));
