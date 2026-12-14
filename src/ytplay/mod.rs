@@ -310,6 +310,8 @@ impl Hub {
                     "videoId": t.video_id,
                     "queueIndex": i,
                     "kind": kind,
+                    // Track.kind. Live `kind` stays the position. sqlite still stores this under `kind`.
+                    "role": t.kind,
                     "duration": t.duration,
                     "requester": t.requester
                 })
@@ -1754,13 +1756,16 @@ mod tests {
         let hub = Hub::new(EventBus::new());
         {
             let mut g = hub.inner.lock().expect("player");
-            g.queue.push(Track::from_ids("same", "A", "", 1));
+            g.queue.push(Track::from_ids("same", "A", "", 1).requested_by("Ann"));
             g.queue.push(Track::from_ids("same", "B", "", 1).as_seed());
             g.index = Some(1);
         }
         let items = hub.queue_items();
         assert_eq!(items[0]["kind"], "previous");
         assert_eq!(items[1]["kind"], "current");
+        assert_eq!(items[0]["role"], "request");
+        assert_eq!(items[1]["role"], "seed");
+        assert_eq!(items[0]["requester"], "Ann");
         assert_eq!(items[0]["videoId"], items[1]["videoId"]);
         assert_eq!(items[1]["title"], "B");
     }

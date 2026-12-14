@@ -2657,6 +2657,63 @@ function queueArtistName(item) {
   return a;
 }
 
+function queueSongLabel(item) {
+  const name = [queueArtistName(item), item?.title].filter(Boolean).join(' - ');
+  return name || 'Untitled';
+}
+
+// Seed: plant. Someone asked: user glyph and their name. Panel add: song only.
+function queueMark(item) {
+  const by = String(item?.requester || '').trim();
+  if (by) return { glyph: 'user', name: by };
+  if (item?.role === 'seed') return { glyph: 'plant', name: '' };
+  return { glyph: '', name: '' };
+}
+
+function queueMarkMarkup(item) {
+  const mark = queueMark(item);
+  const glyph = mark.glyph
+    ? `<span class="queue-mark" data-icon="${mark.glyph}" aria-hidden="true">${icon(mark.glyph)}</span>`
+    : '';
+  const who = mark.name ? `<span class="queue-who">${escapeHtml(mark.name)}</span>` : '';
+  return glyph + who;
+}
+
+function syncQueueMark(row, item) {
+  const mark = queueMark(item);
+  const line = row.querySelector('.queue-row');
+  if (!line) return;
+  let glyph = line.querySelector('.queue-mark');
+  if (mark.glyph) {
+    if (!glyph) {
+      glyph = document.createElement('span');
+      glyph.className = 'queue-mark';
+      glyph.setAttribute('aria-hidden', 'true');
+      const play = line.querySelector('.queue-action-btn--play');
+      if (play) play.after(glyph);
+      else line.prepend(glyph);
+    }
+    if (glyph.dataset.icon !== mark.glyph) {
+      glyph.dataset.icon = mark.glyph;
+      glyph.innerHTML = icon(mark.glyph);
+    }
+  } else if (glyph) {
+    glyph.remove();
+  }
+  let who = line.querySelector('.queue-who');
+  if (mark.name) {
+    if (!who) {
+      who = document.createElement('span');
+      who.className = 'queue-who';
+      const meta = line.querySelector('.queue-meta');
+      if (meta) meta.before(who);
+    }
+    if (who.textContent !== mark.name) who.textContent = mark.name;
+  } else if (who) {
+    who.remove();
+  }
+}
+
 function renderQueue() {
   if (!queueList) return;
   // A toast or a track change during a drag waits. dragend / the move flush paints it.
@@ -2709,9 +2766,7 @@ function renderQueue() {
   const previousExpanded = previousItems.length > 0 && previousQueueExpanded;
 
   const buildItem = (item, kind) => {
-    const by = String(item?.requester || '').trim();
-    const name = [queueArtistName(item), item.title].filter(Boolean).join(' - ');
-    const displayText = escapeHtml(by ? `${name} · ${by}` : name);
+    const displayText = escapeHtml(queueSongLabel(item));
     const classes = [`queue-item`, kind === 'current' ? 'is-current' : '', kind === 'previous' ? 'is-previous' : ''].filter(Boolean).join(' ');
     const currentId = kind === 'current' ? ' id="queue-now"' : '';
     const queueIndex = Number.isFinite(item?.queueIndex) ? item.queueIndex : '';
@@ -2736,7 +2791,8 @@ function renderQueue() {
         <div class="queue-row">
           ${dragHandle}
           <button class="queue-action-btn queue-action-btn--play" type="button" data-queue-action="play" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Play from queue"${actionsDisabled ? ' disabled' : ''}>${icon('player-play')}</button>
-          <div class="queue-meta">${displayText || 'Untitled'}</div>
+          ${queueMarkMarkup(item)}
+          <div class="queue-meta">${displayText}</div>
           ${durationMarkup}
           <div class="queue-actions">
             <button class="queue-action-btn queue-action-btn--delete" type="button" data-queue-action="delete" data-queue-index="${queueIndex}" data-video-id="${videoId}" aria-label="Delete from queue"${actionsDisabled ? ' disabled' : ''}>${icon('x')}</button>
@@ -2792,11 +2848,10 @@ function renderQueue() {
       el.classList.toggle('is-previous', kind === 'previous');
       if (kind === 'current') el.id = 'queue-now';
       else if (el.id === 'queue-now') el.removeAttribute('id');
-      const by = String(item?.requester || '').trim();
-      const name = [queueArtistName(item), item.title].filter(Boolean).join(' - ');
-      const text = by ? `${name} · ${by}` : (name || 'Untitled');
+      const text = queueSongLabel(item);
       const meta = el.querySelector('.queue-meta');
       if (meta && meta.textContent !== text) meta.textContent = text;
+      syncQueueMark(el, item);
       let duration = Number(item?.duration);
       if (!(duration > 0) && kind === 'current') duration = Number(playbackState.duration);
       let dur = el.querySelector('.queue-duration');

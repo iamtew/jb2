@@ -1692,6 +1692,8 @@ pre {
 }
 
 .queue-list .queue-item.is-previous .queue-meta,
+.queue-list .queue-item.is-previous .queue-who,
+.queue-list .queue-item.is-previous .queue-mark,
 .queue-list .queue-item.is-previous .queue-duration {
   color: color-mix(in srgb, var(--muted) 72%, var(--page-bg));
 }
@@ -1753,6 +1755,24 @@ body.is-queue-dragging .queue-item.queue-append {
 .queue-list.is-reordering {
   pointer-events: none;
   opacity: 0.72;
+}
+
+.queue-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+.queue-who {
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85em;
+  font-style: italic;
+  color: var(--muted);
 }
 
 .queue-meta {
