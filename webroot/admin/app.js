@@ -1854,6 +1854,8 @@ let scrubOrigin = null;
 let ignoreSeekChange = false;
 let seekHoldTarget = null;
 let seekHoldUntil = 0;
+// Last server position rejected while a seek is held. Applied if the hold expires.
+let seekHoldServer = null;
 // Wall time of the last position write. The bar adds elapsed from here between song events.
 let playheadBaseMs = 0;
 // False after a held frame, so the next running frame does not bank the pause.
@@ -1870,13 +1872,26 @@ function mayApplyPosition(next) {
   if (seekHoldTarget == null) return true;
   if (Date.now() >= seekHoldUntil) {
     seekHoldTarget = null;
+    seekHoldServer = null;
     return true;
   }
   if (Math.abs(next - seekHoldTarget) <= SEEK_CATCHUP_S) {
     seekHoldTarget = null;
+    seekHoldServer = null;
     return true;
   }
+  seekHoldServer = next;
   return false;
+}
+
+function expireSeekHold() {
+  if (progressPointerDown) return;
+  if (seekHoldTarget == null || Date.now() < seekHoldUntil) return;
+  seekHoldTarget = null;
+  if (seekHoldServer == null) return;
+  setPlayhead(seekHoldServer);
+  seekHoldServer = null;
+  updateProgressBar();
 }
 
 // Pause, loading, a drag, and a seek the server has not caught hold the clock.
@@ -1895,6 +1910,7 @@ function setPlayhead(position) {
 
 function startPlayhead() {
   const tick = () => {
+    expireSeekHold();
     if (playheadHeld()) {
       playheadRunning = false;
     } else if (!playheadRunning) {
@@ -3271,6 +3287,7 @@ async function seekToPosition(seconds) {
   lastSeekSeconds = targetSeconds;
   lastSeekAt = Date.now();
   setPlayhead(targetSeconds);
+  seekHoldServer = null;
   seekHoldTarget = targetSeconds;
   seekHoldUntil = Date.now() + PLAYBACK_HOLD_MS;
   updateProgressBar();
