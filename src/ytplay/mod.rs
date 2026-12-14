@@ -447,8 +447,9 @@ impl Hub {
                 return Ok(());
             }
             g.seek_pos = Some(seconds);
-            // No track yet: leave the device in place and let install apply seek_pos.
-            let audio = if track_loaded(&g) {
+            // No claimed decoder yet, or a switch is still playing the previous
+            // song: leave that device. install applies seek_pos to the new row.
+            let audio = if seek_holds_device(g.loading, track_loaded(&g)) {
                 self.audio_out.store(true, Ordering::SeqCst);
                 g.audio.take()
             } else {
@@ -1291,6 +1292,12 @@ fn track_loaded(g: &Inner) -> bool {
     g.audio.as_ref().is_some_and(|a| a.has_track())
 }
 
+/// Scrub the open decoder. A loading switch keeps the previous song in that
+/// decoder, so the scrub waits for the claimed row.
+fn seek_holds_device(loading: bool, loaded: bool) -> bool {
+    loaded && !loading
+}
+
 fn apply_sink(audio: &mut NativeAudio, volume: f32, paused: bool) {
     audio.set_volume(volume);
     if paused {
@@ -2044,6 +2051,28 @@ mod tests {
         let slot = hub.prep.lock().expect("prep");
         assert_eq!(slot.ready.len(), 1);
         assert!(slot.ready[0].video_id.eq_ignore_ascii_case("prev"));
+    }
+
+    #[test]
+    fn seek_during_load_keeps_the_target() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 90));
+            g.index = Some(0);
+            g.paused = false;
+            g.loading = true;
+            g.generation = 3;
+        }
+        hub.seek(12.0).expect("seek");
+        let g = hub.inner.lock().expect("player");
+        assert!(g.loading);
+        assert_eq!(g.seek_pos, Some(12.0));
+        drop(g);
+        assert_eq!(hub.now()["position"], 12.0);
+        assert!(!seek_holds_device(true, true));
+        assert!(seek_holds_device(false, true));
+        assert!(!seek_holds_device(false, false));
     }
 
     #[test]
