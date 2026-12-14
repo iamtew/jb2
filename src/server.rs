@@ -2531,6 +2531,43 @@ mod tests {
     }
 
     #[test]
+    fn volume_drag_skips_sqlite_until_settle() {
+        use crate::config::Store;
+        use crate::server::App;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-vol-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, std::path::PathBuf::from("webroot"));
+        let skip = vec![
+            ("volume".to_string(), "37".to_string()),
+            ("save".to_string(), "0".to_string()),
+        ];
+        let preview = app.handle_internal_cmd("POST", "/api/v1/volume", &skip, b"");
+        assert_eq!(preview.exit_code, 0);
+        assert_eq!(
+            preview
+                .data
+                .as_ref()
+                .and_then(|d| d.get("volume"))
+                .and_then(|v| v.as_i64()),
+            Some(37)
+        );
+        assert_eq!(app.store.get().expect("cfg").internal_volume, 100);
+        let settle = vec![("volume".to_string(), "37".to_string())];
+        let saved = app.handle_internal_cmd("POST", "/api/v1/volume", &settle, b"");
+        assert_eq!(saved.exit_code, 0);
+        assert_eq!(app.store.get().expect("cfg").internal_volume, 37);
+    }
+
+    #[test]
     fn patch_queue_play_reads_video_id() {
         assert_eq!(
             patch_queue_play_id(br#"{"index":2,"videoId":"abc"}"#).as_deref(),
