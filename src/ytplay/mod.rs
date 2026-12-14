@@ -924,19 +924,23 @@ impl Hub {
     }
 
     fn store_prepared(&self, gen: u64, prepared: Option<Prepared>) {
-        let playing_same = prepared.as_ref().is_some_and(|p| {
+        let discard = prepared.as_ref().is_some_and(|p| {
             let g = self.inner.lock().expect("player");
-            !g.loading
-                && g.audio.is_some()
-                && g.index
-                    .and_then(|i| g.queue.get(i))
-                    .is_some_and(|t| t.video_id.eq_ignore_ascii_case(&p.video_id))
+            let current = g
+                .index
+                .and_then(|i| g.queue.get(i))
+                .map(|t| t.video_id.as_str());
+            let next = g
+                .index
+                .and_then(|i| g.queue.get(i + 1))
+                .map(|t| t.video_id.as_str());
+            discard_prepared_playback(current, next, &p.video_id, g.loading, g.audio.is_some())
         });
         let mut slot = self.prep.lock().expect("prep");
         if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
             slot.inflight = None;
         }
-        if slot.gen == gen && !playing_same {
+        if slot.gen == gen && !discard {
             slot.ready = prepared;
         }
         self.prep_cv.notify_all();
@@ -1083,6 +1087,22 @@ fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
         picks,
         opened,
     })
+}
+
+/// Drop a preload of the row already playing. Keep it when that video is also next.
+fn discard_prepared_playback(
+    current: Option<&str>,
+    next: Option<&str>,
+    prepared_id: &str,
+    loading: bool,
+    has_audio: bool,
+) -> bool {
+    if loading || !has_audio {
+        return false;
+    }
+    let same = current.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id));
+    let next_same = next.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id));
+    same && !next_same
 }
 
 /// Next row while a sink is open (playing or paused). The current row when nothing is loaded yet.
@@ -1571,6 +1591,15 @@ mod tests {
         let got = hub.wait_prepared("ABC", 2).expect("ready");
         assert!(got.video_id.eq_ignore_ascii_case("abc"));
         assert!(hub.prep.lock().expect("prep").ready.is_none());
+    }
+
+    #[test]
+    fn duplicate_next_row_keeps_its_preload() {
+        assert!(discard_prepared_playback(Some("a"), Some("b"), "a", false, true));
+        assert!(!discard_prepared_playback(Some("a"), Some("a"), "A", false, true));
+        assert!(!discard_prepared_playback(Some("a"), Some("b"), "a", true, true));
+        assert!(!discard_prepared_playback(Some("a"), Some("b"), "b", false, true));
+        assert!(!discard_prepared_playback(Some("a"), None, "a", false, false));
     }
 
     #[test]
