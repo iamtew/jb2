@@ -1837,8 +1837,6 @@ let queueDragFromVideoId = '';
 let queueMoveInFlight = false;
 let queuePaintPending = false;
 let queueRefreshDebounceTimer = null;
-let playbackLoading = false;
-let progressStallTimer = null;
 let holdPaused = null;
 let holdUntil = 0;
 let holdExpireTimer = null;
@@ -1848,8 +1846,6 @@ let seekHoldUntil = 0;
 let lastSeekSeconds = null;
 let lastSeekAt = 0;
 
-// YTMD position ticks are often ~1s; keep headroom so we don't false-pause between ticks.
-const PROGRESS_STALL_MS = 1800;
 // Leftover POSITION_CHANGED / stale PLAYER_STATE_CHANGED after a click snap the glow back.
 const PLAYBACK_HOLD_MS = 2500;
 const SEEK_CATCHUP_S = 0.4;
@@ -1875,10 +1871,6 @@ function holdPlayback(paused) {
   holdExpireTimer = window.setTimeout(() => {
     holdPaused = null;
     holdUntil = 0;
-    // Play click does not stall immediately; if no confirming tick, stall after the hold.
-    if (!paused && playbackState.hasSong && !playbackState.isPaused) {
-      notePlaybackProgress();
-    }
   }, PLAYBACK_HOLD_MS);
 }
 
@@ -2061,14 +2053,8 @@ function startAdminEvents() {
     applyAdminQueue(data);
   });
   onAdminEvent('song', (data) => {
-    applyNowPlaying(data);
-    applyPositionFromWS(data.position);
-    applyPlayerStateFromWS({
-      isPaused: Boolean(data.paused),
-      isPlaying: !data.paused,
-      position: data.position,
-    });
-    applyYoutubeSpeaker(data);
+    // `paused` on this event is the play state. A quiet playhead is not a pause.
+    applySongPayload(data);
     const paused = Boolean(data.paused);
     if (paused && !youtubeStatusOnPause) loadYoutubePanel();
     youtubeStatusOnPause = paused;
@@ -2098,18 +2084,6 @@ function setAdminPaused(isPaused) {
   updatePlaybackButtons();
 }
 
-// YTMD keeps sending POSITION_CHANGED while playing and stops when paused.
-function notePlaybackProgress() {
-  if (playbackLoading) return;
-  window.clearTimeout(progressStallTimer);
-  progressStallTimer = window.setTimeout(() => {
-    if (playbackLoading) return;
-    if (!playbackState.hasSong || playbackState.isPaused) return;
-    if (!wsMaySetPaused(true)) return;
-    setAdminPaused(true);
-  }, PROGRESS_STALL_MS);
-}
-
 function applyPositionFromWS(position) {
   const next = Math.max(0, Number(position) || 0);
   if (!mayApplyPosition(next)) return;
@@ -2118,7 +2092,6 @@ function applyPositionFromWS(position) {
   if (advanced && playbackState.hasSong) {
     if (wsMaySetPaused(false)) {
       setAdminPaused(false);
-      notePlaybackProgress();
     }
   } else if (playbackState.hasSong) {
     setPlayGlyph(playbackState.isPaused);
@@ -2142,11 +2115,6 @@ function applyPlayerStateFromWS(data) {
   if (isPaused === null) return;
   if (wsMaySetPaused(isPaused)) {
     setAdminPaused(isPaused);
-    if (!isPaused) {
-      notePlaybackProgress();
-    } else {
-      window.clearTimeout(progressStallTimer);
-    }
   }
   if (data.position != null) {
     const next = Math.max(0, Number(data.position) || 0);
@@ -2780,10 +2748,6 @@ async function refreshQueueFromProxy(fromRetry = false) {
 
 function applyNowPlaying(payload) {
   const source = payload?.song ?? payload?.data?.song ?? payload?.data ?? payload;
-  if (typeof source?.loading === 'boolean') {
-    playbackLoading = source.loading;
-    if (playbackLoading) window.clearTimeout(progressStallTimer);
-  }
   const song = source?.song ?? source;
   // Do not take play/pause from PLAYER_INFO / GET /song — isPaused is stale and
   // PLAYER_INFO.isPlaying is derived from it. Use PLAYER_STATE_CHANGED + position ticks.
@@ -2858,11 +2822,22 @@ async function refreshNowPlayingFromProxy() {
   }
 }
 
+function applySongPayload(data) {
+  applyNowPlaying(data);
+  applyPositionFromWS(data && data.position);
+  applyPlayerStateFromWS({
+    isPaused: Boolean(data && data.paused),
+    isPlaying: !(data && data.paused),
+    position: data && data.position,
+  });
+  applyYoutubeSpeaker(data);
+}
+
 function connectNowPlaying() {
   fetch('/api/internal/now')
     .then((res) => res.json())
     .then((nowEnv) => {
-      if (nowEnv && nowEnv.data) applyNowPlaying(nowEnv);
+      if (nowEnv && nowEnv.data) applySongPayload(nowEnv.data);
       else setCurrentMetaText('JB2 player');
       currentMeta.classList.remove('is-marquee');
     })
@@ -3202,7 +3177,6 @@ Object.entries(playerButtons).forEach(([key, button]) => {
       holdPlayback(false);
       setAdminPaused(false);
     } else if (key === 'pause') {
-      window.clearTimeout(progressStallTimer);
       holdPlayback(true);
       setAdminPaused(true);
     }

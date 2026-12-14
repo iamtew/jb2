@@ -145,7 +145,7 @@ Rejected. Do not bring these back:
 
 ## Wake the track change
 
-Landed 2026-12-14. The playhead thread waits on a one-shot signal armed in `NativeAudio::load` (an empty source queued after the decoder). That is not the Range buffer. `event: song` is not sent on a position tick.
+Landed 2026-12-14. The playhead thread waits on a one-shot signal armed in `NativeAudio::load` (an empty source queued after the decoder). That is not the Range buffer. `event: song` is not sent on a position tick. The dock reads `paused` from that event and from `GET /api/internal/now`. It does not treat a quiet playhead as pause.
 
 `Hub::run_clock` waits on that signal, then `skip_delta(1, true)` when `is_ended`. It does not emit `song` for a position change. Announce stays on `maybe_announce` from `finish_play` / `install` only. The song clock must not announce.
 
