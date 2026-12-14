@@ -323,3 +323,35 @@ Rejected. Do not bring these back:
 - Running this picker on a pasted video id or a Search row the operator clicked
 - Falling back to a video or user upload whenever the official song misses
 - Reusing `internalMusicOnly` as this switch
+
+## Queue row marks
+
+Decided. Not built.
+
+Control Panel queue rows are `renderQueue` in [`webroot/admin/app.js`](webroot/admin/app.js). `buildItem` paints drag handle (`grip-vertical`), play (`player-play`), then `.queue-meta` as `Artist - Title`, and ` · Name` when `requester` is set. The reuse branch (same `data-row-key`) only writes that string into `.queue-meta` `textContent`. Duration and the delete button stay after the title. Empty lines (`.queue-no-current`, `.queue-no-next`, `.queue-append`) also use `.queue-meta` and are not songs.
+
+`Hub::queue_items` sends `kind` as `previous` / `current` / `next` and `requester`. It does not send `Track.kind`. `Track::as_seed` sets `kind` to `seed`. `Track::from_ids` is `request` with an empty `requester`. Chat `!sr` sets `requester` to the Twitch display name. Control Panel Add / Play now, and Streamer.bot without `by=`, stay `request` with an empty `requester`. The Seed tab icon is the vendored Tabler outline symbol `plant` in [`webroot/admin/index.html`](webroot/admin/index.html) (`icon('plant')`). There is no `seed-icon` id. `icon()` copies a `<symbol>` by id. `.icon` in [`webroot/admin/style.css`](webroot/admin/style.css) strokes it. The stylesheet link is `style.css?v=20261207b`.
+
+This replaces the queue-row suffix in locked behavior 2, in [`docs/md/requests.md`](docs/md/requests.md) (“The queue row ends with that name.”), and in [`docs/md/admin.md`](docs/md/admin.md) (“A queue row from chat ends with the viewer's name.”) when it lands. The overlay third line stays `requested by Name` ([`webroot/overlay/now.js`](webroot/overlay/now.js)). Chat announce stays ` (requested by Name)`.
+
+**A seed row shows the plant glyph. A row someone asked for shows a user glyph and their name, then the song. The name is no longer after the title.**
+
+- Seed (`Track.kind == seed`): drag handle, play, plant glyph, song name. No username.
+- Someone asked (`requester` set): drag handle, play, user glyph, username, song name. Username is its own text, slightly smaller than `.queue-meta`, italic. Song name stays `Artist - Title` via `queueArtistName`. No ` · Name`.
+- Add / Play now, and Streamer.bot without `by=`: drag handle, play, song name. No glyph.
+- Previous, current, and upcoming use the same row. The empty lines do not grow a glyph.
+- `queue_items` includes `Track.kind` as `role` (`seed` or `request`). Live `kind` stays the position. `export_queue` still stores `Track.kind` under `kind` in sqlite. Do not merge those two.
+- Vendor one Tabler outline user icon from tabler.io/icons into the admin sprite, same shape as `plant` (one `<symbol>`, path data, `viewBox="0 0 24 24"`). `icon()` draws it. Bump the `style.css?v=` query when the CSS changes. Both `buildItem` and the reuse branch update the glyph and the username. A reused row must not keep ` · Name` in `.queue-meta`.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`renderQueue`, `buildItem`, the reuse branch). [`webroot/admin/index.html`](webroot/admin/index.html) (the user `<symbol>`). [`webroot/admin/style.css`](webroot/admin/style.css) (username size and italic). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`queue_items`, field `role`). [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/admin.md`](docs/md/admin.md) (the suffix sentences). Locked behavior 2 in this file (the ` · Name` sentence) when it lands. Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`docs/icons.svg`](docs/icons.svg). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. Extend `queue_kinds_follow_index_not_row_role` in [`src/ytplay/mod.rs`](src/ytplay/mod.rs): position `kind` stays `previous` / `current`, and `role` is `request` on the first row and `seed` on the second. A row with `requester` still has that string. No admin JS test file. Live check: Queue page, a seed row has the plant glyph and no name, a chat request has the user glyph and an italic name before the title, Add has neither, and the overlay third line is unchanged.
+
+Rejected. Do not bring these back:
+
+- A second seed drawing, or a symbol id `seed-icon`
+- The username after the song name
+- A user glyph when `requester` is empty
+- Putting `Track.kind` into live `kind`
+- The whole Tabler set, or an icon font
+- Changing the overlay line or the chat announce
