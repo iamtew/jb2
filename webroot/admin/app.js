@@ -1340,7 +1340,9 @@ async function flushVolume() {
     await saveVolume(v, persist);
     if (persist) volumeConfirmed = v;
   } catch (_) {
-    if (volumeQueued == null) setVolumeUi(volumeConfirmed);
+    // A failed drag post must leave the knob. Snapping it back would make
+    // the later change save that snap. A failed settle returns to the saved level.
+    if (persist && volumeQueued == null) setVolumeUi(volumeConfirmed);
   }
   volumeBusy = false;
   if (volumeQueued != null) flushVolume();

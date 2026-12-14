@@ -1642,6 +1642,9 @@ Transfer-Encoding: chunked\r\n\
                         cfg.internal_volume = pct;
                         Ok(())
                     }) {
+                        // Speaker already moved. Match sqlite again, which did not change.
+                        let stored = self.store.get().map(|c| c.internal_volume).unwrap_or(100);
+                        self.player.set_volume(stored);
                         return Envelope::fail(format!("failed to save volume: {e}"));
                     }
                 }
