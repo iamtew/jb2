@@ -113,7 +113,7 @@ Ship the snappy-playback items below in this order. Do not use a later item to h
 
 Landed.
 
-`Innertube::audio_urls` in [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) posts IOS_PRODUCER, ANDROID_VR, ANDROID, VISIONOS, then TVHTML5 when signed in, then WEB_REMIX. Unsigned non-low stops at the first plaintext 140. Signed-in high does not stop on that 140; it stops once itag 141 resolves. Low keeps looking for itag 139. `Hub::finish_play` and `fetch_prepared` both call `audio_urls`. `kick_prepare` / `wait_prepared` only cover the immediate next row, or the current row when paused with no sink.
+`Innertube::audio_urls` in [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) posts IOS_PRODUCER, ANDROID_VR, ANDROID, VISIONOS, then TVHTML5 when signed in, then WEB_REMIX. Unsigned non-low stops at the first plaintext 140. Signed-in high does not stop on that 140; it stops once itag 141 resolves. Low keeps looking for itag 139. `Hub::finish_play` and `fetch_prepared` both call `audio_urls`. `kick_prepare` / `wait_prepared` cover the next row, then the previous row, or the current row when paused with no sink.
 
 **A cold open tries the client that last succeeded, and stops once the ceiling's itag is in hand. If that client fails, the existing walk is the fallback.**
 
@@ -132,9 +132,9 @@ Rejected. Do not bring these back:
 
 ## Reuse the output device
 
-Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder on a new rodio sink on that same stream (`append` after `stop` waits on the callback). `begin_play` calls `unload` and keeps the device. A cpal error sets `failed`; the next `install` drops that stream and opens again. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
+Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder on a new rodio sink on that same stream (`append` after `stop` waits on the callback). `begin_play` keeps the device and the current decoder. A cpal error sets `failed`; the next `install` drops that stream and opens again. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
 
-`begin_play` unloads the decoder and keeps the device. `install` calls `NativeAudio::new` only when nothing is open, or the open stream has failed.
+`begin_play` keeps the decoder until `install` replaces the sink. A failed open unloads. `install` calls `NativeAudio::new` only when nothing is open, or the open stream has failed.
 
 **The output stream stays open across tracks. A prepared handoff only loads the next decoder into the existing sink.**
 
@@ -148,6 +148,20 @@ Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder o
 Rejected. Do not bring these back:
 
 - Seek-coalesce, fill-loop rewrite, interrupt-on-read, `share()` decoder, extra Range GET on decoder open
+
+## Manual switch
+
+Landed. `begin_play` keeps the current decoder, so a cold open does not go silent. `install` replaces the sink. A failed open unloads, so the old song does not resume under the new row. While a song is playing, `kick_prepare` resolves the next row, then the previous row, one job at a time. A farther row and Play now stay cold: the current song keeps playing until that decoder is ready. The rest of the queue is not preloaded. Loading reports the claimed row's playhead, not the sink that is still audible.
+
+**Next and Previous cut over once those rows are preloaded. A farther row or Play now does not go silent. `speaker output open` still logs once.**
+
+- Do not unload in `begin_play`.
+- Do not preload every upcoming row.
+- Do not change `HttpSeekBuf`, `fill_loop`, or `SeekFrom::End`.
+
+**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`begin_play`, `fail_play`, `kick_prepare`, `prepare_target_ids`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. No new test that opens WASAPI. Live check: Next and Previous after `speaker preload`, then a farther row, and the device line once.
 
 ## Wake the track change
 

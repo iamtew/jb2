@@ -25,7 +25,7 @@ InnerTube search. Reuse existing Music JSON walkers where they match.
 
 ## Queue
 
-JB2’s list is the only queue (previous / current / upcoming, play-from-row, last track pauses). **Clear** stops playback and empties that list, so nothing stays loaded. Pause holds the current song. Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Play by queue index, not the first matching `videoId`. The next row is prepared while the current song plays, and queue and now-playing events move as soon as that row is claimed. Requests insert after earlier requests, before seed. Each track gets a fresh rodio sink.
+JB2’s list is the only queue (previous / current / upcoming, play-from-row, last track pauses). **Clear** stops playback and empties that list, so nothing stays loaded. Pause holds the current song. Next, previous, seed, skip, pause, seek, play-from-queue, and seed remove are local. Play by queue index, not the first matching `videoId`. The next and previous rows are prepared while the current song plays. A manual switch keeps that song audible until the new decoder loads, and queue and now-playing events move as soon as that row is claimed. Requests insert after earlier requests, before seed. Each track gets a fresh rodio sink.
 
 ## Now-playing
 

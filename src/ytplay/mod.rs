@@ -110,7 +110,8 @@ struct OpenedAudio {
 struct PrepSlot {
     gen: u64,
     inflight: Option<(u64, String)>,
-    ready: Option<Prepared>,
+    /// Next row, then previous. Not the rest of the queue.
+    ready: Vec<Prepared>,
 }
 
 struct QueueNote {
@@ -200,7 +201,7 @@ impl Hub {
             prep: Mutex::new(PrepSlot {
                 gen: 0,
                 inflight: None,
-                ready: None,
+                ready: Vec::new(),
             }),
             prep_cv: Condvar::new(),
             audio_out: AtomicBool::new(false),
@@ -1041,34 +1042,27 @@ impl Hub {
         }
     }
 
-    /// Next row while a track is loaded. The current row when paused and nothing is loaded.
+    /// Next row, then previous, while a track is loaded.
+    /// The current row when paused and nothing is loaded.
+    /// One job at a time. A loading switch does not clear a job already running.
     fn kick_prepare(&self) {
-        let target = {
+        let wanted = {
             let g = self.inner.lock().expect("player");
-            prepare_target_id(&g.queue, g.index, g.loading, g.paused, track_loaded(&g))
+            prepare_target_ids(&g.queue, g.index, g.loading, g.paused, track_loaded(&g))
         };
-        let Some(video_id) = target else {
+        if wanted.is_empty() {
             return;
-        };
+        }
         let mut slot = self.prep.lock().expect("prep");
-        if slot
-            .ready
-            .as_ref()
-            .is_some_and(|p| p.video_id.eq_ignore_ascii_case(&video_id))
-        {
+        slot.ready
+            .retain(|p| wanted.iter().any(|id| id.eq_ignore_ascii_case(&p.video_id)));
+        let inflight = slot.inflight.as_ref().map(|(_, id)| id.as_str());
+        let Some(video_id) = next_prepare_id(&wanted, &slot.ready, inflight) else {
             return;
-        }
-        if slot
-            .inflight
-            .as_ref()
-            .is_some_and(|(_, id)| id.eq_ignore_ascii_case(&video_id))
-        {
-            return;
-        }
+        };
         slot.gen = slot.gen.wrapping_add(1);
         let gen = slot.gen;
         slot.inflight = Some((gen, video_id.clone()));
-        slot.ready = None;
         drop(slot);
         self.spawn_prepare(gen, video_id);
     }
@@ -1105,16 +1099,40 @@ impl Hub {
                 .index
                 .and_then(|i| g.queue.get(i + 1))
                 .map(|t| t.video_id.as_str());
-            discard_prepared_playback(current, next, &p.video_id, g.loading, track_loaded(&g))
+            let previous = g
+                .index
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| g.queue.get(i))
+                .map(|t| t.video_id.as_str());
+            discard_prepared_playback(
+                current,
+                next,
+                previous,
+                &p.video_id,
+                g.loading,
+                track_loaded(&g),
+            )
         });
         let mut slot = self.prep.lock().expect("prep");
         if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
             slot.inflight = None;
         }
-        if slot.gen == gen && !discard {
-            slot.ready = prepared;
-        }
+        let stored = if slot.gen == gen && !discard {
+            if let Some(p) = prepared {
+                remember_prepared(&mut slot.ready, p);
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         self.prep_cv.notify_all();
+        drop(slot);
+        // Next finished: start previous. A miss does not immediately retry.
+        if stored {
+            self.kick_prepare();
+        }
     }
 
     /// Block only while this video's prepare is still in flight. A newer play does not take it.
@@ -1152,14 +1170,18 @@ impl Hub {
         let mut slot = self.prep.lock().expect("prep");
         slot.gen = slot.gen.wrapping_add(1);
         slot.inflight = None;
-        slot.ready = None;
+        slot.ready.clear();
         self.prep_cv.notify_all();
     }
 
     fn restore_prepared(&self, prepared: Prepared) {
         let mut slot = self.prep.lock().expect("prep");
-        if slot.ready.is_none() {
-            slot.ready = Some(prepared);
+        let missing = !slot
+            .ready
+            .iter()
+            .any(|p| p.video_id.eq_ignore_ascii_case(&prepared.video_id));
+        if missing {
+            remember_prepared(&mut slot.ready, prepared);
             self.prep_cv.notify_all();
         }
     }
@@ -1301,14 +1323,22 @@ fn sink_playing(g: &Inner) -> bool {
 }
 
 /// Some: these picks (and any warm decoder) are for this video. None: resolve again.
-fn take_prepared(slot: &mut Option<Prepared>, video_id: &str) -> Option<Prepared> {
-    match slot.take() {
-        Some(p) if p.video_id.eq_ignore_ascii_case(video_id) => Some(p),
-        Some(other) => {
-            *slot = Some(other);
-            None
-        }
-        None => None,
+/// The other ready neighbor stays.
+fn take_prepared(ready: &mut Vec<Prepared>, video_id: &str) -> Option<Prepared> {
+    let pos = ready
+        .iter()
+        .position(|p| p.video_id.eq_ignore_ascii_case(video_id))?;
+    Some(ready.remove(pos))
+}
+
+fn remember_prepared(ready: &mut Vec<Prepared>, prepared: Prepared) {
+    if let Some(existing) = ready
+        .iter_mut()
+        .find(|p| p.video_id.eq_ignore_ascii_case(&prepared.video_id))
+    {
+        *existing = prepared;
+    } else {
+        ready.push(prepared);
     }
 }
 
@@ -1365,10 +1395,11 @@ fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
     })
 }
 
-/// Drop a preload of the row already playing. Keep it when that video is also next.
+/// Drop a preload of the row already playing. Keep it when that video is also next or previous.
 fn discard_prepared_playback(
     current: Option<&str>,
     next: Option<&str>,
+    previous: Option<&str>,
     prepared_id: &str,
     loading: bool,
     has_audio: bool,
@@ -1377,29 +1408,60 @@ fn discard_prepared_playback(
         return false;
     }
     let same = current.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id));
-    let next_same = next.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id));
-    same && !next_same
+    let neighbor = next.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id))
+        || previous.is_some_and(|id| id.eq_ignore_ascii_case(prepared_id));
+    same && !neighbor
 }
 
-/// Next row while a track is loaded. The current row when paused and nothing is loaded yet.
-fn prepare_target_id(
+/// Next, then previous, while a track is loaded.
+/// The current row when paused and nothing is loaded yet. Nothing while loading.
+fn prepare_target_ids(
     queue: &[Track],
     index: Option<usize>,
     loading: bool,
     paused: bool,
     has_audio: bool,
-) -> Option<String> {
+) -> Vec<String> {
     if loading {
+        return Vec::new();
+    }
+    let Some(idx) = index else {
+        return Vec::new();
+    };
+    if paused && !has_audio {
+        return queue
+            .get(idx)
+            .map(|t| vec![t.video_id.clone()])
+            .unwrap_or_default();
+    }
+    if !has_audio {
+        return Vec::new();
+    }
+    let mut ids = Vec::with_capacity(2);
+    if let Some(id) = queue.get(idx + 1).map(|t| t.video_id.clone()) {
+        ids.push(id);
+    }
+    if let Some(id) = idx
+        .checked_sub(1)
+        .and_then(|i| queue.get(i))
+        .map(|t| t.video_id.clone())
+    {
+        if !ids.iter().any(|have| have.eq_ignore_ascii_case(&id)) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// First missing neighbor. None while a job is already in flight.
+fn next_prepare_id(wanted: &[String], ready: &[Prepared], inflight: Option<&str>) -> Option<String> {
+    if inflight.is_some() {
         return None;
     }
-    let idx = index?;
-    if paused && !has_audio {
-        return queue.get(idx).map(|t| t.video_id.clone());
-    }
-    if has_audio {
-        return queue.get(idx + 1).map(|t| t.video_id.clone());
-    }
-    None
+    wanted
+        .iter()
+        .find(|id| !ready.iter().any(|p| p.video_id.eq_ignore_ascii_case(id)))
+        .cloned()
 }
 
 /// Claim this row before Innertube. Later loads with an older generation stop.
@@ -1827,44 +1889,81 @@ mod tests {
 
     #[test]
     fn prepared_pick_matches_video_or_resolves_again() {
-        let mut slot = Some(Prepared {
-            video_id: "AbC".into(),
-            picks: Vec::new(),
-            opened: None,
-        });
-        let hit = take_prepared(&mut slot, "abc").expect("match");
+        let mut ready = vec![
+            Prepared {
+                video_id: "AbC".into(),
+                picks: Vec::new(),
+                opened: None,
+            },
+            Prepared {
+                video_id: "prev".into(),
+                picks: Vec::new(),
+                opened: None,
+            },
+        ];
+        let hit = take_prepared(&mut ready, "abc").expect("match");
         assert!(hit.video_id.eq_ignore_ascii_case("abc"));
-        assert!(slot.is_none());
+        assert_eq!(ready.len(), 1);
+        assert!(ready[0].video_id.eq_ignore_ascii_case("prev"));
 
-        let mut other = Some(Prepared {
+        let mut other = vec![Prepared {
             video_id: "next".into(),
             picks: Vec::new(),
             opened: None,
-        });
+        }];
         assert!(take_prepared(&mut other, "abc").is_none());
-        assert!(other.is_some());
+        assert_eq!(other.len(), 1);
     }
 
     #[test]
-    fn prepare_target_is_next_while_playing_and_current_when_idle() {
+    fn prepare_targets_are_neighbors_while_playing() {
         let queue = vec![
             Track::from_ids("a", "A", "", 1),
             Track::from_ids("b", "B", "", 1),
+            Track::from_ids("c", "C", "", 1),
         ];
         assert_eq!(
-            prepare_target_id(&queue, Some(0), false, false, true).as_deref(),
-            Some("b")
+            prepare_target_ids(&queue, Some(1), false, false, true),
+            vec!["c".to_string(), "a".to_string()]
         );
         assert_eq!(
-            prepare_target_id(&queue, Some(0), false, true, false).as_deref(),
+            prepare_target_ids(&queue, Some(0), false, false, true),
+            vec!["b".to_string()]
+        );
+        assert_eq!(
+            prepare_target_ids(&queue, Some(0), false, true, false),
+            vec!["a".to_string()]
+        );
+        assert_eq!(
+            prepare_target_ids(&queue, Some(0), false, true, true),
+            vec!["b".to_string()]
+        );
+        assert!(prepare_target_ids(&queue, Some(1), true, false, true).is_empty());
+        assert_eq!(
+            prepare_target_ids(&queue, Some(2), false, false, true),
+            vec!["b".to_string()]
+        );
+    }
+
+    #[test]
+    fn next_prepare_starts_next_then_previous() {
+        let wanted = vec!["c".to_string(), "a".to_string()];
+        let next = Prepared {
+            video_id: "c".into(),
+            picks: Vec::new(),
+            opened: None,
+        };
+        let prev = Prepared {
+            video_id: "a".into(),
+            picks: Vec::new(),
+            opened: None,
+        };
+        assert_eq!(next_prepare_id(&wanted, &[], None).as_deref(), Some("c"));
+        assert_eq!(
+            next_prepare_id(&wanted, &[next], None).as_deref(),
             Some("a")
         );
-        assert_eq!(
-            prepare_target_id(&queue, Some(0), false, true, true).as_deref(),
-            Some("b")
-        );
-        assert_eq!(prepare_target_id(&queue, Some(0), true, false, false), None);
-        assert_eq!(prepare_target_id(&queue, Some(1), false, false, true), None);
+        assert!(next_prepare_id(&wanted, &[prev], Some("c")).is_none());
     }
 
     #[test]
@@ -1876,20 +1975,15 @@ mod tests {
         }
         {
             let mut slot = hub.prep.lock().expect("prep");
-            slot.ready = Some(Prepared {
+            slot.ready = vec![Prepared {
                 video_id: "AbC".into(),
                 picks: Vec::new(),
                 opened: None,
-            });
+            }];
         }
         assert!(hub.wait_prepared("abc", 1).is_none());
         let slot = hub.prep.lock().expect("prep");
-        assert!(slot
-            .ready
-            .as_ref()
-            .unwrap()
-            .video_id
-            .eq_ignore_ascii_case("abc"));
+        assert!(slot.ready[0].video_id.eq_ignore_ascii_case("abc"));
     }
 
     #[test]
@@ -1932,15 +2026,24 @@ mod tests {
         }
         {
             let mut slot = hub.prep.lock().expect("prep");
-            slot.ready = Some(Prepared {
-                video_id: "abc".into(),
-                picks: Vec::new(),
-                opened: None,
-            });
+            slot.ready = vec![
+                Prepared {
+                    video_id: "abc".into(),
+                    picks: Vec::new(),
+                    opened: None,
+                },
+                Prepared {
+                    video_id: "prev".into(),
+                    picks: Vec::new(),
+                    opened: None,
+                },
+            ];
         }
         let got = hub.wait_prepared("ABC", 2).expect("ready");
         assert!(got.video_id.eq_ignore_ascii_case("abc"));
-        assert!(hub.prep.lock().expect("prep").ready.is_none());
+        let slot = hub.prep.lock().expect("prep");
+        assert_eq!(slot.ready.len(), 1);
+        assert!(slot.ready[0].video_id.eq_ignore_ascii_case("prev"));
     }
 
     #[test]
@@ -1967,7 +2070,7 @@ mod tests {
         hub.store_prepared(3, None);
         let slot = hub.prep.lock().expect("prep");
         assert!(slot.inflight.is_none());
-        assert!(slot.ready.is_none());
+        assert!(slot.ready.is_empty());
     }
 
     #[test]
@@ -1977,15 +2080,15 @@ mod tests {
             let mut slot = hub.prep.lock().expect("prep");
             slot.gen = 4;
             slot.inflight = Some((4, "a".into()));
-            slot.ready = Some(Prepared {
+            slot.ready = vec![Prepared {
                 video_id: "a".into(),
                 picks: Vec::new(),
                 opened: None,
-            });
+            }];
         }
         hub.invalidate_prepare();
         let slot = hub.prep.lock().expect("prep");
-        assert!(slot.ready.is_none());
+        assert!(slot.ready.is_empty());
         assert!(slot.inflight.is_none());
         assert_eq!(slot.gen, 5);
     }
@@ -2006,11 +2109,91 @@ mod tests {
 
     #[test]
     fn duplicate_next_row_keeps_its_preload() {
-        assert!(discard_prepared_playback(Some("a"), Some("b"), "a", false, true));
-        assert!(!discard_prepared_playback(Some("a"), Some("a"), "A", false, true));
-        assert!(!discard_prepared_playback(Some("a"), Some("b"), "a", true, true));
-        assert!(!discard_prepared_playback(Some("a"), Some("b"), "b", false, true));
-        assert!(!discard_prepared_playback(Some("a"), None, "a", false, false));
+        assert!(discard_prepared_playback(
+            Some("a"),
+            Some("b"),
+            None,
+            "a",
+            false,
+            true
+        ));
+        assert!(!discard_prepared_playback(
+            Some("a"),
+            Some("a"),
+            None,
+            "A",
+            false,
+            true
+        ));
+        assert!(!discard_prepared_playback(
+            Some("a"),
+            Some("b"),
+            None,
+            "a",
+            true,
+            true
+        ));
+        assert!(!discard_prepared_playback(
+            Some("a"),
+            Some("b"),
+            None,
+            "b",
+            false,
+            true
+        ));
+        assert!(!discard_prepared_playback(
+            Some("a"),
+            None,
+            None,
+            "a",
+            false,
+            false
+        ));
+        assert!(!discard_prepared_playback(
+            Some("b"),
+            Some("c"),
+            Some("a"),
+            "a",
+            false,
+            true
+        ));
+        assert!(discard_prepared_playback(
+            Some("b"),
+            Some("c"),
+            Some("a"),
+            "b",
+            false,
+            true
+        ));
+    }
+
+    #[test]
+    fn loading_does_not_drop_a_ready_neighbor() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue = vec![
+                Track::from_ids("a", "A", "", 1),
+                Track::from_ids("b", "B", "", 1),
+                Track::from_ids("c", "C", "", 1),
+            ];
+            g.index = Some(1);
+            g.loading = true;
+            g.paused = false;
+        }
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.ready.push(Prepared {
+                video_id: "c".into(),
+                picks: Vec::new(),
+                opened: None,
+            });
+        }
+        hub.kick_prepare();
+        let slot = hub.prep.lock().expect("prep");
+        assert_eq!(slot.ready.len(), 1);
+        assert!(slot.ready[0].video_id.eq_ignore_ascii_case("c"));
+        assert!(slot.inflight.is_none());
     }
 
     #[test]
