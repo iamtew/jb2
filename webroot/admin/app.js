@@ -2800,13 +2800,18 @@ function applyNowPlaying(payload) {
   const nextTitle = song?.title || song?.name || song?.track || source?.title || source?.name || '';
   const nextArtist = song?.artist || song?.artistName || song?.channel || song?.author || source?.artist || source?.artistName || '';
   const nextVideoId = song?.videoId || song?.id || source?.videoId || source?.id || source?.video?.id || '';
+  const trackChanged = Boolean(nextVideoId) && nextVideoId !== playbackState.videoId;
 
-  if (nextTitle || nextArtist || duration || position) {
+  if (nextTitle || nextArtist || duration || position || trackChanged) {
     playbackState.hasSong = true;
-    if (mayApplyPosition(position)) {
-      playbackState.position = position || playbackState.position;
+    if (mayApplyPosition(position) && (position > 0 || trackChanged)) {
+      playbackState.position = position;
     }
-    playbackState.duration = duration || playbackState.duration;
+    if (trackChanged) {
+      playbackState.duration = duration;
+    } else {
+      playbackState.duration = duration || playbackState.duration;
+    }
     playbackState.title = nextTitle || playbackState.title;
     playbackState.artist = nextArtist || playbackState.artist;
     playbackState.videoId = nextVideoId || playbackState.videoId;
