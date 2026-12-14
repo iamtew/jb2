@@ -936,7 +936,8 @@ Transfer-Encoding: chunked\r\n\
         }
         // Speaker before sqlite. A config patch that includes the level must
         // not wait on the write for the sound to move.
-        if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
+        let patch_volume = parsed.get("internalVolume").and_then(|v| v.as_i64());
+        if let Some(n) = patch_volume {
             self.player.set_volume(n.clamp(0, 100) as i32);
         }
         let saved = match self.store.update(|cfg| {
@@ -945,6 +946,10 @@ Transfer-Encoding: chunked\r\n\
         }) {
             Ok(c) => c,
             Err(e) => {
+                if patch_volume.is_some() {
+                    let stored = self.store.get().map(|c| c.internal_volume).unwrap_or(100);
+                    self.player.set_volume(stored);
+                }
                 return Dispatch::Json(200, Envelope::fail(format!("failed to save config: {e}")))
             }
         };
