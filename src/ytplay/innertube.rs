@@ -338,9 +338,12 @@ impl Innertube {
         let Ok(text) = resp.into_string() else {
             return;
         };
-        // Keep the version local until the script is stored. A failed GET must not
-        // publish a client version that search and playback then keep.
-        let parsed_version = extract_client_version(&text);
+        // Search uses this even when the script GET fails. sts stays with the script.
+        if let Some(ver) = extract_client_version(&text) {
+            if let Ok(mut slot) = self.version.lock() {
+                *slot = Some(ver);
+            }
+        }
         if let Some(js_url) = extract_player_js_url(&text) {
             if let Ok(js) = attach_cookie(
                 ureq::get(&js_url)
@@ -359,11 +362,6 @@ impl Innertube {
                         *slot = Some(js);
                     } else {
                         return;
-                    }
-                    if let Some(ver) = parsed_version {
-                        if let Ok(mut slot) = self.version.lock() {
-                            *slot = Some(ver);
-                        }
                     }
                     if let Some(sts) = sts {
                         if let Ok(mut slot) = self.sts.lock() {
