@@ -2671,9 +2671,11 @@ function renderQueue() {
   // Same rows: the playing index moved. Do not scroll the current song back into view.
   const indexOnly = keys !== '' && keys === queueRowKeys;
   const page = document.getElementById('page-queue');
+  // At the top, a toast or a folded row should move the list. Only a scrolled page keeps its place.
+  const scrollBefore = indexOnly && page ? page.scrollTop : 0;
   let anchorKey = '';
   let anchorOffset = 0;
-  if (indexOnly && page) {
+  if (scrollBefore > 0) {
     const hidden = new Set(previousExpanded ? [] : previousItems.map((item) => keyOf.get(item)));
     const pageTop = page.getBoundingClientRect().top;
     for (const el of queueList.querySelectorAll('.queue-item[data-row-key]')) {
@@ -2831,7 +2833,7 @@ function renderQueue() {
   }
   queueList.replaceChildren(...order);
   queueRowKeys = keys;
-  if (anchorKey && page) {
+  if (anchorKey && page && scrollBefore > 0) {
     const pageTop = page.getBoundingClientRect().top;
     for (const el of queueList.querySelectorAll('.queue-item[data-row-key]')) {
       if (el.dataset.rowKey !== anchorKey) continue;
