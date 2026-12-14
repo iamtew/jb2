@@ -145,16 +145,16 @@ Rejected. Do not bring these back:
 
 ## Wake the track change
 
-Decided. Not built.
+Landed 2026-12-14. The playhead thread waits on a one-shot signal armed in `NativeAudio::load` (an empty source queued after the decoder). That is not the Range buffer. `event: song` is not sent on a position tick.
 
-`Hub::run_clock` sleeps 400 ms, then `skip_delta(1, true)` when `is_ended`, and `emit_song` with the full `now()` JSON whenever `generation > 0`. Announce stays on `maybe_announce` from `finish_play` / `install` only. The song clock must not announce.
+`Hub::run_clock` waits on that signal, then `skip_delta(1, true)` when `is_ended`. It does not emit `song` for a position change. Announce stays on `maybe_announce` from `finish_play` / `install` only. The song clock must not announce.
 
 **The swap starts when the sink ends. `event: song` goes out when the track, pause, or loading flag changes, not on a position tick.**
 
 - After a prepared song ends, the next row is claimed in that moment.
 - Reuse `is_ended`, `skip_delta`, `emit_song`. Leave `maybe_announce` on `finish_play`.
 
-**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`run_clock`, `emit_song`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`run_clock`, `emit_song`). [`src/ytplay/audio.rs`](src/ytplay/audio.rs) only arms the end signal in `load`. Not the Range buffer.
 
 **Tests:** `cargo test` warning-clean. Existing skip / `is_ended` tests in [`src/ytplay/mod.rs`](src/ytplay/mod.rs) still pass. New assertion there: a tick that only moves position does not emit `song`. End still calls `skip_delta`.
 

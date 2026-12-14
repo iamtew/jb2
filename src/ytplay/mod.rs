@@ -87,6 +87,9 @@ struct Inner {
     audio_stream: String,
     /// Stored preset: "" | low | normal | high. Effective ceiling is chosen at play time.
     audio_quality: String,
+    /// Unit tests have no output device. Production builds do not have this field.
+    #[cfg(test)]
+    sink_ended: bool,
 }
 
 /// One resolved row. `opened` is a decoder already filling, so the next start is a sink load.
@@ -131,6 +134,8 @@ pub struct Hub {
     /// Seek holds the only output device outside `Inner`.
     audio_out: AtomicBool,
     audio_cv: Condvar,
+    /// Play, pause, install, and seek put the device back. The end itself is the sink signal.
+    play_cv: Condvar,
 }
 
 impl Hub {
@@ -153,6 +158,8 @@ impl Hub {
                 audio_bitrate: 0,
                 audio_stream: String::new(),
                 audio_quality: String::new(),
+                #[cfg(test)]
+                sink_ended: false,
             }),
             events,
             queue_listener: Mutex::new(None),
@@ -166,6 +173,7 @@ impl Hub {
             prep_cv: Condvar::new(),
             audio_out: AtomicBool::new(false),
             audio_cv: Condvar::new(),
+            play_cv: Condvar::new(),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
@@ -328,7 +336,7 @@ impl Hub {
     pub fn play_pause(&self, play: bool) -> Result<(), String> {
         let retry = {
             let mut g = self.inner.lock().expect("player");
-            if play {
+            let retry = if play {
                 if !track_loaded(&g)
                     && g.seek_pos.is_none()
                     && !g.loading
@@ -348,7 +356,9 @@ impl Hub {
                     a.pause();
                 }
                 None
-            }
+            };
+            self.play_cv.notify_all();
+            retry
         };
         if let Some(idx) = retry {
             return self.play_at(idx);
@@ -399,6 +409,7 @@ impl Hub {
                 if g.audio.is_none() {
                     g.audio = Some(audio);
                 }
+                self.play_cv.notify_all();
                 break;
             }
             apply_sink(&mut audio, g.volume, g.paused);
@@ -412,6 +423,7 @@ impl Hub {
                 g.audio = Some(audio);
             }
             g.seek_pos = None;
+            self.play_cv.notify_all();
             break;
         }
         self.emit_song();
@@ -872,6 +884,7 @@ impl Hub {
             g.audio_itag = itag;
             g.audio_bitrate = bitrate;
             g.audio_stream = label;
+            self.play_cv.notify_all();
             pending_seek
         };
         if let Some(seconds) = pending_seek {
@@ -893,6 +906,7 @@ impl Hub {
                 g.paused = true;
                 g.last_error = err.to_string();
                 clear_stream(&mut g);
+                self.play_cv.notify_all();
                 true
             }
         };
@@ -1058,18 +1072,59 @@ impl Hub {
 
     fn run_clock(&self) {
         loop {
-            thread::sleep(Duration::from_millis(400));
-            let (ended, live) = {
-                let g = self.inner.lock().expect("player");
-                (is_ended(&g), g.generation > 0)
+            let rx = {
+                let mut g = self.inner.lock().expect("player");
+                if is_ended(&g) {
+                    drop(g);
+                    self.clock_wake();
+                    continue;
+                }
+                let rx = if sink_playing(&g) {
+                    g.audio.as_mut().and_then(|a| a.take_end())
+                } else {
+                    None
+                };
+                if let Some(rx) = rx {
+                    rx
+                } else {
+                    // ponytail: 2s ceiling if a notify is missed. The sink callback is the end
+                    // detector, not this timer.
+                    let (_g, _) = self
+                        .play_cv
+                        .wait_timeout(g, Duration::from_secs(2))
+                        .expect("play");
+                    continue;
+                }
             };
-            if ended {
-                let _ = self.skip_delta(1, true);
-            }
-            if live {
-                self.emit_song();
-            }
+            let _ = rx.recv();
+            self.settle_end();
         }
+    }
+
+    /// A position change is not a song event. An ended sink still advances.
+    fn clock_wake(&self) {
+        let ended = {
+            let g = self.inner.lock().expect("player");
+            is_ended(&g)
+        };
+        if ended {
+            let _ = self.skip_delta(1, true);
+        }
+    }
+
+    /// `empty()` flips in the same audio callback that sends the end signal, a moment later.
+    fn settle_end(&self) {
+        for _ in 0..20 {
+            let ready = {
+                let g = self.inner.lock().expect("player");
+                is_ended(&g) || g.paused || g.loading || !track_loaded(&g)
+            };
+            if ready {
+                break;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        self.clock_wake();
     }
 
     fn emit_song(&self) {
@@ -1119,11 +1174,25 @@ fn apply_sink(audio: &mut NativeAudio, volume: f32, paused: bool) {
 }
 
 fn is_ended(g: &Inner) -> bool {
-    g.generation > 0
-        && !g.paused
-        && !g.loading
-        && g.audio.as_ref().map(|a| a.empty()).unwrap_or(false)
-        && g.index.is_some()
+    g.generation > 0 && !g.paused && !g.loading && sink_done(g) && g.index.is_some()
+}
+
+fn sink_done(g: &Inner) -> bool {
+    if g.audio.as_ref().is_some_and(|a| a.empty()) {
+        return true;
+    }
+    #[cfg(test)]
+    {
+        g.sink_ended && g.audio.is_none()
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
+fn sink_playing(g: &Inner) -> bool {
+    !g.paused && !g.loading && track_loaded(g)
 }
 
 /// Some: these picks (and any warm decoder) are for this video. None: resolve again.
@@ -1315,6 +1384,7 @@ mod tests {
             audio_bitrate: 0,
             audio_stream: String::new(),
             audio_quality: String::new(),
+            sink_ended: false,
         };
         assert_eq!(insert_slot(&g), 1);
     }
@@ -1359,6 +1429,7 @@ mod tests {
             audio_bitrate: 0,
             audio_stream: String::new(),
             audio_quality: String::new(),
+            sink_ended: false,
         };
         clear_upcoming_seed(&mut g);
         assert_eq!(
@@ -1389,6 +1460,7 @@ mod tests {
             audio_bitrate: 0,
             audio_stream: String::new(),
             audio_quality: String::new(),
+            sink_ended: false,
         };
         assert_eq!(insert_slot(&g), 2);
     }
@@ -1465,6 +1537,7 @@ mod tests {
             audio_bitrate: 0,
             audio_stream: String::new(),
             audio_quality: String::new(),
+            sink_ended: false,
         };
         let (_, gen1, _) = begin_play(&mut g, 1).expect("first");
         assert_eq!(g.index, Some(1));
@@ -1493,6 +1566,7 @@ mod tests {
             audio_bitrate: 0,
             audio_stream: String::new(),
             audio_quality: String::new(),
+            sink_ended: false,
         };
         assert!(!is_ended(&g));
     }
@@ -1755,5 +1829,46 @@ mod tests {
         assert_eq!(now["loading"], true);
         assert_eq!(now["paused"], false);
         assert_eq!(now["videoId"], "a");
+    }
+
+    #[test]
+    fn position_tick_does_not_emit_song() {
+        let bus = EventBus::new();
+        let rx = bus.subscribe().unwrap();
+        let hub = Hub::new(bus);
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 30));
+            g.index = Some(0);
+            g.paused = false;
+            g.loading = false;
+            g.generation = 1;
+        }
+        hub.clock_wake();
+        let err = rx
+            .recv_timeout(std::time::Duration::from_millis(450))
+            .unwrap_err();
+        assert!(matches!(err, std::sync::mpsc::RecvTimeoutError::Timeout), "{err}");
+        assert_eq!(hub.inner.lock().expect("player").index, Some(0));
+        assert!(!hub.inner.lock().expect("player").paused);
+    }
+
+    #[test]
+    fn ended_wake_calls_skip() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 30));
+            g.index = Some(0);
+            g.paused = false;
+            g.loading = false;
+            g.generation = 1;
+            g.sink_ended = true;
+        }
+        hub.clock_wake();
+        let g = hub.inner.lock().expect("player");
+        assert!(g.paused);
+        assert_eq!(g.index, Some(0));
+        assert_eq!(g.queue.len(), 1);
     }
 }

@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -478,6 +479,8 @@ pub struct NativeAudio {
     loaded: bool,
     /// Set from the cpal error callback. The stream does not recover on its own.
     broken: Arc<AtomicBool>,
+    /// Fires once when the decoder appended in `load` ends. The playhead thread takes it.
+    end_rx: Option<Receiver<()>>,
 }
 
 impl NativeAudio {
@@ -495,6 +498,7 @@ impl NativeAudio {
             clock_running: false,
             loaded: false,
             broken,
+            end_rx: None,
         })
     }
 
@@ -524,6 +528,13 @@ impl NativeAudio {
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
         self.sink.append(decoder);
+        // Queued after the song. `next` runs once the decoder returns None, which is the
+        // sink end. The playhead thread waits on this instead of polling.
+        let (tx, rx) = mpsc::channel();
+        self.end_rx = Some(rx);
+        self.sink.append(rodio::source::EmptyCallback::new(Box::new(move || {
+            let _ = tx.send(());
+        })));
         self.arm_clock(0.0, true);
         self.loaded = true;
         self.sink.play();
@@ -581,6 +592,11 @@ impl NativeAudio {
 
     pub fn empty(&self) -> bool {
         self.sink.empty()
+    }
+
+    /// One-shot. Armed by `load`. `None` after the playhead thread has taken it.
+    pub fn take_end(&mut self) -> Option<Receiver<()>> {
+        self.end_rx.take()
     }
 
     fn arm_clock(&mut self, offset: f64, running: bool) {
