@@ -1296,6 +1296,7 @@ if (chatCmdsPill) {
 
 let volumeBusy = false;
 let volumeQueued = null;
+let volumePersist = false;
 let volumeConfirmed = 100;
 
 function clampVolume(n) {
@@ -1321,8 +1322,9 @@ function setVolumePopupOpen(open) {
   volumePill.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
-function queueVolume(pct) {
+function queueVolume(pct, persist) {
   volumeQueued = clampVolume(pct);
+  volumePersist = persist === true;
   setVolumeUi(volumeQueued);
   flushVolume();
 }
@@ -1330,11 +1332,13 @@ function queueVolume(pct) {
 async function flushVolume() {
   if (volumeBusy || volumeQueued == null) return;
   const v = volumeQueued;
+  const persist = volumePersist;
   volumeQueued = null;
+  volumePersist = false;
   volumeBusy = true;
   try {
-    await saveVolume(v);
-    volumeConfirmed = v;
+    await saveVolume(v, persist);
+    if (persist) volumeConfirmed = v;
   } catch (_) {
     if (volumeQueued == null) setVolumeUi(volumeConfirmed);
   }
@@ -1342,17 +1346,13 @@ async function flushVolume() {
   if (volumeQueued != null) flushVolume();
 }
 
-async function saveVolume(pct) {
+async function saveVolume(pct, persist) {
   const v = clampVolume(pct);
-  const response = await fetch('/api/config', {
+  const save = persist ? '' : '&save=0';
+  await readCommandEnvelope(await fetch(`/cmd/ytmd/volume?volume=${v}${save}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ internalVolume: v }),
-  });
-  const payload = await response.json();
-  if (!response.ok || payload.exitCode !== 0) {
-    throw new Error(payload.message || 'Unable to save volume');
-  }
+    headers: { Accept: 'application/json' },
+  }));
 }
 
 async function initVolumePill() {
@@ -1373,7 +1373,10 @@ async function initVolumePill() {
   });
   if (volumeSlider) {
     volumeSlider.addEventListener('input', () => {
-      queueVolume(volumeSlider.value);
+      queueVolume(volumeSlider.value, false);
+    });
+    volumeSlider.addEventListener('change', () => {
+      queueVolume(volumeSlider.value, true);
     });
   }
   document.addEventListener('click', (event) => {

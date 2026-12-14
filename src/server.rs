@@ -934,6 +934,8 @@ Transfer-Encoding: chunked\r\n\
                 }
             }
         }
+        // Speaker before sqlite. A config patch that includes the level must
+        // not wait on the write for the sound to move.
         if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
             self.player.set_volume(n.clamp(0, 100) as i32);
         }
@@ -963,8 +965,6 @@ Transfer-Encoding: chunked\r\n\
         self.sync_audio(&saved, &parsed);
         if parsed.get("audioQuality").is_some() {
             self.player.set_audio_quality(&saved.audio_quality);
-        }
-        if parsed.get("internalVolume").is_some() {
         }
         Dispatch::Json(
             200,
@@ -1636,11 +1636,14 @@ Transfer-Encoding: chunked\r\n\
             if let Some(n) = query_or_body_number(query, body, &["volume", "state"]) {
                 let pct = n.round().clamp(0.0, 100.0) as i32;
                 self.player.set_volume(pct);
-                if let Err(e) = self.store.update(|cfg| {
-                    cfg.internal_volume = pct;
-                    Ok(())
-                }) {
-                    return Envelope::fail(format!("failed to save volume: {e}"));
+                // save=0 is a drag. The settled level is a later call that writes.
+                if !volume_save_skipped(query) {
+                    if let Err(e) = self.store.update(|cfg| {
+                        cfg.internal_volume = pct;
+                        Ok(())
+                    }) {
+                        return Envelope::fail(format!("failed to save volume: {e}"));
+                    }
                 }
                 return Envelope::ok_data(json!({"volume": pct, "state": pct}));
             }
@@ -2223,6 +2226,11 @@ fn resolve_shown_index(
     ))
 }
 
+/// `save=0` applies the speaker and leaves sqlite alone. Omitted still persists.
+fn volume_save_skipped(query: &[(String, String)]) -> bool {
+    query_get(query, "save").is_some_and(|s| s == "0")
+}
+
 fn query_or_body_number(query: &[(String, String)], body: &[u8], keys: &[&str]) -> Option<f64> {
     for k in keys {
         if let Some(s) = query_get(query, k) {
@@ -2474,7 +2482,7 @@ mod tests {
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
         patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
-        when_sentence,
+        volume_save_skipped, when_sentence,
         QueueFeed,
     };
     use serde_json::json;
@@ -2500,6 +2508,16 @@ mod tests {
             Some(7.0)
         );
         assert!(query_or_body_number(&[], b"", &["volume"]).is_none());
+    }
+
+    #[test]
+    fn volume_save_skipped_only_for_zero() {
+        let skip = vec![("save".into(), "0".into())];
+        let keep = vec![("volume".into(), "40".into())];
+        let other = vec![("save".into(), "1".into())];
+        assert!(volume_save_skipped(&skip));
+        assert!(!volume_save_skipped(&keep));
+        assert!(!volume_save_skipped(&other));
     }
 
     #[test]

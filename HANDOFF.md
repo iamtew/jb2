@@ -185,18 +185,9 @@ Rejected. Do not bring these back:
 
 ## Volume without a config save
 
-Decided. Not built.
+Done.
 
-The volume pill `input` calls `queueVolume` → `flushVolume` → `saveVolume`, which POSTs the whole config. `config_save` calls `Hub::set_volume` inside that request, then `store.update`. `volumeBusy` holds the next level until the POST returns. The knob already paints in `setVolumeUi`. The sound does not move until the save is done. `internalVolume` is the persisted field. `/api/v1/volume` also `set_volume`s and then writes sqlite in the same request.
-
-**Dragging the pill changes the sound immediately. sqlite `internalVolume` is written when the drag settles.**
-
-- Knob and sound move together. A restart still restores the last settled level.
-- Reuse `Hub::set_volume` and `internalVolume`. Apply the level before any sqlite write. Do not POST the whole config on each `input`.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`queueVolume`, `flushVolume`, `saveVolume`). [`src/server.rs`](src/server.rs) (`config_save`, the `/api/v1/volume` arm) so `set_volume` is not stuck behind the config write. Not a second volume field.
-
-**Tests:** `cargo test` warning-clean. `query_or_body_number_reads_seconds_and_volume` in [`src/server.rs`](src/server.rs) still passes. No JS test file. Live check: drag the pill, sound tracks it, restart keeps the last level.
+Dragging the pill posts `/cmd/ytmd/volume?volume=N&save=0` (`Hub::set_volume` only). Releasing it posts the same path without `save=0`, which writes sqlite `internalVolume` after `set_volume`. A one-shot volume call still saves. The dock does not post `/api/config` on `input`.
 
 Rejected. Do not bring these back:
 

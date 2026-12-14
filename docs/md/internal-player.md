@@ -39,7 +39,7 @@ YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: sp
 
 On first open with no Google session, an in-app dialog asks to sign in. **Not now** dismisses it; the same dialog returns if a play fails because a login is required.
 
-`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `audioQuality` (`low`, `normal`, or `high` — the quality the next track will use), `signedIn`, `account`, `handle`, `email`, `photo`, `premium` (true, false, or null until a signed-in TV reply says), `lastError` (last play or login failure), `audioItag`, `audioBitrate`, `audioStream` (e.g. `itag 141 · AAC 256 kbps · high (Premium)`). Music-only and audio quality save through `POST /api/config`. A non-Premium `audioQuality: high` is stored as `normal`. Dock volume pill is `internalVolume` (0–100, default 100). The slider applies while dragging (`POST /api/config`); rodio is set before sqlite writes.
+`GET /api/internal/status` is `internalPlayer` (true), `applied` (true), `internalMusicOnly`, `audioQuality` (`low`, `normal`, or `high` — the quality the next track will use), `signedIn`, `account`, `handle`, `email`, `photo`, `premium` (true, false, or null until a signed-in TV reply says), `lastError` (last play or login failure), `audioItag`, `audioBitrate`, `audioStream` (e.g. `itag 141 · AAC 256 kbps · high (Premium)`). Music-only and audio quality save through `POST /api/config`. A non-Premium `audioQuality: high` is stored as `normal`. Dock volume pill is `internalVolume` (0–100, default 100). Dragging sets the speaker immediately (`POST /cmd/ytmd/volume?volume=N&save=0`). Releasing the slider writes sqlite `internalVolume`. A restart restores that settled level.
 
 Audio quality rows:
 

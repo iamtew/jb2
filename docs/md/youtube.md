@@ -18,7 +18,7 @@ The session card shows **Premium** or **Free** once YouTube has said which accou
 
 The choice applies from the next track. The speaker line keeps showing the itag that is playing now.
 
-The dock volume pill is JB2's own volume (0–100, default 100). It applies while you drag.
+The dock volume pill is JB2's own volume (0–100, default 100). The sound follows the drag. The level you release is what a restart restores.
 
 Play errors sit under the speaker line, not inside the account name.
 

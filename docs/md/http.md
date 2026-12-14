@@ -21,7 +21,7 @@ No login is required, so another computer on your network (OBS, Streamer.bot on 
 | `GET /cmd/jb/commands` | Twitch chat commands on/off |
 | `GET /cmd/jb/commands/on` `off` | enable or disable Twitch chat commands |
 | `GET /cmd/jb/play` `pause` `next` `previous` | transport aliases (`GET` or `POST`) |
-| `/cmd/ytmd/*` | player routes (method suffix or `?_method=`). Play, pause, toggle-play, next, previous, seek-to, ±10s, volume, toggle-mute, song, and queue map. Like, shuffle, repeat, and fullscreen stay unused |
+| `/cmd/ytmd/*` | player routes (method suffix or `?_method=`). Play, pause, toggle-play, next, previous, seek-to, ±10s, volume, toggle-mute, song, and queue map. Like, shuffle, repeat, and fullscreen stay unused. `POST /cmd/ytmd/volume?volume=` sets the speaker, then writes `internalVolume`. `save=0` sets the speaker and skips the write |
 | `GET /api/events` | SSE (`twitch` / `chat` / `seed` / `commands` / `cmdHistory` / `queue` / `overlay` / `audioVisualizer` / `song`). `queue` data is `{ rev, items, status }` when that list changes. A write that could not be read back sends `{ rev, refresh: true }` instead, and a bad read does not bump `rev` |
 | `GET /api/queue` | Control Panel queue rows (`data.rev`, `data.items`, `data.status`). Same snapshot as `event: queue` |
 | `/api/config` | blacklist, bannedVideoIds, maxDuration, maxQueue, maxPerUser, announceNowPlaying, playWhenSilent, audioQuality, internalMusicOnly, internalVolume, seedPlaylists, clearQueueOnRequest, openHome / openAdmin / openStage / openOverlay / trayToast, Twitch, command cooldowns, overlayLayout, audioVisualizer (`GET`, and `POST` or `PUT` to save). The queue list is the sqlite key `queue`, not this JSON |
