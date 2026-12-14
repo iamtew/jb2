@@ -381,3 +381,27 @@ Rejected. Do not bring these back:
 - Changing `--radius` for the rest of the panel
 - Putting the mute button on the dock bar
 - The whole Tabler set
+
+## Dark theme blue
+
+Decided. Not built.
+
+Control Panel Look stores `jb2-admin-theme` in this browser. Default is `:root` (no `data-theme`). Its blue is `--cyan: #5ad4ff`. Its border is `--border: rgba(186, 214, 236, 0.22)`. Dark is `[data-theme="dark"]` in [`webroot/admin/style.css`](webroot/admin/style.css). The main-control purple is `--cyan: #9a78d0`. The border purple is `--border: rgba(120, 90, 160, 0.2)`. The comment says purple on the main controls, pink on the second action. Pink is `--orange: #c86b98`. Theme chips paint the first dot from `--cyan` and the second from `--orange`. The Dark chip sets `data-theme="dark"` on itself, so those dots are the dark tokens. [`docs/md/admin.md`](docs/md/admin.md) says Dark is the black room: purple on the main controls, pink on the second action, a barely-there gray gradient, and no metal highlight. [`webroot/admin/metal.js`](webroot/admin/metal.js) keeps Dark's sheet black and the orbs at alpha 0 (`quiet`).
+
+**Dark uses the default blue wherever it used that purple. The rest of Dark stays.**
+
+- `[data-theme="dark"]` `--cyan` becomes `#5ad4ff`. `--border` becomes `rgba(186, 214, 236, 0.22)`. Controls, focus, the volume box, and the Dark chip's first dot follow those tokens. No leftover `#9a78d0` or `rgba(120, 90, 160, …)` on Dark.
+- Pink `--orange: #c86b98` stays. Black page, panels, and the gray gradient stay. Glow stays off. The metal sheet stays black with no highlight.
+- Default and the other rooms stay. Overlay and Stage themes stay, including Violet Glass.
+- The CSS comment and the Dark sentence in [`docs/md/admin.md`](docs/md/admin.md) say blue on the main controls, pink on the second action. Bump `style.css?v=` when the CSS changes.
+
+**Files:** [`webroot/admin/style.css`](webroot/admin/style.css) (`[data-theme="dark"]`). [`docs/md/admin.md`](docs/md/admin.md) (the Dark sentence). Not [`webroot/admin/metal.js`](webroot/admin/metal.js). Not `:root`. Not the other `[data-theme]` blocks. Not [`webroot/overlay/`](webroot/overlay/). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. No admin JS test file. Live check: Dark controls and borders are the default blue, the second action is still pink, the room is still black, and Grove, Siren, and Default are unchanged.
+
+Rejected. Do not bring these back:
+
+- Recoloring the pink second action
+- A new theme id
+- Turning Dark's metal highlight on
+- Painting overlay Violet Glass or another room with this blue
