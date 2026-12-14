@@ -353,9 +353,17 @@ impl Hub {
     }
 
     pub fn seek(&self, seconds: f64) -> Result<(), String> {
+        self.seek_at(seconds, None)
+    }
+
+    /// `only_gen` ignores the seek when playback has already moved on.
+    fn seek_at(&self, seconds: f64, only_gen: Option<u64>) -> Result<(), String> {
         let seconds = seconds.max(0.0);
         let (audio, gen) = {
             let mut g = self.inner.lock().expect("player");
+            if only_gen.is_some_and(|want| g.generation != want) {
+                return Ok(());
+            }
             g.seek_pos = Some(seconds);
             (g.audio.take(), g.generation)
         };
@@ -830,7 +838,7 @@ impl Hub {
             pending_seek
         };
         if let Some(seconds) = pending_seek {
-            let _ = self.seek(seconds);
+            let _ = self.seek_at(seconds, Some(gen));
         }
         self.emit_song();
         self.maybe_announce(meta);
@@ -1617,6 +1625,19 @@ mod tests {
         let got = hub.wait_prepared("ABC", 2).expect("ready");
         assert!(got.video_id.eq_ignore_ascii_case("abc"));
         assert!(hub.prep.lock().expect("prep").ready.is_none());
+    }
+
+    #[test]
+    fn seek_for_an_old_generation_does_not_stick() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.generation = 4;
+        }
+        hub.seek_at(12.0, Some(3)).expect("old");
+        assert!(hub.inner.lock().expect("player").seek_pos.is_none());
+        hub.seek_at(12.0, Some(4)).expect("current");
+        assert_eq!(hub.inner.lock().expect("player").seek_pos, Some(12.0));
     }
 
     #[test]
