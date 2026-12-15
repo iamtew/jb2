@@ -533,9 +533,9 @@ Rejected. Do not bring these back:
 
 ## Ascii fold for song search
 
-Landed. `normalize_match_text` folds with compatibility decomposition, drops combining marks, then `ß` `æ` `ø` `ł` `ð` `þ`.
+Landed. `normalize_match_text` folds with compatibility decomposition, drops combining marks, then `ß` `æ` `ø` `ł` `ð` `þ`. Uppercase from that decomposition is lowercased and decomposed again. A roman numeral stays its own word. A soft hyphen stays inside the word.
 
-Free-text match is `query_relevance_score` in [`src/ytm/parse.rs`](src/ytm/parse.rs). It runs `normalize_match_text` on the query and on the title plus artist. That function keeps ASCII letters and digits and turns every other character into a gap. A letter people type as plain ASCII is split or dropped. `många` becomes the words `m` and `nga`. `är` becomes `r`, and `significant_query_tokens` drops a word shorter than 2 characters. The same gap hits `é`, `ñ`, `ü`, `ç`, `ß`, and the rest. A shorthand query keeps the plain word (`manga`, `ar`, `cafe`). That word is not in the wrecked title, so `!sr lok hur manga grisar ar vi nu` replies `no close enough match on YouTube Music for "lok hur manga grisar ar vi nu"`. The same request with `många` and `är` queues `LOK - Hur många grisar är vi nu`, because both sides lose the same letters. Chat `!sr`, the dock field, and a Spotify title all use this scorer. The Swedish line is the live proof, not the set of letters. A doubled `!sr !sr …` is a different miss: the second `!sr` stays in the query. Do not fold that here.
+Free-text match is `query_relevance_score` in [`src/ytm/parse.rs`](src/ytm/parse.rs). It runs `normalize_match_text` on the query and on the title plus artist. Before the fold, that function kept ASCII letters and digits and turned every other character into a gap. A letter people type as plain ASCII was split or dropped. `många` became the words `m` and `nga`. `är` became `r`, and `significant_query_tokens` dropped a word shorter than 2 characters. The same gap hit `é`, `ñ`, `ü`, `ç`, `ß`, and the rest. A shorthand query kept the plain word (`manga`, `ar`, `cafe`). That word was not in the wrecked title, so `!sr lok hur manga grisar ar vi nu` replied `no close enough match on YouTube Music for "lok hur manga grisar ar vi nu"`. The same request with `många` and `är` queued `LOK - Hur många grisar är vi nu`, because both sides lost the same letters. After the fold, both lines queue that song. Chat `!sr`, the dock field, and a Spotify title all use this scorer. The Swedish line is the live proof, not the set of letters. A doubled `!sr !sr …` is a different miss: the second `!sr` stays in the query. Do not fold that here.
 
 **A letter with a plain ASCII spelling matches that spelling. `lok hur manga grisar ar vi nu` matches `Hur många grisar är vi nu` / `LOK`. The whole-word rule stays.**
 
@@ -550,6 +550,6 @@ Rejected. Do not bring these back:
 
 - A map of only `å`, `ä`, and `ö`
 - A second search, or a fuzzy / edit-distance match
-- Deleting the mark and leaving a gap, which is what the function does today
+- Deleting the mark and leaving a gap, which is what the function did before this fold
 - Folding a doubled `!sr` out of the query
 - Dropping the whole-word rule
