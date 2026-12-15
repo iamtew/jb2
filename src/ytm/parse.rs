@@ -2473,6 +2473,42 @@ mod tests {
     }
 
     #[test]
+    fn card_type_ignores_nested_upload() {
+        // `menu` and `contents` sort before `onTap`. Their type must not win.
+        let payload = json!({
+            "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Everlong" }] },
+                "subtitle": { "runs": [{ "text": "Song • Foo Fighters • 4:11" }] },
+                "onTap": { "watchEndpoint": watch_type("studio", "MUSIC_VIDEO_TYPE_ATV") },
+                "menu": {
+                    "menuRenderer": {
+                        "items": [{
+                            "menuNavigationItemRenderer": {
+                                "navigationEndpoint": {
+                                    "watchEndpoint": watch_type("other", "MUSIC_VIDEO_TYPE_UGC")
+                                }
+                            }
+                        }]
+                    }
+                },
+                "contents": [{
+                    "musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                            flex("Everlong"),
+                            flex("Video • First to Eleven • 3:00")
+                        ],
+                        "overlay": play_button("cover", "MUSIC_VIDEO_TYPE_UGC")
+                    }
+                }]
+            }
+        });
+        let (id, lookup) =
+            lookup_from_search_payload(&payload, "everlong", false).expect("studio");
+        assert_eq!(id, "studio");
+        assert_eq!(lookup.artist, "Foo Fighters");
+    }
+
+    #[test]
     fn parse_playlist_from_queue_items_array() {
         let payload = json!({
             "items": [
