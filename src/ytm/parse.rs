@@ -1568,9 +1568,19 @@ fn is_queue_entry_like(value: &Value) -> bool {
 }
 
 fn extract_text_from_runs(value: &Value) -> String {
+    // A run that is only ", " or " & " must keep its spaces. Trimming every
+    // piece turns "Daft Punk" + ", " + "Pharrell" into "Daft Punk,Pharrell".
+    fn piece(s: &str) -> &str {
+        let trimmed = s.trim();
+        if trimmed.chars().any(|c| c.is_alphanumeric()) {
+            trimmed
+        } else {
+            s
+        }
+    }
     match value {
         Value::Null => String::new(),
-        Value::String(s) => s.trim().to_string(),
+        Value::String(s) => piece(s).to_string(),
         Value::Array(arr) => arr
             .iter()
             .map(extract_text_from_runs)
@@ -1585,10 +1595,10 @@ fn extract_text_from_runs(value: &Value) -> String {
                     .join("");
             }
             if let Some(Value::String(t)) = map.get("text") {
-                return t.trim().to_string();
+                return piece(t).to_string();
             }
             if let Some(Value::String(t)) = map.get("simpleText") {
-                return t.trim().to_string();
+                return piece(t).to_string();
             }
             String::new()
         }
@@ -2332,6 +2342,34 @@ mod tests {
         .expect("loose");
         assert!(tight < 0 && loose < 0);
         assert!(tight > loose);
+    }
+
+    #[test]
+    fn artist_runs_keep_separator_spaces() {
+        let payload = json!({
+            "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Get Lucky" }] },
+                "subtitle": { "runs": [
+                    { "text": "Song" },
+                    { "text": " • " },
+                    { "text": "Daft Punk" },
+                    { "text": ", " },
+                    { "text": "Pharrell Williams" },
+                    { "text": " & " },
+                    { "text": "Nile Rodgers" },
+                    { "text": " • " },
+                    { "text": "6:10" }
+                ]},
+                "onTap": { "watchEndpoint": watch_type("gl", "MUSIC_VIDEO_TYPE_ATV") }
+            }
+        });
+        let (_, lookup) =
+            lookup_from_search_payload(&payload, "get lucky", false).expect("song");
+        assert_eq!(
+            lookup.artist,
+            "Daft Punk, Pharrell Williams & Nile Rodgers"
+        );
+        assert_eq!(lookup.duration, 370);
     }
 
     #[test]
