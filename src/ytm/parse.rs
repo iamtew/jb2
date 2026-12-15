@@ -929,6 +929,10 @@ fn normalize_match_text(value: &str) -> String {
     let mut b = String::new();
     let mut last_space = true;
     for ch in value.chars() {
+        // Soft hyphen is invisible and sits inside a word. A gap would split naive.
+        if ch == '\u{00AD}' {
+            continue;
+        }
         // Ⅳ used to be a gap, so it split the word. NFKD turns it into iv.
         // Digits and ligatures stay inside the word (part4, office).
         let split = ch.is_numeric() && ch.is_alphabetic();
@@ -2391,6 +2395,7 @@ mod tests {
         assert_eq!(normalize_match_text("o\u{FB03}ce"), "office");
         assert_eq!(normalize_match_text("part4"), "part4");
         assert_eq!(normalize_match_text("part\u{FF14}"), "part4");
+        assert_eq!(normalize_match_text("na\u{00AD}ive"), "naive");
         assert!(
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
