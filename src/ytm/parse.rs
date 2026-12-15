@@ -2509,6 +2509,32 @@ mod tests {
     }
 
     #[test]
+    fn timed_catalog_song_beats_shorter_cover() {
+        // The cover's artist is one word, so it outscores Foo Fighters.
+        // The catalog row is the one with a length. Play-count rows have none.
+        let payload = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Everlong"),
+                        flex("Song • X")
+                    ],
+                    "overlay": play_button("cover", "MUSIC_VIDEO_TYPE_ATV")
+                }
+            },
+            {
+                "musicCardShelfRenderer": {
+                    "title": { "runs": [{ "text": "Everlong" }] },
+                    "subtitle": { "runs": [{ "text": "Song • Foo Fighters • 4:11" }] },
+                    "onTap": { "watchEndpoint": watch_type("studio", "MUSIC_VIDEO_TYPE_ATV") }
+                }
+            }
+        ]);
+        let (id, _) = lookup_from_search_payload(&payload, "everlong", false).expect("studio");
+        assert_eq!(id, "studio");
+    }
+
+    #[test]
     fn parse_playlist_from_queue_items_array() {
         let payload = json!({
             "items": [
