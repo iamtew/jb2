@@ -926,23 +926,38 @@ fn normalize_match_text(value: &str) -> String {
     if value.is_empty() {
         return String::new();
     }
-    // NFKD can emit uppercase (Ⅳ → IV, Å → Å). Lowercase, then decompose once more.
-    let folded = value.nfkd().collect::<String>().to_lowercase();
     let mut b = String::new();
     let mut last_space = true;
-    for r in folded.nfkd() {
+    for ch in value.chars() {
+        // Ⅳ used to be a gap, so it split the word. NFKD turns it into iv.
+        // Digits and ligatures stay inside the word (part4, office).
+        let split = ch.is_numeric() && ch.is_alphabetic();
+        if split {
+            push_match_char(&mut b, &mut last_space, ' ');
+        }
+        fold_one(ch, &mut b, &mut last_space);
+        if split {
+            push_match_char(&mut b, &mut last_space, ' ');
+        }
+    }
+    b.trim().to_string()
+}
+
+fn fold_one(ch: char, b: &mut String, last_space: &mut bool) {
+    // NFKD can emit uppercase (Ⅳ → IV, Å → Å). Lowercase, then decompose once more.
+    let piece = ch.to_string().nfkd().collect::<String>().to_lowercase();
+    for r in piece.nfkd() {
         if is_combining_mark(r) {
             continue;
         }
         if let Some(spelled) = fold_leftover(r) {
             for c in spelled.chars() {
-                push_match_char(&mut b, &mut last_space, c);
+                push_match_char(b, last_space, c);
             }
         } else {
-            push_match_char(&mut b, &mut last_space, r);
+            push_match_char(b, last_space, r);
         }
     }
-    b.trim().to_string()
 }
 
 /// Letters compatibility decomposition does not turn into ASCII.
@@ -2368,6 +2383,14 @@ mod tests {
         // NFKD emits uppercase. A lowercase-only-at-the-start fold keeps IV and Å.
         assert_eq!(normalize_match_text("Part \u{2163}"), "part iv");
         assert_eq!(normalize_match_text("x\u{212B}"), "xa");
+        // A jammed roman numeral stays its own word. A ligature and a digit do not split.
+        assert_eq!(
+            normalize_match_text("Final Fantasy\u{2166}"),
+            "final fantasy vii"
+        );
+        assert_eq!(normalize_match_text("o\u{FB03}ce"), "office");
+        assert_eq!(normalize_match_text("part4"), "part4");
+        assert_eq!(normalize_match_text("part\u{FF14}"), "part4");
         assert!(
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
