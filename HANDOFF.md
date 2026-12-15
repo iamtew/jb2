@@ -530,3 +530,26 @@ Rejected. Do not bring these back:
 - Searching again when the first payload already has the official row
 - The watch-URL branch, or `internalMusicOnly`, as this fix
 - Taking the first row in walk order
+
+## Ascii fold for song search
+
+Decided. Not built.
+
+Free-text match is `query_relevance_score` in [`src/ytm/parse.rs`](src/ytm/parse.rs). It runs `normalize_match_text` on the query and on the title plus artist. That function keeps ASCII letters and digits and turns every other character into a gap. `å`, `ä`, and `ö` are gaps. `många` becomes the words `m` and `nga`. `är` becomes `r`, and `significant_query_tokens` drops a word shorter than 2 characters. A shorthand query keeps `manga` and `ar` as whole words. Those words are not in the wrecked title, so `!sr lok hur manga grisar ar vi nu` replies `no close enough match on YouTube Music for "lok hur manga grisar ar vi nu"`. The same request with `många` and `är` queues `LOK - Hur många grisar är vi nu`, because both sides lose the same letters. Chat `!sr`, the dock field, and a Spotify title all use this scorer. A doubled `!sr !sr …` is a different miss: the second `!sr` stays in the query. Do not fold that here.
+
+**`lok hur manga grisar ar vi nu` matches `Hur många grisar är vi nu` / `LOK`. The whole-word rule stays.**
+
+- Fold in `normalize_match_text`, before the ASCII keep, so the query, the title, and the artist fold together. `å` and `ä` become `a`. `ö` becomes `o`. `många` and `manga` are both `manga`. `är` and `ar` are both `ar`.
+- Reuse `query_relevance_score`. One search. A word still has to be a whole word. `boy` does not match `boyfriend`.
+
+**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`normalize_match_text`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`src/twitch.rs`](src/twitch.rs). Not a new dependency.
+
+**Tests:** `cargo test` warning-clean. Add the assertion beside `query_requires_every_significant_token_as_whole_word` in [`src/ytm/parse.rs`](src/ytm/parse.rs): `lok hur manga grisar ar vi nu` scores against title `Hur många grisar är vi nu` and artist `LOK`. The `boy` / `boyfriend` check in that test still passes.
+
+Rejected. Do not bring these back:
+
+- A second search, or a fuzzy / edit-distance match
+- A Unicode crate for these three letters
+- Deleting `å`, `ä`, and `ö` instead of folding them
+- Folding a doubled `!sr` out of the query
+- Dropping the whole-word rule
