@@ -505,19 +505,19 @@ Rejected. Do not bring these back:
 
 ## Free-text search miss
 
-Landed. Live WEB_REMIX search has no Songs shelf, and the artist line is not suffixed ` - Topic`. The song row carries `musicVideoType` `MUSIC_VIDEO_TYPE_ATV`. The top card is often the music video (`OMV`). Checked anonymous, client `1.20250409.01.00`: `beastie boys sabotage` → `B8CD2Rco8cQ`, `never gonna give you up` → `lYBUbBu4W08`, `daft punk get lucky` → `4D7u5KF7SP8`. Official is ATV. A row with no type still uses Song/Single/EP, or a channel ending in ` - Topic`. OMV and uploads wait for `allowVideos`.
+Landed. Live WEB_REMIX search has no Songs shelf, and the artist line is not suffixed ` - Topic`. The song row carries `musicVideoType` `MUSIC_VIDEO_TYPE_ATV`. The top card is often the music video (`OMV`). Checked anonymous, client `1.20250409.01.00`: `beastie boys sabotage` → `B8CD2Rco8cQ`, `never gonna give you up` → `lYBUbBu4W08`, `daft punk get lucky` → `4D7u5KF7SP8`. Official is ATV. A row with no type still uses Song/Single/EP, or a channel ending in ` - Topic`. OMV and uploads wait for `allowVideos` unless that channel suffix is on the row.
 
 This is every free-text request, not one title. `beastie boys sabotage` → video id `B8CD2Rco8cQ` (public oEmbed: title `Sabotage`, author `Beastie Boys - Topic`) is the live proof. Do not hardcode that id or that title.
 
 `GET /cmd/jb/songrequest` is `App::song_request`. Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all call `Hub::search` → `Innertube::search` (`SEARCH_URL` on `music.youtube.com`, WEB_REMIX) → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. `allowVideos` off is the default.
 
-`find_best_search_result` keeps the first 40 rows from `collect_search_results`. `best_scored` keeps a row only when `QueueEntrySummary.official` is set. That flag is `catalog_audio` in [`src/ytm/parse.rs`](src/ytm/parse.rs): `MUSIC_VIDEO_TYPE_ATV` on the row's own watch endpoint (play button or `onTap`, not a nested `contents` row). A music video (`OMV`) or upload (`UGC`) stays unofficial. When the row has no type, Song/Single/EP or a ` - Topic` channel still counts. `query_relevance_score` still requires every significant query word as a whole word, and extra words lower the rank. `atv_wins_when_byline_says_video` is the live shape: an OMV card and a fan upload first, then an ATV row whose byline says Video.
+`find_best_search_result` keeps the first 40 rows from `collect_search_results`. `best_scored` keeps a row only when `QueueEntrySummary.official` is set. That flag is `catalog_audio` in [`src/ytm/parse.rs`](src/ytm/parse.rs): `MUSIC_VIDEO_TYPE_ATV` on the row's own watch endpoint (title run, play button, or `onTap`; not `menu`, `buttons`, or `contents`). A music video (`OMV`) or upload (`UGC`) stays unofficial unless the channel ends with ` - Topic`. When the row has no type, Song/Single/EP or that suffix still counts. `query_relevance_score` still requires every significant query word as a whole word, and extra words lower the rank. `atv_wins_when_byline_says_video` is the live shape: an OMV card and a fan upload first, then an ATV row whose byline says Video.
 
 **Free-text queues the official catalog track. The reply is the added-to-queue line, not the miss.**
 
 **Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`catalog_audio`, `find_best_search_result`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not a second search.
 
-**Tests:** `cargo test` warning-clean. `atv_wins_when_byline_says_video` and `official_song_wins_unless_videos_are_allowed`.
+**Tests:** `cargo test` warning-clean. `atv_wins_when_byline_says_video`, `card_type_ignores_nested_upload`, `timed_catalog_song_beats_shorter_cover`, and `official_song_wins_unless_videos_are_allowed`.
 
 Rejected. Do not bring these back:
 
