@@ -384,7 +384,7 @@ Rejected. Do not bring these back:
 
 ## Dark theme blue
 
-Decided. Not built.
+Landed.
 
 Control Panel Look stores `jb2-admin-theme` in this browser. Default is `:root` (no `data-theme`). Its blue is `--cyan: #5ad4ff`. Its border is `--border: rgba(186, 214, 236, 0.22)`. Dark is `[data-theme="dark"]` in [`webroot/admin/style.css`](webroot/admin/style.css). The main-control purple is `--cyan: #9a78d0`. The border purple is `--border: rgba(120, 90, 160, 0.2)`. The comment says purple on the main controls, pink on the second action. Pink is `--orange: #c86b98`. Theme chips paint the first dot from `--cyan` and the second from `--orange`. The Dark chip sets `data-theme="dark"` on itself, so those dots are the dark tokens. [`docs/md/admin.md`](docs/md/admin.md) says Dark is the black room: purple on the main controls, pink on the second action, a barely-there gray gradient, and no metal highlight. [`webroot/admin/metal.js`](webroot/admin/metal.js) keeps Dark's sheet black and the orbs at alpha 0 (`quiet`).
 

@@ -55,15 +55,15 @@
   --scan: 0;
 }
 
-/* Black room for low light. Purple on the main controls, pink on the second action.
+/* Black room for low light. Blue on the main controls, pink on the second action.
    Opaque black: the metal sheet must not show through, or the page picks up its color. */
 [data-theme="dark"] {
   --page-bg: #000000;
   --panel-bg: #000000;
-  --border: rgba(120, 90, 160, 0.2);
+  --border: rgba(186, 214, 236, 0.22);
   --text: #d4d0da;
   --muted: #8a8494;
-  --cyan: #9a78d0;
+  --cyan: #5ad4ff;
   --orange: #c86b98;
   --ink: #0a060c;
   --control: #100c14;
