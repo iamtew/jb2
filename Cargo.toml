@@ -13,6 +13,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 tiny_http = "0.12"
 ureq = { version = "2", features = ["json"] }
 native-tls = "0.2"
+unicode-normalization = "0.1"
 url = "2"
 sha1 = "0.10"
 sha2 = "0.10"

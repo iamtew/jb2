@@ -3,6 +3,8 @@ use crate::jsonutil::{as_bool, as_f64, as_string, nested_map};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
 
 #[cfg(test)]
 #[derive(Clone, Debug, Default)]
@@ -924,18 +926,45 @@ fn normalize_match_text(value: &str) -> String {
     if value.is_empty() {
         return String::new();
     }
+    // NFKD, drop marks, then letters NFKD leaves as themselves.
     let mut b = String::new();
     let mut last_space = true;
-    for r in value.chars() {
-        if r.is_ascii_alphanumeric() {
-            b.push(r);
-            last_space = false;
-        } else if !last_space {
-            b.push(' ');
-            last_space = true;
+    for r in value.nfkd() {
+        if is_combining_mark(r) {
+            continue;
+        }
+        if let Some(spelled) = fold_leftover(r) {
+            for c in spelled.chars() {
+                push_match_char(&mut b, &mut last_space, c);
+            }
+        } else {
+            push_match_char(&mut b, &mut last_space, r);
         }
     }
     b.trim().to_string()
+}
+
+/// Letters compatibility decomposition does not turn into ASCII.
+fn fold_leftover(r: char) -> Option<&'static str> {
+    match r {
+        'ß' => Some("ss"),
+        'æ' => Some("ae"),
+        'ø' => Some("o"),
+        'ł' => Some("l"),
+        'ð' => Some("d"),
+        'þ' => Some("th"),
+        _ => None,
+    }
+}
+
+fn push_match_char(b: &mut String, last_space: &mut bool, r: char) {
+    if r.is_ascii_alphanumeric() {
+        b.push(r);
+        *last_space = false;
+    } else if !*last_space {
+        b.push(' ');
+        *last_space = true;
+    }
 }
 
 fn is_match_stopword(token: &str) -> bool {
@@ -2319,6 +2348,22 @@ mod tests {
         assert!(query_relevance_score("TEW020 game boy", "Game Boy", "Someone Else").is_none());
         assert!(query_relevance_score("TEW020 game boy", "Game Boy", "TEW020").is_some());
         assert!(query_relevance_score("boy", "boyfriend", "x").is_none());
+        assert!(
+            query_relevance_score(
+                "lok hur manga grisar ar vi nu",
+                "Hur många grisar är vi nu",
+                "LOK",
+            )
+            .is_some()
+        );
+        assert!(query_relevance_score("cafe", "Café", "").is_some());
+        // ß and æ are not decomposed by NFKD. The leftover map spells them.
+        assert!(query_relevance_score("strasse", "Straße", "").is_some());
+        assert!(query_relevance_score("aero", "æro", "").is_some());
+        assert!(query_relevance_score("oslo", "øslo", "").is_some());
+        assert!(query_relevance_score("luk", "łuk", "").is_some());
+        assert!(query_relevance_score("ord", "orð", "").is_some());
+        assert!(query_relevance_score("thorn", "þorn", "").is_some());
         assert!(
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
