@@ -21,6 +21,10 @@ When the user says **ship it** (or equivalent):
 
 Do not open a PR, create a side branch, or ask whether to use a PR for a normal ship.
 
+## Out of scope
+
+Like, dislike, shuffle, repeat, and fullscreen are not this app. `/cmd/ytmd/like`, `like-state`, `dislike`, `shuffle`, `repeat-mode`, `switch-repeat`, and `fullscreen` stay `command not used`. Do not add buttons, handlers, or a YouTube rating call for them.
+
 ## Queue
 
 JB2 is the source of truth and owns queue order. The hub list is the only queue.
