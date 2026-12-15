@@ -39,7 +39,7 @@ pub struct QueueEntrySummary {
     pub duration_seconds: i32,
     pub duration_label: String,
     pub display_text: String,
-    /// Byline says Song, Single, or EP. Videos and user uploads stay false.
+    /// Catalog audio (`MUSIC_VIDEO_TYPE_ATV`), not a music video or upload.
     pub official: bool,
 }
 
@@ -537,6 +537,65 @@ fn official_song_byline(byline: &str) -> bool {
     matches!(byline_head(byline).as_str(), "song" | "single" | "ep")
 }
 
+/// Live search rows carry `musicVideoType`. ATV is the song. There is no Songs shelf
+/// in that response, and the artist is not suffixed with ` - Topic`.
+/// A row with no type still trusts Song/Single/EP, or a channel ending in ` - Topic`.
+fn catalog_audio(renderer: &Value, byline: &str) -> bool {
+    match music_video_type(renderer).as_str() {
+        "MUSIC_VIDEO_TYPE_ATV" => true,
+        "" => official_song_byline(byline) || topic_channel(byline),
+        _ => topic_channel(byline),
+    }
+}
+
+fn topic_channel(byline: &str) -> bool {
+    byline.split('•').any(|part| {
+        part.trim()
+            .to_ascii_lowercase()
+            .ends_with(" - topic")
+    })
+}
+
+fn music_video_type(value: &Value) -> String {
+    music_video_type_at(value, 0)
+}
+
+/// First type on this renderer. `contents` and `menu` are other rows.
+fn music_video_type_at(value: &Value, depth: i32) -> String {
+    if depth > 12 {
+        return String::new();
+    }
+    match value {
+        Value::Object(map) => {
+            if let Some(kind) = map.get("musicVideoType").and_then(Value::as_str) {
+                if kind.starts_with("MUSIC_VIDEO_TYPE_") {
+                    return kind.to_string();
+                }
+            }
+            for (key, nested) in map {
+                if matches!(key.as_str(), "contents" | "menu" | "buttons") {
+                    continue;
+                }
+                let kind = music_video_type_at(nested, depth + 1);
+                if !kind.is_empty() {
+                    return kind;
+                }
+            }
+            String::new()
+        }
+        Value::Array(items) => {
+            for item in items {
+                let kind = music_video_type_at(item, depth + 1);
+                if !kind.is_empty() {
+                    return kind;
+                }
+            }
+            String::new()
+        }
+        _ => String::new(),
+    }
+}
+
 fn browse_id_matches(kind: &str, id: &str) -> bool {
     match kind {
         "album" => id.starts_with("MPREb_"),
@@ -916,9 +975,7 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
             entry.title = extract_text_from_runs(shelf.get("title").unwrap_or(&Value::Null));
         }
         let subtitle = extract_text_from_runs(shelf.get("subtitle").unwrap_or(&Value::Null));
-        if !subtitle.trim().is_empty() {
-            entry.official = official_song_byline(&subtitle);
-        }
+        entry.official = catalog_audio(shelf, &subtitle);
         if entry.artist.is_empty() {
             entry.artist = extract_artist_from_search_subtitle(&subtitle);
         }
@@ -947,9 +1004,7 @@ fn enrich_search_entry(value: &Value, mut entry: QueueEntrySummary) -> QueueEntr
     }
     if let Some(item) = nested_map(value, "musicResponsiveListItemRenderer") {
         let byline = flex_byline(item);
-        if !byline.trim().is_empty() {
-            entry.official = official_song_byline(&byline);
-        }
+        entry.official = catalog_audio(item, &byline);
     }
     if entry.duration_seconds == 0 {
         if let Some(d) = as_f64(value.get("songDuration").unwrap_or(&Value::Null)) {
@@ -1829,6 +1884,27 @@ mod tests {
         })
     }
 
+    fn watch_type(video_id: &str, kind: &str) -> Value {
+        json!({
+            "videoId": video_id,
+            "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": { "musicVideoType": kind }
+            }
+        })
+    }
+
+    fn play_button(video_id: &str, kind: &str) -> Value {
+        json!({
+            "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                    "musicPlayButtonRenderer": {
+                        "playNavigationEndpoint": { "watchEndpoint": watch_type(video_id, kind) }
+                    }
+                }
+            }
+        })
+    }
+
     #[test]
     fn music_catalog_hit_finds_video_id() {
         let payload = json!({
@@ -2345,6 +2421,55 @@ mod tests {
         let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false)
             .expect("song inside the card");
         assert_eq!(id, "official");
+    }
+
+    #[test]
+    fn atv_wins_when_byline_says_video() {
+        let payload = json!([
+            {
+                "musicCardShelfRenderer": {
+                    "title": { "runs": [{ "text": "Sabotage (Official Music Video)" }] },
+                    "subtitle": { "runs": [{ "text": "Video • Beastie Boys • 3:04" }] },
+                    "onTap": { "watchEndpoint": watch_type("omv", "MUSIC_VIDEO_TYPE_OMV") }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)"),
+                        flex("Video • SunnyMedowz • 3:12")
+                    ],
+                    "overlay": play_button("fan", "MUSIC_VIDEO_TYPE_UGC")
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Sabotage"),
+                        flex("Video • Beastie Boys • 4:05")
+                    ],
+                    "overlay": play_button("B8CD2Rco8cQ", "MUSIC_VIDEO_TYPE_ATV")
+                }
+            }
+        ]);
+        let (id, lookup) =
+            lookup_from_search_payload(&payload, "beastie boys sabotage", false).expect("atv");
+        assert_eq!(id, "B8CD2Rco8cQ");
+        assert_eq!(lookup.title, "Sabotage");
+        assert_eq!(lookup.artist, "Beastie Boys");
+
+        let topic_only = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Sabotage"),
+                    flex("Video • Beastie Boys - Topic • 4:05")
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "topic" } }
+            }
+        }]);
+        let (id, _) =
+            lookup_from_search_payload(&topic_only, "beastie boys sabotage", false).expect("topic");
+        assert_eq!(id, "topic");
     }
 
     #[test]

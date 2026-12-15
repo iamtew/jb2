@@ -505,28 +505,19 @@ Rejected. Do not bring these back:
 
 ## Free-text search miss
 
-Decided. Not built.
+Landed. Live WEB_REMIX search has no Songs shelf, and the artist line is not suffixed ` - Topic`. The song row carries `musicVideoType` `MUSIC_VIDEO_TYPE_ATV`. The top card is often the music video (`OMV`). Checked anonymous, client `1.20250409.01.00`: `beastie boys sabotage` → `B8CD2Rco8cQ`, `never gonna give you up` → `lYBUbBu4W08`, `daft punk get lucky` → `4D7u5KF7SP8`. Official is ATV. A row with no type still uses Song/Single/EP, or a channel ending in ` - Topic`. OMV and uploads wait for `allowVideos`.
 
-This is every free-text request, not one title. The gate is `official_song_byline`. It keeps a row only when the byline head is `song`, `single`, or `ep`. Music does not label official audio that way, so the scorer never runs and every request gets the miss line. `beastie boys sabotage` → video id `B8CD2Rco8cQ` (public oEmbed: title `Sabotage`, author `Beastie Boys - Topic`) is the live proof the rule works. Do not hardcode that id or that title.
+This is every free-text request, not one title. `beastie boys sabotage` → video id `B8CD2Rco8cQ` (public oEmbed: title `Sabotage`, author `Beastie Boys - Topic`) is the live proof. Do not hardcode that id or that title.
 
 `GET /cmd/jb/songrequest` is `App::song_request`. Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all call `Hub::search` → `Innertube::search` (`SEARCH_URL` on `music.youtube.com`, WEB_REMIX) → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. `allowVideos` off is the default.
 
-`find_best_search_result` keeps the first 40 rows from `collect_search_results` (`musicCardShelfRenderer` and `musicResponsiveListItemRenderer` only). That walk flattens the top card and every shelf into one list and drops the shelf title. `best_scored` then keeps a row only when `QueueEntrySummary.official` is set. A Songs-shelf row whose byline is `Artist • Album • 3:02` fails the byline test. A Topic track whose byline says Video fails it too. Both are dropped while `allowVideos` is off, even when the words match. `query_relevance_score` still requires every significant query word as a whole word in the parsed title plus artist, and extra words already lower the rank. The hand-built fixture in `official_song_wins_unless_videos_are_allowed` labels a fake row `Song • Beastie Boys`. That is not a Songs-shelf row and not Beastie Boys - Topic, and it passing does not mean a live request survived.
+`find_best_search_result` keeps the first 40 rows from `collect_search_results`. `best_scored` keeps a row only when `QueueEntrySummary.official` is set. That flag is `catalog_audio` in [`src/ytm/parse.rs`](src/ytm/parse.rs): `MUSIC_VIDEO_TYPE_ATV` on the row's own watch endpoint (play button or `onTap`, not a nested `contents` row). A music video (`OMV`) or upload (`UGC`) stays unofficial. When the row has no type, Song/Single/EP or a ` - Topic` channel still counts. `query_relevance_score` still requires every significant query word as a whole word, and extra words lower the rank. `atv_wins_when_byline_says_video` is the live shape: an OMV card and a fan upload first, then an ATV row whose byline says Video.
 
-**Free-text queues the official catalog track. The reply is the added-to-queue line, not the miss. `beastie boys sabotage` queues `B8CD2Rco8cQ`.**
+**Free-text queues the official catalog track. The reply is the added-to-queue line, not the miss.**
 
-- Chat `!sr`, the dock field, and the same free-text path. `allowVideos` stays off. The Songs shelf and a Topic channel do not wait on the video switch.
-- Read one live `Innertube::search` payload before writing the gate. Official, on that payload:
-  - A row on the shelf titled Songs. The shelf title is the type. The byline often has no word Song. Reuse `shelf_title` and `is_top_songs_shelf`. `collect_search_results` has to keep the shelf with the row.
-  - The top card when that same rule says it is the catalog song. A fan video sitting in the top card stays a video.
-  - A row whose channel ends with ` - Topic`, including one filed under Videos or bylined Video. If the row carries `watchEndpointMusicConfig.musicVideoType` of `MUSIC_VIDEO_TYPE_ATV`, that is the same official audio. Use it when the live row has it. The channel suffix covers rows that only have the name. If the payload has neither the channel nor that field, that is the gap to close.
-- A fan upload on a normal channel still waits for `allowVideos`.
-- Among official rows, keep `query_relevance_score`. The first row in walk order does not win.
-- Reuse `Hub::search` and `lookup_from_search_payload`. One Music search. Not a second host. Not a songs-filter `params` string. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the watch-URL branch in `App::song_request`. Not `internalMusicOnly`.
+**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`catalog_audio`, `find_best_search_result`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not a second search.
 
-**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`find_best_search_result`, `best_scored`, `official_song_byline`, `query_relevance_score`, `collect_search_results`, `shelf_title`, `is_top_songs_shelf`). [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`Innertube::search`) only if the payload never contains the row. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`src/config.rs`](src/config.rs) unless the live row proves `allowVideos` is the wrong gate.
-
-**Tests:** `cargo test` warning-clean. Keep `official_song_wins_unless_videos_are_allowed` only if it still matches the live rule. The proof is a live `beastie boys sabotage` that queues `B8CD2Rco8cQ`, as a check that the rule holds for every free-text request. Add an assertion in [`src/ytm/parse.rs`](src/ytm/parse.rs) only after the real payload shape is known. Do not invent a shelf that pretends to be that response.
+**Tests:** `cargo test` warning-clean. `atv_wins_when_byline_says_video` and `official_song_wins_unless_videos_are_allowed`.
 
 Rejected. Do not bring these back:
 
