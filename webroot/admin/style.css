@@ -90,6 +90,24 @@
   background: transparent;
 }
 
+/* Patina room. Charcoal page, verdigris controls, rust second. Short glint only. */
+[data-theme="oxide"] {
+  --page-bg: #101210;
+  --panel-bg: #1a211c;
+  --border: rgba(125, 190, 168, 0.28);
+  --text: #e4e6df;
+  --muted: #8e998f;
+  --cyan: #7dbea8;
+  --orange: #c46a3c;
+  --ink: #0a0c0a;
+  --control: #243028;
+  --field: #0c100e;
+  --row: #161c18;
+  --wash-a: 12%;
+  --wash-b: 7%;
+  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 34%, transparent), transparent 10%);
+}
+
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
 [data-theme="grove"] {
   --page-bg: #06100a;

@@ -66,6 +66,22 @@
   }
 
   function steelTexture(isDefault, page, cyan) {
+    // Oxide is its own sheet: still vertical charcoal lines, not the shared highlight band.
+    if (document.documentElement.dataset.theme === "oxide") {
+      const w = Math.max(2, Math.floor(app.screen.width));
+      const h = Math.max(2, Math.floor(app.screen.height));
+      return canvasTexture(w, h, (g, W, H) => {
+        g.fillStyle = "#101210";
+        g.fillRect(0, 0, W, H);
+        let x;
+        for (x = 0; x < W; x += 1) {
+          const n = (x * 7 + 3) % 19;
+          if (n > 1) continue;
+          g.fillStyle = n === 0 ? "#1a211c" : "#0c100e";
+          g.fillRect(x, 0, 1, H);
+        }
+      }, "nearest");
+    }
     return canvasTexture(4, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
       if (isDefault) {
@@ -196,10 +212,12 @@
       if (prev && prev !== PIXI.Texture.EMPTY) prev.destroy(true);
       orbCyan.tint = rgbNum(c.cyan);
       orbOrange.tint = rgbNum(c.orange);
-      const quiet = !c.isDefault && document.documentElement.dataset.theme === "dark";
-      brush.alpha = quiet ? 0 : (c.isDefault ? 0.26 : 0.22);
-      orbCyan.alpha = quiet ? 0 : (c.isDefault ? 0.30 : 0.28);
-      orbOrange.alpha = quiet ? 0 : (c.isDefault ? 0.22 : 0.2);
+      const theme = document.documentElement.dataset.theme || "";
+      const quiet = !c.isDefault && theme === "dark";
+      const oxide = theme === "oxide";
+      brush.alpha = quiet ? 0 : oxide ? 0.05 : (c.isDefault ? 0.26 : 0.22);
+      orbCyan.alpha = quiet || oxide ? 0 : (c.isDefault ? 0.30 : 0.28);
+      orbOrange.alpha = quiet || oxide ? 0 : (c.isDefault ? 0.22 : 0.2);
       if (app.renderer.background && "color" in app.renderer.background) {
         app.renderer.background.color = c.isDefault ? 0x121820 : rgbNum(c.page);
       }
@@ -261,7 +279,10 @@
       ready = true;
       paintTheme();
       app.ticker.add(onTick);
-      app.renderer.on("resize", layout);
+      app.renderer.on("resize", function () {
+        if (document.documentElement.dataset.theme === "oxide") lastKey = "";
+        paintTheme();
+      });
       document.addEventListener("visibilitychange", syncTicker);
       if (motion.addEventListener) {
         motion.addEventListener("change", function () {

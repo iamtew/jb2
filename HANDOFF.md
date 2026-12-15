@@ -447,7 +447,7 @@ Rejected. Do not bring these back:
 
 ## Oxide theme
 
-Decided. Not built.
+Landed. Chip `oxide` sits after Dark. Charcoal, verdigris, rust. The metal sheet is a still vertical charcoal grain: brush almost off, orbs off, sweep off.
 
 Control Panel Look is a chip list. The id is stored in this browser (`localStorage` key `jb2-admin-theme`). Default is `:root`. Named rooms are `[data-theme]` blocks in [`webroot/admin/style.css`](webroot/admin/style.css). The boot list is `known` in [`webroot/admin/index.html`](webroot/admin/index.html). `THEME_IDS` in [`webroot/admin/app.js`](webroot/admin/app.js) drops any other id back to Default. Chip order is Default, Dark, Grove, Siren, Hearth, Harbor, Ember, Wine, Cyber, Cyber Neon. Each chip sets `data-theme` so its two dots are that room's `--cyan` and `--orange`.
 

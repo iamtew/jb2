@@ -7,12 +7,12 @@
     <script>
       try {
         var theme = localStorage.getItem('jb2-admin-theme');
-        var known = ['dark','grove','siren','hearth','harbor','ember','wine','cyber','cyber-neon'];
+        var known = ['dark','oxide','grove','siren','hearth','harbor','ember','wine','cyber','cyber-neon'];
         if (known.indexOf(theme) !== -1) document.documentElement.dataset.theme = theme;
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261215c" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261215e" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -499,6 +499,10 @@
                   <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
                   Dark
                 </button>
+                <button type="button" class="theme-chip" data-theme-id="oxide" data-theme="oxide">
+                  <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
+                  Oxide
+                </button>
                 <button type="button" class="theme-chip" data-theme-id="grove" data-theme="grove">
                   <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
                   Grove
@@ -697,8 +701,8 @@
     </dialog>
 
     <script src="/vendor/pixi.min.js"></script>
-    <script src="/admin/metal.js"></script>
-    <script src="/admin/app.js?v=20261215d"></script>
+    <script src="/admin/metal.js?v=20261215e"></script>
+    <script src="/admin/app.js?v=20261215e"></script>
     <script src="/update.js"></script>
   </body>
 </html>
