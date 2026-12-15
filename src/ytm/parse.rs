@@ -922,14 +922,15 @@ fn significant_query_tokens(normalized_query: &str) -> Vec<String> {
 }
 
 fn normalize_match_text(value: &str) -> String {
-    let value = value.trim().to_lowercase();
+    let value = value.trim();
     if value.is_empty() {
         return String::new();
     }
-    // NFKD, drop marks, then letters NFKD leaves as themselves.
+    // NFKD can emit uppercase (Ⅳ → IV, Å → Å). Lowercase, then decompose once more.
+    let folded = value.nfkd().collect::<String>().to_lowercase();
     let mut b = String::new();
     let mut last_space = true;
-    for r in value.nfkd() {
+    for r in folded.nfkd() {
         if is_combining_mark(r) {
             continue;
         }
@@ -2364,6 +2365,9 @@ mod tests {
         assert!(query_relevance_score("luk", "łuk", "").is_some());
         assert!(query_relevance_score("ord", "orð", "").is_some());
         assert!(query_relevance_score("thorn", "þorn", "").is_some());
+        // NFKD emits uppercase. A lowercase-only-at-the-start fold keeps IV and Å.
+        assert_eq!(normalize_match_text("Part \u{2163}"), "part iv");
+        assert_eq!(normalize_match_text("x\u{212B}"), "xa");
         assert!(
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
