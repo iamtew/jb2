@@ -1621,6 +1621,15 @@ fn parse_duration_seconds(value: &str) -> i32 {
             return m * 60 + s;
         }
     }
+    if parts.len() == 3 {
+        if let (Ok(h), Ok(m), Ok(s)) = (
+            parts[0].parse::<i32>(),
+            parts[1].parse::<i32>(),
+            parts[2].parse::<i32>(),
+        ) {
+            return h * 3600 + m * 60 + s;
+        }
+    }
     0
 }
 
@@ -2370,6 +2379,34 @@ mod tests {
             "Daft Punk, Pharrell Williams & Nile Rodgers"
         );
         assert_eq!(lookup.duration, 370);
+    }
+
+    #[test]
+    fn hour_long_song_keeps_its_length() {
+        // A one-word artist outscores Foo Fighters. A clock of 1:02:03 used to
+        // parse as no length, so the shorter row won.
+        let payload = json!([
+            {
+                "musicCardShelfRenderer": {
+                    "title": { "runs": [{ "text": "Everlong" }] },
+                    "subtitle": { "runs": [{ "text": "Song • X • 1:02:03" }] },
+                    "onTap": { "watchEndpoint": watch_type("long", "MUSIC_VIDEO_TYPE_ATV") }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Everlong"),
+                        flex("Song • Foo Fighters • 3:00")
+                    ],
+                    "overlay": play_button("short", "MUSIC_VIDEO_TYPE_ATV")
+                }
+            }
+        ]);
+        let (id, lookup) =
+            lookup_from_search_payload(&payload, "everlong", false).expect("long");
+        assert_eq!(id, "long");
+        assert_eq!(lookup.duration, 3723);
     }
 
     #[test]
