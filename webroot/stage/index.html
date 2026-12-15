@@ -6,7 +6,7 @@
     <title>Overlay Stage</title>
     <link rel="icon" href="/img/jukeboks.png" />
     <link rel="stylesheet" href="/overlay/style.css?v=20261031d" />
-    <link rel="stylesheet" href="/stage/style.css?v=20261031b" />
+    <link rel="stylesheet" href="/stage/style.css?v=20261215a" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -69,7 +69,8 @@
         </span>
       </div>
       <label class="stage-check stage-bar-snap">
-        <input id="snapInput" type="checkbox" checked /> Snap
+        <span class="stage-check-name">Snap</span>
+        <input id="snapInput" type="checkbox" checked />
       </label>
       <div class="stage-sizes" role="group" aria-label="Canvas size">
         <button type="button" id="size720" class="stage-size">720p</button>
@@ -93,6 +94,7 @@
           <fieldset id="overlayLook" class="stage-viz-look">
           <label class="stage-field">Theme
             <span class="stage-control">
+              <span class="stage-menu">
               <select id="themeSelect">
                 <option value="lcd-glass">LCD Glass</option>
                 <option value="smoke-glass">Smoke Glass</option>
@@ -110,6 +112,7 @@
                 <option value="capsule">Capsule</option>
                 <option value="poster">Poster</option>
               </select>
+              </span>
               <button type="button" class="stage-reset" data-reset="theme" aria-label="Reset theme">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -117,6 +120,7 @@
           </label>
           <label class="stage-field">Seek
             <span class="stage-control">
+              <span class="stage-menu">
               <select id="seekSelect">
                 <option value="sesh-sofa">Sesh Sofa</option>
                 <option value="ice">Ice</option>
@@ -136,6 +140,7 @@
                 <option value="graphite">Graphite</option>
                 <option value="honey">Honey</option>
               </select>
+              </span>
               <button type="button" class="stage-reset" data-reset="seekStyle" aria-label="Reset seek">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -143,47 +148,60 @@
           </label>
           <label class="stage-field">Seek direction
             <span class="stage-control">
-              <select id="seekDirSelect">
-                <option value="lr">Left → right</option>
-                <option value="rl">Right → left</option>
-                <option value="tb">Bottom → top</option>
-                <option value="bt">Top → bottom</option>
-              </select>
+              <span class="stage-choice" role="group" aria-label="Seek direction">
+                <select id="seekDirSelect" class="stage-choice-value" tabindex="-1" aria-hidden="true">
+                  <option value="lr">Left → right</option>
+                  <option value="rl">Right → left</option>
+                  <option value="tb">Bottom → top</option>
+                  <option value="bt">Top → bottom</option>
+                </select>
+                <button type="button" data-choice="lr" aria-pressed="true">Left → right</button>
+                <button type="button" data-choice="rl" aria-pressed="false">Right → left</button>
+                <button type="button" data-choice="tb" aria-pressed="false">Bottom → top</button>
+                <button type="button" data-choice="bt" aria-pressed="false">Top → bottom</button>
+              </span>
               <button type="button" class="stage-reset" data-reset="seekDir" aria-label="Reset seek direction">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
-          <label class="stage-field">Playing
+          <label class="stage-field stage-slider" style="--p:100%">Playing
             <span class="stage-control">
-              <input id="playingOpacity" type="range" min="0" max="1" step="0.05" value="1" />
-              <input id="playingOpacityNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="1" aria-label="Playing opacity value" />
+              <span class="stage-track">
+                <input id="playingOpacityNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="1" aria-label="Playing opacity value" />
+                <input id="playingOpacity" type="range" min="0" max="1" step="0.05" value="1" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-reset="playingOpacity" aria-label="Reset playing opacity">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
-          <label class="stage-field">Paused
+          <label class="stage-field stage-slider" style="--p:25%">Paused
             <span class="stage-control">
-              <input id="pausedOpacity" type="range" min="0" max="1" step="0.05" value="0.25" />
-              <input id="pausedOpacityNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="0.25" aria-label="Paused opacity value" />
+              <span class="stage-track">
+                <input id="pausedOpacityNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="0.25" aria-label="Paused opacity value" />
+                <input id="pausedOpacity" type="range" min="0" max="1" step="0.05" value="0.25" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-reset="pausedOpacity" aria-label="Reset paused opacity">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
-          <label class="stage-field">Pulse
+          <label class="stage-field stage-slider" style="--p:30%">Pulse
             <span class="stage-control">
-              <input id="pulseInput" type="range" min="0" max="10" step="1" value="3" />
-              <input id="pulseInputNum" class="stage-viz-out" type="number" min="0" max="10" step="1" value="3" aria-label="Pulse value" />
+              <span class="stage-track">
+                <input id="pulseInputNum" class="stage-viz-out" type="number" min="0" max="10" step="1" value="3" aria-label="Pulse value" />
+                <input id="pulseInput" type="range" min="0" max="10" step="1" value="3" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-reset="pulse" aria-label="Reset pulse">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
           <label class="stage-check">
+            <span class="stage-check-name">Glass</span>
             <span class="stage-control">
-              <input id="glassInput" type="checkbox" checked /> Glass
+              <input id="glassInput" type="checkbox" checked />
               <button type="button" class="stage-reset" data-reset="glass" aria-label="Reset glass">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -198,14 +216,18 @@
         <div class="stage-tab-panel" data-stage-panel="viz" hidden>
           <label class="stage-field">Output
             <span class="stage-control">
-              <select id="vizDevice" aria-label="Visualizer output"></select>
+              <span class="stage-menu">
+                <select id="vizDevice" aria-label="Visualizer output"></select>
+              </span>
             </span>
             <span id="vizStatus" class="stage-viz-status"></span>
           </label>
-          <label class="stage-field">Smoothing
+          <label class="stage-field stage-slider" style="--p:35%">Smoothing
             <span class="stage-control">
-              <input id="vizSmoothing" type="range" min="0" max="1" step="0.05" value="0.35" />
-              <input id="vizSmoothingNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="0.35" aria-label="Smoothing value" />
+              <span class="stage-track">
+                <input id="vizSmoothingNum" class="stage-viz-out" type="number" min="0" max="1" step="0.05" value="0.35" aria-label="Smoothing value" />
+                <input id="vizSmoothing" type="range" min="0" max="1" step="0.05" value="0.35" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="smoothing" aria-label="Reset smoothing">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -214,22 +236,31 @@
           <fieldset id="vizLook" class="stage-viz-look">
           <label class="stage-field">Style
             <span class="stage-control">
-              <select id="vizStyle">
-                <option value="bands">Bands</option>
-                <option value="wave">Wave</option>
-                <option value="dots">Dots</option>
-                <option value="trail">Trail</option>
-                <option value="warp">Warp</option>
-              </select>
+              <span class="stage-choice" role="group" aria-label="Style">
+                <select id="vizStyle" class="stage-choice-value" tabindex="-1" aria-hidden="true">
+                  <option value="bands">Bands</option>
+                  <option value="wave">Wave</option>
+                  <option value="dots">Dots</option>
+                  <option value="trail">Trail</option>
+                  <option value="warp">Warp</option>
+                </select>
+                <button type="button" data-choice="bands" aria-pressed="true">Bands</button>
+                <button type="button" data-choice="wave" aria-pressed="false">Wave</button>
+                <button type="button" data-choice="dots" aria-pressed="false">Dots</button>
+                <button type="button" data-choice="trail" aria-pressed="false">Trail</button>
+                <button type="button" data-choice="warp" aria-pressed="false">Warp</button>
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="style" aria-label="Reset style">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
-          <label class="stage-field">Bands
+          <label class="stage-field stage-slider" style="--p:48.4%">Bands
             <span class="stage-control">
-              <input id="vizBands" type="range" min="1" max="32" step="1" value="16" />
-              <input id="vizBandsNum" class="stage-viz-out" type="number" min="1" max="32" step="1" value="16" aria-label="Bands value" />
+              <span class="stage-track">
+                <input id="vizBandsNum" class="stage-viz-out" type="number" min="1" max="32" step="1" value="16" aria-label="Bands value" />
+                <input id="vizBands" type="range" min="1" max="32" step="1" value="16" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="bands" aria-label="Reset bands">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -237,6 +268,7 @@
           </label>
           <label class="stage-field">Color
             <span class="stage-control">
+              <span class="stage-menu">
               <select id="vizColor">
                 <option value="">Follow seek</option>
                 <option value="sesh-sofa">Sesh Sofa</option>
@@ -257,6 +289,7 @@
                 <option value="graphite">Graphite</option>
                 <option value="honey">Honey</option>
               </select>
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="color" aria-label="Reset color">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -264,29 +297,38 @@
           </label>
           <label class="stage-field">Direction
             <span class="stage-control">
-              <select id="vizColorDir">
-                <option value="lr">Left → right</option>
-                <option value="rl">Right → left</option>
-                <option value="tb">Bottom → top</option>
-                <option value="bt">Top → bottom</option>
-              </select>
+              <span class="stage-choice" role="group" aria-label="Direction">
+                <select id="vizColorDir" class="stage-choice-value" tabindex="-1" aria-hidden="true">
+                  <option value="lr">Left → right</option>
+                  <option value="rl">Right → left</option>
+                  <option value="tb">Bottom → top</option>
+                  <option value="bt">Top → bottom</option>
+                </select>
+                <button type="button" data-choice="lr" aria-pressed="true">Left → right</button>
+                <button type="button" data-choice="rl" aria-pressed="false">Right → left</button>
+                <button type="button" data-choice="tb" aria-pressed="false">Bottom → top</button>
+                <button type="button" data-choice="bt" aria-pressed="false">Top → bottom</button>
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="colorDir" aria-label="Reset direction">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
           <label class="stage-check">
+            <span class="stage-check-name">Mirror</span>
             <span class="stage-control">
-              <input id="vizMirror" type="checkbox" /> Mirror
+              <input id="vizMirror" type="checkbox" />
               <button type="button" class="stage-reset" data-viz-reset="mirror" aria-label="Reset mirror">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
             </span>
           </label>
-          <label class="stage-field">Peak fall
+          <label class="stage-field stage-slider" style="--p:67.5%">Peak fall
             <span class="stage-control">
-              <input id="vizPeak" type="range" min="-1" max="1" step="0.05" value="0.35" />
-              <input id="vizPeakNum" class="stage-viz-out" type="number" min="-1" max="1" step="0.05" value="0.35" aria-label="Peak fall value" />
+              <span class="stage-track">
+                <input id="vizPeakNum" class="stage-viz-out" type="number" min="-1" max="1" step="0.05" value="0.35" aria-label="Peak fall value" />
+                <input id="vizPeak" type="range" min="-1" max="1" step="0.05" value="0.35" tabindex="-1" aria-hidden="true" />
+              </span>
               <button type="button" class="stage-reset" data-viz-reset="peakFall" aria-label="Reset peak fall">
                 <svg class="icon" aria-hidden="true"><use href="#refresh"></use></svg>
               </button>
@@ -345,6 +387,6 @@
     <script src="/overlay/viz.js?v=20261101a"></script>
     <script src="/overlay/fx.js?v=20261031c"></script>
     <script src="/overlay/now.js?v=20261214b"></script>
-    <script src="/stage/app.js?v=20261031a"></script>
+    <script src="/stage/app.js?v=20261215a"></script>
   </body>
 </html>

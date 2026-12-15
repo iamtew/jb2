@@ -28,9 +28,82 @@
   const addViz = document.getElementById("addViz");
   const overlayLook = document.getElementById("overlayLook");
 
+  // Number sits in the same track as the range. Parent lookup is the pair.
   function rangeNum(range) {
     return range && range.parentElement && range.parentElement.querySelector('input[type="number"]');
   }
+
+  function sliderPct(value, min, max) {
+    const span = Number(max) - Number(min);
+    if (!span) return 0;
+    let p = (Number(value) - Number(min)) / span;
+    if (p < 0) p = 0;
+    if (p > 1) p = 1;
+    return Math.round(p * 1000) / 10;
+  }
+
+  function paintSlider(range) {
+    const row = range && range.closest(".stage-slider");
+    if (!row) return;
+    row.style.setProperty("--p", sliderPct(range.value, range.min, range.max) + "%");
+  }
+
+  // viz.js writes .value and does not fire input. The setter is what paints the fill.
+  function hookValue(el, paint) {
+    const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
+    if (!desc || !desc.get || !desc.set) return;
+    Object.defineProperty(el, "value", {
+      configurable: true,
+      get() {
+        return desc.get.call(this);
+      },
+      set(v) {
+        desc.set.call(this, v);
+        paint(this);
+      },
+    });
+  }
+
+  function hookRange(range) {
+    if (!range) return;
+    hookValue(range, paintSlider);
+    range.addEventListener("input", () => paintSlider(range));
+    paintSlider(range);
+  }
+
+  function paintChoice(input) {
+    const group = input && input.closest(".stage-choice");
+    if (!group) return;
+    const value = input.value;
+    group.querySelectorAll("[data-choice]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-choice") === value ? "true" : "false");
+    });
+  }
+
+  // viz.js writes .value on the hidden select. The setter presses the matching button.
+  function hookChoice(input) {
+    if (!input) return;
+    hookValue(input, paintChoice);
+    const group = input.closest(".stage-choice");
+    if (group) {
+      group.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-choice]");
+        if (!btn || !group.contains(btn)) return;
+        const next = btn.getAttribute("data-choice");
+        if (input.value === next) return;
+        input.value = next;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    paintChoice(input);
+  }
+
+  ["playingOpacity", "pausedOpacity", "pulseInput", "vizSmoothing", "vizBands", "vizPeak"].forEach((id) => {
+    hookRange(document.getElementById(id));
+  });
+  ["seekDirSelect", "vizStyle", "vizColorDir"].forEach((id) => {
+    hookChoice(document.getElementById(id));
+  });
 
   function fillRangeNum(range) {
     const num = rangeNum(range);

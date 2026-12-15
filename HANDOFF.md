@@ -408,11 +408,11 @@ Rejected. Do not bring these back:
 
 ## Stage controls
 
-Decided. Not built.
+Landed. Six look sliders are one track (`--p` from min to max, number on the track, refresh beside it). Seek direction, visualizer style, and color direction are pressed buttons. Theme, seek style, visualizer color, and output stay dark closed selects. Glass, Mirror, and Snap share a row with their name.
 
 Overlay Stage is the canvas: checkerboard, drag and resize, top bar (grid, Snap, 720p/1080p, Copy Overlay URL), left column (theme and look, Layers). OBS `/overlay/` still follows `event: overlay`. That page stays that page.
 
-Look sliders are a native range, 88px, `accent-color: #0ff`, plus a separate number (`.stage-viz-out`) and a reset button. They are Playing, Paused, Pulse, Smoothing, Bands, and Peak fall. `pairRange` in [`webroot/stage/app.js`](webroot/stage/app.js) keeps the range and the number together. `rangeNum` finds that number as a direct child of the range's parent. Peak fall runs from -1 to 1. Closed selects are forced light (`color-scheme: light`, `#eee` / `#111`) so the open list stays readable. Short lists use that same select: seek direction (`#seekDirSelect`), visualizer style (`#vizStyle`), color direction (`#vizColorDir`). Glass, Mirror, and Snap are loose checkboxes. Grid is five checkboxes. Icons already on the page are vendored Tabler outline symbols in the sprite at the top of [`webroot/stage/index.html`](webroot/stage/index.html): `refresh`, `copy`, `check`, `grip-vertical`, `eye`, `eye-off`, `trash`, `plus`. Buttons use `<use href="#…">`.
+Look sliders (Playing, Paused, Pulse, Smoothing, Bands, Peak fall) are one track. `pairRange` in [`webroot/stage/app.js`](webroot/stage/app.js) keeps the range and the number together. `rangeNum` finds that number in the track, on the range's parent. Peak fall runs from -1 to 1. Theme, seek style, visualizer color, and output are dark closed selects. `color-scheme: light` on those selects is only so the open list stays readable. Seek direction (`#seekDirSelect`), visualizer style (`#vizStyle`), and color direction (`#vizColorDir`) are pressed buttons. Glass, Mirror, and Snap share a row with their name. Grid is five checkboxes. Icons are the vendored Tabler outline symbols in the sprite at the top of [`webroot/stage/index.html`](webroot/stage/index.html): `refresh`, `copy`, `check`, `grip-vertical`, `eye`, `eye-off`, `trash`, `plus`. Buttons use `<use href="#…">`.
 
 The composer in `C:\Users\Mikael\src\hesh-ups\cmd\hesh-ups\web\composer\` is the reference for the control, not the page. In `app.js` and `#inspector` in `style.css`:
 

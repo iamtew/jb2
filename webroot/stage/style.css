@@ -86,10 +86,28 @@ body {
   color: #99aab5;
 }
 
+.stage-check {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-check .stage-control {
+  flex: 0 0 auto;
+}
+
 .stage-control {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.stage-control > .stage-track,
+.stage-control > .stage-menu,
+.stage-control > .stage-choice {
+  flex: 1;
+  min-width: 0;
 }
 
 .stage-viz-status {
@@ -97,23 +115,185 @@ body {
   color: #c8d0d6;
 }
 
+/* Fill is --p from min to max. The number sits on the track. The range covers it and is not drawn. */
+.stage-slider {
+  --p: 0%;
+}
+
+.stage-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 26px;
+  padding: 0 6px;
+  background-color: #1a1a1a;
+  background-image: linear-gradient(rgba(0, 255, 255, 0.45), rgba(0, 255, 255, 0.45));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: var(--p) 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+}
+
+.stage-track:focus-within {
+  border-color: #0ff;
+}
+
 .stage-viz-out {
+  position: relative;
+  z-index: 2;
   box-sizing: border-box;
-  flex: 0 0 8ch;
-  width: 8ch;
-  padding: 2px 4px;
+  width: 6ch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   text-align: right;
   color: #eee;
   font-family: inherit;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-  background: #1c1c1c;
+}
+
+.stage-viz-out:focus-visible {
+  outline: none;
+}
+
+.stage-viz-out::-webkit-inner-spin-button,
+.stage-viz-out::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.stage-track input[type="range"] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  accent-color: transparent;
+}
+
+.stage-track input[type="range"]:focus,
+.stage-track input[type="range"]:focus-visible {
+  outline: none;
+}
+
+.stage-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 6px;
+  background: #1a1a1a;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
 }
 
-.stage-control select,
-.stage-control input[type="range"],
+.stage-menu:focus-within {
+  border-color: #0ff;
+}
+
+.stage-menu::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-style: solid;
+  border-width: 4px 3px 0 3px;
+  border-color: #99aab5 transparent transparent transparent;
+  pointer-events: none;
+}
+
+/* Closed face is the dark track. Light scheme is only so the open list stays readable. */
+.stage-menu select {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 16px 0 0;
+  border: 0;
+  background: transparent;
+  color: #eee;
+  font-family: inherit;
+  font-size: 0.8rem;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  color-scheme: light;
+}
+
+.stage-menu select:focus-visible {
+  outline: none;
+}
+
+.stage-menu select option {
+  color: #111;
+  background: #fff;
+}
+
+.stage-choice {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 26px;
+  padding: 2px;
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+}
+
+.stage-choice:focus-within {
+  border-color: #0ff;
+}
+
+.stage-choice-value {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-choice button {
+  flex: 1 1 45%;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #99aab5;
+  font-family: inherit;
+  font-size: 0.7rem;
+  border-radius: 3px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-choice button[aria-pressed="true"] {
+  background: rgba(0, 255, 255, 0.16);
+  color: #0ff;
+}
+
+.stage-choice button:focus-visible {
+  outline: 1px solid #0ff;
+  outline-offset: -1px;
+}
+
 .stage-grid-checks {
   flex: 1;
   min-width: 0;
@@ -143,8 +323,8 @@ body {
 }
 
 .stage-bar-snap {
-  flex-direction: row;
-  align-items: center;
+  flex: 0 0 auto;
+  justify-content: flex-start;
   gap: 6px;
   color: #eee;
 }
@@ -169,28 +349,6 @@ body {
   gap: 4px 10px;
 }
 
-.stage-field select,
-.stage-field input[type="range"] {
-  font-family: inherit;
-  font-size: 0.8rem;
-  color: #eee;
-  background: #1c1c1c;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-}
-
-/* Native list is OS-themed; light scheme + dark type so options stay readable. */
-.stage-field select {
-  padding: 4px 8px;
-  color: #111;
-  background: #eee;
-  color-scheme: light;
-}
-
-.stage-field select option {
-  color: #111;
-  background: #fff;
-}
 
 .stage-reset {
   display: inline-flex;
@@ -225,14 +383,15 @@ body {
   border-color: rgba(255, 255, 255, 0.28);
 }
 
+.stage-reset:focus-visible,
+.stage-icon-btn:focus-visible {
+  outline: 1px solid #0ff;
+  outline-offset: 1px;
+}
+
 .stage-reset-size {
   align-self: flex-start;
   padding: 4px 8px;
-}
-
-.stage-field input[type="range"] {
-  width: 88px;
-  accent-color: #0ff;
 }
 
 .stage-size {
