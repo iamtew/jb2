@@ -71,13 +71,13 @@
       const w = Math.max(2, Math.floor(app.screen.width));
       const h = Math.max(2, Math.floor(app.screen.height));
       return canvasTexture(w, h, (g, W, H) => {
-        g.fillStyle = "#101210";
+        g.fillStyle = "#080908";
         g.fillRect(0, 0, W, H);
         let x;
         for (x = 0; x < W; x += 1) {
           const n = (x * 7 + 3) % 19;
           if (n > 1) continue;
-          g.fillStyle = n === 0 ? "#1a211c" : "#0c100e";
+          g.fillStyle = n === 0 ? "#121412" : "#050605";
           g.fillRect(x, 0, 1, H);
         }
       }, "nearest");

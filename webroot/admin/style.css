@@ -90,22 +90,28 @@
   background: transparent;
 }
 
-/* Patina room. Charcoal page, verdigris controls, rust second. Short glint only. */
+/* Patina room. Near-black page, verdigris controls, rust second. Short glint only. */
 [data-theme="oxide"] {
-  --page-bg: #101210;
-  --panel-bg: #1a211c;
-  --border: rgba(125, 190, 168, 0.28);
+  --page-bg: #080908;
+  --panel-bg: #101210;
+  --border: rgba(125, 190, 168, 0.22);
   --text: #e4e6df;
-  --muted: #8e998f;
+  --muted: #868b84;
   --cyan: #7dbea8;
   --orange: #c46a3c;
-  --ink: #0a0c0a;
-  --control: #243028;
-  --field: #0c100e;
-  --row: #161c18;
-  --wash-a: 12%;
-  --wash-b: 7%;
-  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 34%, transparent), transparent 10%);
+  --ink: #050605;
+  --control: #141816;
+  --field: #060706;
+  --row: #0c0e0c;
+  --wash-a: 5%;
+  --wash-b: 3%;
+  --sheen: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 18%, transparent), transparent 10%);
+}
+
+/* Solid panels. The shared 14% accent mix turns this room olive. */
+[data-theme="oxide"] .now-playing,
+[data-theme="oxide"] .panel {
+  background: var(--sheen), var(--panel-bg);
 }
 
 /* Forest page, violet dock, lime vs rose. Rose under the now-playing bar. */
