@@ -88,7 +88,7 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 
 ## Known gaps (speaker)
 
-- Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play.
+- Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play. The operator notice is **Missing WebView2 runtime**.
 - rodio/symphonia: AAC in MP4 only. Opus/WebM skipped on purpose.
 - Like, dislike, shuffle, repeat, and fullscreen are out of scope. See [AGENTS.md](AGENTS.md).
 
@@ -553,3 +553,31 @@ Rejected. Do not bring these back:
 - Deleting the mark and leaving a gap, which is what the function did before this fold
 - Folding a doubled `!sr` out of the query
 - Dropping the whole-word rule
+
+## Missing WebView2 runtime
+
+Decided. Not built.
+
+Login and the hidden cipher window both need the WebView2 Runtime. [`packaging/jb2.wxs`](packaging/jb2.wxs) does not check for it, and the zip install never runs the MSI. [`docs/md/quick-start.md`](docs/md/quick-start.md) already links the runtime. Most Windows 10 and 11 PCs have it because Edge does. A PC that does not still plays Normal (itag 140). High cannot be unscrambled.
+
+[`src/tray.rs`](src/tray.rs) calls `sig::boot` at startup. `run_webview` in [`src/ytplay/sig.rs`](src/ytplay/sig.rs) logs `internal player sig: …` when `CreateCoreWebView2Environment` fails, and `internal player: hidden WebView2 ready for cipher unwrap` when it works. [`src/ytplay/login.rs`](src/ytplay/login.rs) `start_windows` returns `Login window opened…` before `run_window` runs. A failed environment is only `youtube login: …` in the log. `POST /api/internal/login` therefore tells the panel the window opened. The YouTube tab reads `GET /api/internal/status` in `loadYoutubePanel`. `renderYoutubeStatus` paints `lastError` through `applyYoutubeSpeaker` as `Play: …` on `#youtubePlayError`. A successful play clears `last_error`. Login text goes to `#youtubeFormFeedback` through `setYoutubeFeedback`, which sets `textContent`.
+
+**When either window fails to start because the runtime is missing, the YouTube tab says so. Play at Normal is unchanged. The installer is unchanged.**
+
+- The sentence, on `#youtubeFormFeedback`: `The WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/. Play still works at Normal.` Same URL as the quick start. `setYoutubeFeedback` stays `textContent`, so the address is text.
+- `sig::boot` fails before the tab is open, and `POST /api/internal/login` returns before `run_window` finishes. The sentence rides on the object `internal_status` already returns, as `webviewRuntime` (empty when the environment started). `renderYoutubeStatus` calls `setYoutubeFeedback` only when that string is non-empty, so a later status poll does not wipe a real login line.
+- Login and the cipher window write that same sentence. `start_windows` must not leave `Login window opened` as the only line the operator sees.
+- Do not store it in `lastError`. That line is prefixed `Play:` and a successful Normal play clears it.
+- Reuse `open_picks`. A cipher miss still skips that itag and Normal still plays. Do not change [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Files:** [`src/ytplay/sig.rs`](src/ytplay/sig.rs) (`run_webview`), [`src/ytplay/login.rs`](src/ytplay/login.rs) (`start_windows`, `run_window`), [`src/server.rs`](src/server.rs) (`internal_status`), [`webroot/admin/app.js`](webroot/admin/app.js) (`renderYoutubeStatus`, `setYoutubeFeedback`). When this lands, [`docs/md/internal-player.md`](docs/md/internal-player.md) mentions the YouTube tab sentence. Not [`packaging/jb2.wxs`](packaging/jb2.wxs). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not a second status poll.
+
+**Tests:** `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`. No admin JS test file. Live check: on a PC without the runtime, the YouTube tab shows the sentence, Login does not claim the window opened, and a song still plays at Normal.
+
+Rejected. Do not bring these back:
+
+- Blocking the MSI, or chaining Microsoft's Evergreen bootstrapper
+- A startup `confirmInApp` on every launch
+- Treating a `sig.html` load error as a missing runtime
+- Putting the sentence in `lastError` or on `#youtubePlayError`
+- Changing the AAC walk or [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
