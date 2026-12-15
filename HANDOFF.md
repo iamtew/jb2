@@ -296,7 +296,7 @@ Rejected. Do not bring these back:
 
 ## Official song first
 
-Landed. `allowVideos` (default off) is the Playback checkbox. Official Song / Single / EP wins. Videos wait for that switch.
+Landed. `allowVideos` (default off) is the Playback checkbox. Official Song / Single / EP wins. Videos wait for that switch. Live typed `beastie boys sabotage` still returns the miss. See **Free-text search miss**.
 
 Free-text add is `GET /cmd/jb/songrequest` (`App::song_request`). Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all end in `Hub::search` → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. The reply stays `Added to queue: Artist - Title. #N in queue ~m:ss until play.` A miss stays `no close enough match on YouTube Music for "…"`.
 
@@ -502,3 +502,31 @@ Rejected. Do not bring these back:
 - Putting the panel flag into `Track.kind`, live `kind`, `role`, or `requester`
 - The whole Tabler set, or an icon font
 - Changing the overlay line or the chat announce
+
+## Free-text search miss
+
+Decided. Not built.
+
+Typed `beastie boys sabotage` replies `no close enough match on YouTube Music for "beastie boys sabotage"`. The song is there: Sabotage, Beastie Boys - Topic, video id `B8CD2Rco8cQ` (public oEmbed: title `Sabotage`, author `Beastie Boys - Topic`). Free-text song request is a blocker. It must queue that song. A refactor of this picker is in bounds if the current gate cannot see the row.
+
+`GET /cmd/jb/songrequest` is `App::song_request`. Chat `!sr` / `!songrequest`, the dock field, and a Spotify link (oEmbed title, then the same search) all call `Hub::search` → `Innertube::search` (`SEARCH_URL` on `music.youtube.com`, WEB_REMIX) → `lookup_from_search_payload` → `find_best_search_result`. A pasted watch URL or video id does not. A Search page row the operator clicked sends that `videoId` and does not. `allowVideos` off is the default.
+
+`find_best_search_result` keeps the first 40 rows from `collect_search_results` (`musicCardShelfRenderer` and `musicResponsiveListItemRenderer` only). `best_scored` then keeps a row only when `QueueEntrySummary.official` is set. That flag is `official_song_byline`: the byline head is `song`, `single`, or `ep`. With `allowVideos` off, anything else is a miss even when the words match. `query_relevance_score` still requires every significant query word as a whole word in the parsed title plus artist. A row that fails that, or that loses the duration pass inside `best_scored`, is also a miss. The hand-built fixture in `official_song_wins_unless_videos_are_allowed` is not this live payload. It passing does not mean `B8CD2Rco8cQ` survived.
+
+**`beastie boys sabotage` queues `B8CD2Rco8cQ`. The reply is the added-to-queue line, not the miss.**
+
+- Chat `!sr`, the dock field, and the same free-text path queue Sabotage. `allowVideos` stays off. This is not a video fallback.
+- Read a real `Innertube::search` payload for that query and see which gate drops `B8CD2Rco8cQ`: not in the 40, byline not `song` / `single` / `ep`, or `beastie` / `boys` / `sabotage` missing from the parsed title plus artist. Fix that gate. If the official-byline plus whole-word score cannot accept the live row, refactor the picker. Do not ship another fixture that passes while this id still misses.
+- Reuse `Hub::search` and `lookup_from_search_payload`. One Music search. Not a second host. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the watch-URL branch in `App::song_request`. Not `internalMusicOnly`.
+
+**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`find_best_search_result`, `best_scored`, `official_song_byline`, `query_relevance_score`, `collect_search_results`). [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`Innertube::search`) only if the payload never contains the row. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`src/config.rs`](src/config.rs) unless the live row proves `allowVideos` is the wrong gate.
+
+**Tests:** `cargo test` warning-clean. Keep `official_song_wins_unless_videos_are_allowed` only if it still matches the live rule. The proof is a live `beastie boys sabotage` that queues `B8CD2Rco8cQ`. Add an assertion in [`src/ytm/parse.rs`](src/ytm/parse.rs) only after the real payload shape is known. Do not invent a shelf that pretends to be that response.
+
+Rejected. Do not bring these back:
+
+- Turning `allowVideos` on so a fan upload counts as this song
+- Treating the hand-built Sabotage / Beastie Boys fixture as a live pass
+- A second search on `youtube.com`
+- Searching again when the first payload already has `B8CD2Rco8cQ`
+- The watch-URL branch, or `internalMusicOnly`, as this fix
