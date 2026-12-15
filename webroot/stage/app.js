@@ -84,6 +84,8 @@
   function hookChoice(input) {
     if (!input) return;
     hookValue(input, paintChoice);
+    // A real select change does not call the value setter. The buttons follow the event.
+    input.addEventListener("change", () => paintChoice(input));
     const group = input.closest(".stage-choice");
     if (group) {
       group.addEventListener("click", (ev) => {
