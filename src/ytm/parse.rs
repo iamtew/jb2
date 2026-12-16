@@ -708,21 +708,92 @@ pub fn lookup_from_search_payload(
     query: &str,
     allow_videos: bool,
 ) -> Result<(String, SongLookup), String> {
-    let entry = find_best_search_result(payload, query, allow_videos)
-        .ok_or_else(|| format!("no close enough match on YouTube Music for \"{query}\""))?;
-    if entry.video_id.is_empty() {
-        return Err(format!(
-            "no close enough match on YouTube Music for \"{query}\""
-        ));
+    search_decision(payload, query, allow_videos).0.ok_or_else(|| {
+        format!("no close enough match on YouTube Music for \"{query}\"")
+    })
+}
+
+/// Same pick as [`lookup_from_search_payload`], plus the rows and score parts behind it.
+/// `allow_videos` still only runs the second pass when the official pass is empty.
+pub fn search_decision(
+    payload: &Value,
+    query: &str,
+    allow_videos: bool,
+) -> (Option<(String, SongLookup)>, Value) {
+    let (rows, capped) = collect_search_rows(payload, 40);
+    let official = score_pass(&rows, query, true);
+    // Video pass runs only after the official pass misses. The trace still scores those rows.
+    let video = if official.hit.is_none() && allow_videos {
+        Some(score_pass(&rows, query, false))
+    } else {
+        None
+    };
+    let chosen = official
+        .hit
+        .as_ref()
+        .filter(|entry| !entry.video_id.is_empty())
+        .map(|entry| ("official", entry))
+        .or_else(|| {
+            video
+                .as_ref()
+                .and_then(|pass| pass.hit.as_ref())
+                .filter(|entry| !entry.video_id.is_empty())
+                .map(|entry| ("video", entry))
+        });
+    let pass_name = chosen.as_ref().map(|(name, _)| *name).unwrap_or("none");
+    let hit = chosen.map(|(_, entry)| {
+        (
+            entry.video_id.clone(),
+            SongLookup {
+                title: entry.title.clone(),
+                artist: entry.artist.clone(),
+                duration: entry.duration_seconds,
+            },
+        )
+    });
+    let picked = hit.as_ref().map(|(id, _)| id.clone());
+    let winner_idx = match pass_name {
+        "official" => official.best_idx,
+        "video" => video.as_ref().and_then(|pass| pass.best_idx),
+        _ => None,
+    };
+    let mut traced = Vec::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        let parts = score_query(query, &row.entry.title, &row.entry.artist);
+        let picked_row = winner_idx == Some(i);
+        let skip = row_skip(i, row.entry.official, &parts, pass_name, &official, video.as_ref());
+        traced.push(json!({
+            "title": row.entry.title,
+            "artist": row.entry.artist,
+            "videoId": row.entry.video_id,
+            "duration": row.entry.duration_seconds,
+            "videoType": short_video_type(&row.video_type),
+            "byline": row.byline,
+            "official": row.entry.official,
+            "officialWhy": official_why(&row.video_type, &row.byline),
+            "score": parts.score,
+            "titleHits": parts.title_hits,
+            "artistHits": parts.artist_hits,
+            "extra": parts.extra,
+            "missing": parts.missing,
+            "titleBonus": parts.title_bonus,
+            "artistBonus": parts.artist_bonus,
+            "tokenBonus": parts.token_bonus,
+            "exactBonus": parts.exact_bonus,
+            "extraPenalty": parts.extra_penalty,
+            "skip": if picked_row { "" } else { skip.as_str() },
+            "picked": picked_row,
+        }));
     }
-    Ok((
-        entry.video_id,
-        SongLookup {
-            title: entry.title,
-            artist: entry.artist,
-            duration: entry.duration_seconds,
-        },
-    ))
+    let trace = json!({
+        "query": query,
+        "allowVideos": allow_videos,
+        "pass": pass_name,
+        "picked": picked,
+        "capped": capped,
+        "rows": traced,
+    });
+    (hit, trace)
 }
 
 pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<SongLookup> {
@@ -763,46 +834,61 @@ fn find_queue_entry_for_video_id(payload: &Value, video_id: &str) -> Option<Queu
     }
 }
 
-fn find_best_search_result(
-    payload: &Value,
-    query: &str,
-    allow_videos: bool,
-) -> Option<QueueEntrySummary> {
-    let entries = collect_search_results(payload, 40);
-    if let Some(hit) = best_scored(&entries, query, true) {
-        return Some(hit);
-    }
-    if allow_videos {
-        return best_scored(&entries, query, false);
-    }
-    None
+struct SearchRow {
+    entry: QueueEntrySummary,
+    byline: String,
+    video_type: String,
 }
 
-fn best_scored(
-    entries: &[QueueEntrySummary],
-    query: &str,
-    official_only: bool,
-) -> Option<QueueEntrySummary> {
+struct ScoreParts {
+    score: Option<i32>,
+    missing: Vec<String>,
+    title_hits: Vec<String>,
+    artist_hits: Vec<String>,
+    extra: Vec<String>,
+    title_bonus: i32,
+    artist_bonus: i32,
+    token_bonus: i32,
+    exact_bonus: i32,
+    extra_penalty: i32,
+    empty: bool,
+}
+
+struct Pass {
+    hit: Option<QueueEntrySummary>,
+    best_idx: Option<usize>,
+    best_score: i32,
+    no_duration: Vec<usize>,
+}
+
+fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
     let mut matched = Vec::new();
     let mut has_duration = false;
-    for (i, entry) in entries.iter().enumerate() {
-        if entry.official != official_only {
+    for (i, row) in rows.iter().enumerate() {
+        if row.entry.official != official_only {
             continue;
         }
-        if let Some(score) = query_relevance_score(query, &entry.title, &entry.artist) {
+        if let Some(score) = query_relevance_score(query, &row.entry.title, &row.entry.artist) {
             matched.push((i, score));
-            if entry.duration_seconds > 0 {
+            if row.entry.duration_seconds > 0 {
                 has_duration = true;
             }
         }
     }
     if matched.is_empty() {
-        return None;
+        return Pass {
+            hit: None,
+            best_idx: None,
+            best_score: i32::MIN,
+            no_duration: Vec::new(),
+        };
     }
     let mut best_idx = None;
     let mut best_score = i32::MIN;
+    let mut no_duration = Vec::new();
     for (i, score) in matched {
-        if has_duration && entries[i].duration_seconds <= 0 {
+        if has_duration && rows[i].entry.duration_seconds <= 0 {
+            no_duration.push(i);
             continue;
         }
         if score > best_score {
@@ -810,39 +896,110 @@ fn best_scored(
             best_idx = Some(i);
         }
     }
-    best_idx.map(|i| entries[i].clone())
+    let hit = best_idx.map(|i| rows[i].entry.clone());
+    Pass {
+        hit,
+        best_idx,
+        best_score,
+        no_duration,
+    }
 }
 
-fn collect_search_results(payload: &Value, limit: usize) -> Vec<QueueEntrySummary> {
+fn row_skip(
+    index: usize,
+    official_row: bool,
+    parts: &ScoreParts,
+    pass_name: &str,
+    official: &Pass,
+    video: Option<&Pass>,
+) -> String {
+    // Videos stay out unless the official pass missed and the fallback is on.
+    let mine = if official_row {
+        official
+    } else if let Some(pass) = video {
+        pass
+    } else {
+        return "not official".into();
+    };
+    if parts.score.is_none() {
+        return unscored_skip(parts);
+    }
+    if mine.no_duration.contains(&index) {
+        return "no duration".into();
+    }
+    let won = (official_row && pass_name == "official") || (!official_row && pass_name == "video");
+    if !won {
+        return if official_row {
+            "lost".into()
+        } else {
+            "not official".into()
+        };
+    }
+    if mine.best_idx == Some(index) {
+        return String::new();
+    }
+    if parts.score == Some(mine.best_score) {
+        return "tie, later row".into();
+    }
+    "lost".into()
+}
+
+fn unscored_skip(parts: &ScoreParts) -> String {
+    if parts.empty {
+        return "empty".into();
+    }
+    if parts.missing.is_empty() {
+        return "no match".into();
+    }
+    format!("missing: {}", parts.missing.join(" "))
+}
+
+fn official_why(video_type: &str, byline: &str) -> &'static str {
+    if video_type == "MUSIC_VIDEO_TYPE_ATV" {
+        return "ATV";
+    }
+    if video_type.is_empty() {
+        match byline_head(byline).as_str() {
+            "song" => return "byline song",
+            "single" => return "byline single",
+            "ep" => return "byline ep",
+            _ => {}
+        }
+    }
+    if topic_channel(byline) {
+        return "topic";
+    }
+    "not official"
+}
+
+fn short_video_type(raw: &str) -> String {
+    raw.strip_prefix("MUSIC_VIDEO_TYPE_")
+        .unwrap_or(raw)
+        .to_string()
+}
+
+fn collect_search_rows(payload: &Value, limit: usize) -> (Vec<SearchRow>, bool) {
     if limit == 0 {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     let mut out = Vec::new();
-    collect_search_walk(payload, limit, &mut out);
-    out
+    let capped = collect_search_walk(payload, limit, &mut out);
+    (out, capped)
 }
 
-fn collect_search_walk(value: &Value, limit: usize, out: &mut Vec<QueueEntrySummary>) -> bool {
+fn collect_search_walk(value: &Value, limit: usize, out: &mut Vec<SearchRow>) -> bool {
     match value {
         Value::Object(map) => {
             if let Some(shelf) = map.get("musicCardShelfRenderer") {
                 let wrap = json!({"musicCardShelfRenderer": shelf});
-                let entry = enrich_search_entry(&wrap, summarize_queue_entry(&wrap));
-                if !entry.video_id.is_empty() {
-                    out.push(entry);
-                    if out.len() >= limit {
-                        return true;
-                    }
+                if push_search_row(&wrap, limit, out) {
+                    return true;
                 }
             }
             if let Some(item) = map.get("musicResponsiveListItemRenderer") {
                 let wrap = json!({"musicResponsiveListItemRenderer": item});
-                let entry = enrich_search_entry(&wrap, summarize_queue_entry(&wrap));
-                if !entry.video_id.is_empty() {
-                    out.push(entry);
-                    if out.len() >= limit {
-                        return true;
-                    }
+                if push_search_row(&wrap, limit, out) {
+                    return true;
                 }
             }
             for nested in map.values() {
@@ -863,45 +1020,103 @@ fn collect_search_walk(value: &Value, limit: usize, out: &mut Vec<QueueEntrySumm
     false
 }
 
+fn push_search_row(wrap: &Value, limit: usize, out: &mut Vec<SearchRow>) -> bool {
+    let row = search_row_from(wrap);
+    if row.entry.video_id.is_empty() {
+        return false;
+    }
+    out.push(row);
+    out.len() >= limit
+}
+
+fn search_row_from(wrap: &Value) -> SearchRow {
+    let entry = enrich_search_entry(wrap, summarize_queue_entry(wrap));
+    let (byline, video_type) = if let Some(shelf) = nested_map(wrap, "musicCardShelfRenderer") {
+        let byline = extract_text_from_runs(shelf.get("subtitle").unwrap_or(&Value::Null));
+        (byline, music_video_type(shelf))
+    } else if let Some(item) = nested_map(wrap, "musicResponsiveListItemRenderer") {
+        (flex_byline(item), music_video_type(item))
+    } else {
+        (String::new(), String::new())
+    };
+    SearchRow {
+        entry,
+        byline,
+        video_type,
+    }
+}
+
 fn query_relevance_score(query: &str, title: &str, artist: &str) -> Option<i32> {
+    score_query(query, title, artist).score
+}
+
+fn score_query(query: &str, title: &str, artist: &str) -> ScoreParts {
+    let mut parts = ScoreParts {
+        score: None,
+        missing: Vec::new(),
+        title_hits: Vec::new(),
+        artist_hits: Vec::new(),
+        extra: Vec::new(),
+        title_bonus: 0,
+        artist_bonus: 0,
+        token_bonus: 0,
+        exact_bonus: 0,
+        extra_penalty: 0,
+        empty: false,
+    };
     let query_norm = normalize_match_text(query);
     let haystack = normalize_match_text(&format!("{title} {artist}"));
     if query_norm.is_empty() || haystack.is_empty() {
-        return None;
+        parts.empty = true;
+        return parts;
     }
-    let words: std::collections::HashSet<&str> = haystack.split_whitespace().collect();
+    let words: HashSet<&str> = haystack.split_whitespace().collect();
     let title_norm = normalize_match_text(title);
-    let title_words: std::collections::HashSet<&str> = title_norm.split_whitespace().collect();
+    let title_words: HashSet<&str> = title_norm.split_whitespace().collect();
     let tokens = significant_query_tokens(&query_norm);
     if tokens.is_empty() {
-        if query_norm == haystack || words.iter().any(|w| *w == query_norm) {
-            return Some(1000 + query_norm.len() as i32);
+        if query_norm == haystack || words.contains(query_norm.as_str()) {
+            let bonus = 1000 + query_norm.len() as i32;
+            parts.score = Some(bonus);
+            parts.exact_bonus = bonus;
+        } else {
+            parts.missing.push(query_norm);
         }
-        return None;
+        return parts;
     }
-    let mut score = 0;
     for token in &tokens {
         if !words.contains(token.as_str()) {
-            return None;
+            parts.missing.push(token.clone());
+            continue;
         }
         if title_words.contains(token.as_str()) {
-            score += 15;
+            parts.title_hits.push(token.clone());
         } else {
-            score += 5;
+            parts.artist_hits.push(token.clone());
         }
     }
-    if query_norm == haystack {
-        score += 1000 + query_norm.len() as i32;
+    if !parts.missing.is_empty() {
+        return parts;
     }
-    score += tokens.len() as i32 * 100;
+    parts.title_bonus = parts.title_hits.len() as i32 * 15;
+    parts.artist_bonus = parts.artist_hits.len() as i32 * 5;
+    parts.token_bonus = tokens.len() as i32 * 100;
+    if query_norm == haystack {
+        parts.exact_bonus = 1000 + query_norm.len() as i32;
+    }
     // A longer title that merely contains the query used to gain 1000. Extra words lower the rank.
-    let token_set: std::collections::HashSet<&str> = tokens.iter().map(String::as_str).collect();
-    let extra = haystack
+    let token_set: HashSet<&str> = tokens.iter().map(String::as_str).collect();
+    parts.extra = haystack
         .split_whitespace()
         .filter(|word| !token_set.contains(word))
-        .count() as i32;
-    score -= extra * 20;
-    Some(score)
+        .map(|word| word.to_string())
+        .collect();
+    parts.extra_penalty = parts.extra.len() as i32 * 20;
+    parts.score = Some(
+        parts.title_bonus + parts.artist_bonus + parts.token_bonus + parts.exact_bonus
+            - parts.extra_penalty,
+    );
+    parts
 }
 
 fn significant_query_tokens(normalized_query: &str) -> Vec<String> {
@@ -2573,6 +2788,73 @@ mod tests {
         let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false)
             .expect("song inside the card");
         assert_eq!(id, "official");
+    }
+
+    #[test]
+    fn search_trace_names_pick_and_skip() {
+        let both = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)"),
+                        flex("Video • SunnyMedowz • 3:12")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "fanVid" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Sabotage"),
+                        flex("Song • Beastie Boys • 4:05")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "official" } }
+                }
+            }
+        ]);
+        let (hit, trace) = search_decision(&both, "beastie boys sabotage", false);
+        let (id, _) = hit.expect("song");
+        assert_eq!(id, "official");
+        let (lookup_id, _) =
+            lookup_from_search_payload(&both, "beastie boys sabotage", false).expect("same pick");
+        assert_eq!(lookup_id, id);
+        assert_eq!(trace["pass"], "official");
+        assert_eq!(trace["picked"], "official");
+        assert_eq!(trace["allowVideos"], false);
+        assert_eq!(trace["capped"], false);
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["videoId"], "fanVid");
+        assert_eq!(rows[0]["skip"], "not official");
+        assert_eq!(rows[0]["officialWhy"], "not official");
+        assert_eq!(rows[0]["picked"], false);
+        assert!(rows[0]["score"].as_i64().is_some());
+        assert_eq!(rows[1]["videoId"], "official");
+        assert_eq!(rows[1]["picked"], true);
+        assert_eq!(rows[1]["skip"], "");
+        assert_eq!(rows[1]["officialWhy"], "byline song");
+        assert!(rows[1]["titleHits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "sabotage"));
+        assert!(rows[1]["artistHits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "beastie"));
+        let score = rows[1]["score"].as_i64().unwrap();
+        let parts = rows[1]["titleBonus"].as_i64().unwrap()
+            + rows[1]["artistBonus"].as_i64().unwrap()
+            + rows[1]["tokenBonus"].as_i64().unwrap()
+            + rows[1]["exactBonus"].as_i64().unwrap()
+            - rows[1]["extraPenalty"].as_i64().unwrap();
+        assert_eq!(score, parts);
+        assert_eq!(
+            score,
+            query_relevance_score("beastie boys sabotage", "Sabotage", "Beastie Boys").unwrap()
+                as i64
+        );
     }
 
     #[test]
