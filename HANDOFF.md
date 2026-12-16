@@ -60,7 +60,7 @@ Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/vo
 
 Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (narrow: group menus; wide: all page tabs, outline around groups; hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
 
-`just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts a **throwaway** JB2: temp sqlite, spare port, `-quiet`, `-bind 127.0.0.1`. Never reuse `:42420` or the Meat Bag store. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
+`just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts JB2 on port `42420` with `dev/jb2.sqlite` and `-quiet`. It does not open a second port or a temp database. If `42420` is taken, the shoot does not start. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
 
 `cargo build` / `just build` / `cargo test` stay warning-clean.
 

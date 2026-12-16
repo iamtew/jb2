@@ -1,7 +1,8 @@
 # Dump Control Panel tabs and Overlay Stage into docs/img.
-# Always starts a throwaway JB2 (temp sqlite, spare port, -quiet). Never reuses :42420.
+# Starts JB2 on port 42420 with dev/jb2.sqlite and -quiet.
+# A different -Port is for a machine where 42420 cannot be used. If 42420 is taken, this does not start.
 param(
-    [int]$Port = 0,
+    [int]$Port = 42420,
     # File name in docs/img, for example admin-search.png. Empty shoots every page.
     [string]$Only = ''
 )
@@ -11,14 +12,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $outDir = Join-Path $root 'docs\img'
 $webroot = Join-Path $root 'webroot'
 $edgeDir = Join-Path $env:TEMP 'jb2-shots-edge'
-$shotHome = Join-Path $env:TEMP ("jb2-shots-{0}" -f [guid]::NewGuid().ToString('n'))
-$configPath = Join-Path $shotHome 'jb2.sqlite'
-
-if ($Port -eq 0 -or $Port -eq 42420) {
-    do {
-        $Port = Get-Random -Minimum 20000 -Maximum 40000
-    } while ($Port -eq 42420)
-}
+$configPath = Join-Path (Join-Path $root 'dev') 'jb2.sqlite'
 $base = "http://127.0.0.1:$Port"
 
 function Test-Health {
@@ -47,7 +41,6 @@ function Start-Jb2 {
     $jbArgs = @(
         '-quiet',
         '-port', "$Port",
-        '-bind', '127.0.0.1',
         '-config', $configPath,
         '-webroot', $webroot
     )
@@ -56,7 +49,7 @@ function Start-Jb2 {
         (Join-Path $root 'jb2.exe')
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if ($exe) {
-        return Start-Process -FilePath $exe -ArgumentList $jbArgs -WorkingDirectory $shotHome -PassThru -WindowStyle Hidden
+        return Start-Process -FilePath $exe -ArgumentList $jbArgs -WorkingDirectory $root -PassThru -WindowStyle Hidden
     }
     $cargo = Get-Command cargo -ErrorAction SilentlyContinue
     if (-not $cargo) { throw 'jb2.exe not built and cargo is not on PATH' }
@@ -265,19 +258,6 @@ function Save-AdminShot($Browser, $Size, $Url, $path) {
             }
             if (-not $menuOpen) { Write-Host 'music menu not open; shooting anyway' }
         }
-        if ($pageId -eq 'api') {
-            $id++
-            # Shot instance is not :42420. Docs still show the address Meat Bags copy.
-            $fixUrl = @'
-(function () {
-  var el = document.getElementById('commandUrl');
-  if (!el || !el.value) return;
-  el.value = el.value.replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:42420');
-})()
-'@
-            Send-Cdp $ws $id 'Runtime.evaluate' @{ expression = $fixUrl } $ct
-            $null = Wait-Cdp $ws $id $ct
-        }
         $id++
         Send-Cdp $ws $id 'Page.captureScreenshot' @{ format = 'png' } $ct
         $shot = Wait-Cdp $ws $id $ct
@@ -322,8 +302,8 @@ if (-not (Test-Path -LiteralPath $webroot)) {
 
 $started = $null
 try {
-    New-Item -ItemType Directory -Path $shotHome -Force | Out-Null
-    Write-Host "starting throwaway JB2 on $base"
+    if (Test-Health) { throw "JB2 is already running on $base" }
+    Write-Host "starting JB2 on $base ($configPath)"
     $started = Start-Jb2
     Wait-Health
     $browser = Find-Browser
@@ -350,9 +330,6 @@ try {
 } finally {
     if ($started) {
         Stop-PidTree $started.Id
-    }
-    if (Test-Path -LiteralPath $shotHome) {
-        Remove-Item -LiteralPath $shotHome -Recurse -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $edgeDir) {
         Remove-Item -LiteralPath $edgeDir -Recurse -Force -ErrorAction SilentlyContinue

@@ -17,7 +17,7 @@ just screenshots
 
 Flags: `-port`, `-bind`, `-webroot`, `-config`, `-quiet`.
 
-`just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img`. It starts a throwaway JB2 (temp sqlite, spare port) and does not reuse `:42420`.
+`just screenshots` writes Control Panel and Overlay Stage screenshots into `docs/img`. It starts JB2 on port `42420` with `dev/jb2.sqlite` and `-quiet`. If that port is already taken, it does not start.
 
 ## Release
 
