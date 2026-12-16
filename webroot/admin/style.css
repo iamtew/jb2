@@ -1708,10 +1708,16 @@ body {
   border-color: transparent;
 }
 
-#page-settings #blacklistInput {
-  flex: 0 1 auto;
-  width: 18rem;
-  max-width: 100%;
+#page-settings .url-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+#page-settings #blacklistInput,
+#page-settings #bannedVideoInput {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }
 
 #page-api .controls select,
