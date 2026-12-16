@@ -23,9 +23,25 @@ clean:
     if (Test-Path {{binary}}) { Remove-Item {{binary}} -Force }
     if (Test-Path {{output_dir}}) { Remove-Item {{output_dir}} -Recurse -Force }
 
-# cargo run --release
+# dev copy on 42421 (installed app stays on 42420)
 run:
-    cargo run --release
+    $root = (Resolve-Path .).Path; \
+    $dev = Join-Path $root 'dev'; \
+    New-Item -ItemType Directory -Force -Path $dev | Out-Null; \
+    $destDb = Join-Path $dev 'jb2.sqlite'; \
+    if (-not (Test-Path -LiteralPath $destDb)) { \
+      $installed = Join-Path (Join-Path $env:LOCALAPPDATA 'Programs') 'JB2'; \
+      $sourceDir = $null; \
+      if (Test-Path -LiteralPath (Join-Path $installed 'jb2.sqlite')) { $sourceDir = $installed } \
+      elseif (Test-Path -LiteralPath (Join-Path $root 'jb2.sqlite')) { $sourceDir = $root }; \
+      if ($sourceDir) { \
+        foreach ($n in @('jb2.sqlite','jb2.sqlite-wal','jb2.sqlite-shm','youtube.cookies')) { \
+          $src = Join-Path $sourceDir $n; \
+          if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $dev $n) -Force } \
+        } \
+      } \
+    }; \
+    cargo run --release -- -webroot "$(Join-Path $root 'webroot')" -config "$destDb" -port 42421 -bind 127.0.0.1
 
 # screenshots into docs/img
 screenshots:

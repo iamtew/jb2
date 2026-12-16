@@ -1,5 +1,6 @@
 /target
 /dist
+/dev
 /jb2.exe
 /jb2.sqlite
 /jb2.sqlite-wal

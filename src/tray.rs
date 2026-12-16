@@ -56,9 +56,40 @@ const ID_ABOUT: usize = 1004;
 const ID_RESTART: usize = 1005;
 const ID_QUIT: usize = 1006;
 
+/// Port 42420 keeps the name the installed app already holds.
+/// Any other port gets its own mutex so `just run` can sit beside it.
+fn instance_mutex_name(port: &str) -> String {
+    if port == "42420" {
+        "Local\\JB2SingleInstance".into()
+    } else {
+        format!("Local\\JB2SingleInstance-{port}")
+    }
+}
+
+fn listen_port_arg() -> String {
+    let mut args = std::env::args();
+    while let Some(a) = args.next() {
+        if a == "-port" {
+            if let Some(p) = args.next() {
+                let p = p.trim();
+                if !p.is_empty() {
+                    return p.to_string();
+                }
+            }
+        }
+    }
+    "42420".into()
+}
+
+fn create_instance_mutex() -> windows::core::Result<HANDLE> {
+    let name = instance_mutex_name(&listen_port_arg());
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe { CreateMutexW(None, true, PCWSTR(wide.as_ptr())) }
+}
+
 pub fn wait_for_quit() {
     unsafe {
-        let mutex = CreateMutexW(None, true, w!("Local\\JB2SingleInstance"));
+        let mutex = create_instance_mutex();
         if windows::Win32::Foundation::GetLastError()
             == windows::Win32::Foundation::ERROR_ALREADY_EXISTS
         {
@@ -235,7 +266,7 @@ fn relaunch() {
         Ok(_) => unsafe { PostQuitMessage(0) },
         Err(e) => {
             crate::alert(&format!("failed to restart: {e}"));
-            if let Ok(h) = unsafe { CreateMutexW(None, true, w!("Local\\JB2SingleInstance")) } {
+            if let Ok(h) = create_instance_mutex() {
                 INSTANCE_MUTEX.store(h.0 as isize, Ordering::SeqCst);
             }
             let _ = httpctl::start();
@@ -577,6 +608,15 @@ fn copy_tip(dst: &mut [u16], s: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_port_keeps_the_installed_mutex_name() {
+        assert_eq!(instance_mutex_name("42420"), "Local\\JB2SingleInstance");
+        assert_eq!(
+            instance_mutex_name("42421"),
+            "Local\\JB2SingleInstance-42421"
+        );
+    }
 
     #[test]
     fn version4_click_is_the_low_word() {
