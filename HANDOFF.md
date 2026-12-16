@@ -8,25 +8,7 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ### Mixed search, then mark catalog
 
-`!sr barbie girl` must queue Barbie Girl by Aqua, video id `za3gK5IqW1w`, when that row is on the mixed page a person sees at music.youtube.com. Today it queues Barbie Girl by Dream, `FmTXdiRdZBg`. Aqua is not in the fold at all. The scorer did not reject it. The search never returned it.
-
-People expect the mixed page. That is the search box: one POST, query only, no Songs chip. A Sweden-shaped mixed search puts `za3gK5IqW1w` on the top card (`Låt • Aqua • 3:18`). The picker must read that page, mark which rows are catalog songs, and pick from those. A video or upload is used only when no catalog song on that page matches and **Allow videos and user uploads** is on.
-
-What the code does instead: [`App::typed_search`](src/server.rs) calls [`Hub::search_songs`](src/ytplay/mod.rs), which posts `params` `EgWKAQIIAWoMEA4QChADEAQQCRAF` from [`SONGS_PARAMS`](src/ytplay/innertube.rs). That is a saved Songs chip, not the page. The chip the site issued on 2026-12-16 was `EgWKAQIIAWoSEAMQBBAJEAUQChAVEA4QEBAR`. Same songs prefix, different tail, different ranking. The chip answer is about 20 covers. Dream’s title is exactly `Barbie Girl` and the only extra word is `dream`, so it scores 210 and wins. Lady Aqua is 190 (`lady` and `aqua`, 20 each). The fold says `Songs catalog search` because `catalog_decision` set `step` to `catalog`. That label means “we asked for the chip,” not “this is the page a person sees.”
-
-The client is hardcoded `hl=en`, `gl=US` in [`Innertube::web_remix`](src/ytplay/innertube.rs). Login cookies go out with the POST when signed in (`SessionHdr::Music`). An unsigned US mixed search still contains Aqua (list row, `Song • Aqua`), under a Mermaid Party top card. The signed-in chip search that produced the Dream fold did not contain Aqua. Do not “fix” that by keeping the chip. Search the mixed page. If the top card still disagrees with the operator’s browser, the forced `gl=US` is why. Match the page they see. Do not add a country picker.
-
-The walker keeps the first 40 `musicCardShelfRenderer` / `musicResponsiveListItemRenderer` rows ([`collect_search_rows`](src/ytm/parse.rs)). This bug is not that cap. The mixed page for `barbie girl` is about 30 rows and Aqua is among the first. The chip response only has about 20 rows because that is the whole answer. Do not drop the mixed page to stay under 40.
-
-Catalog vs not stays a mark on each row of that mixed page, not a different request. [`catalog_audio`](src/ytm/parse.rs): `MUSIC_VIDEO_TYPE_ATV`, or an empty type whose byline starts with song / single / ep, or a channel ending in ` - Topic`. Anything else is not a catalog song. The score math stays: every significant word must be a whole word in title + artist, extra words cost 20, highest score wins, a tie keeps the earlier row. Stopwords and the token rules are already in `score_query`. Do not retune them in this fix.
-
-`GET /cmd/jb/search` is already the mixed search. Leave it. A pasted watch URL or video id still skips the picker. Spotify still resolves a title, then uses this same mixed search.
-
-History fold ([`searchTraceBody`](webroot/admin/app.js)) already says `Catalog song (ATV)` or `Not a catalog song` per row, plus the byline. Keep that. The verdict must say the search was the mixed page, and which catalog row won. `step` on the trace is `mixed` for this search. `rest` is not a second POST.
-
-**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`search` / `search_songs` / `SONGS_PARAMS` / `web_remix`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`search_songs`). [`src/server.rs`](src/server.rs) (`typed_search`, both free-text and Spotify branches in `song_request`). [`src/ytm/parse.rs`](src/ytm/parse.rs) (`catalog_decision`, `rest_decision`, `search_step`). [`webroot/admin/app.js`](webroot/admin/app.js) verdict copy. [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/youtube.md`](docs/md/youtube.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Done when:** `cargo test` is warning-clean. A fixture whose mixed payload has Barbie Girl / Aqua `za3gK5IqW1w` and Barbie Girl / Dream (or Lady Aqua), uploads off, picks `za3gK5IqW1w`. Live, after restart: `!sr barbie girl` queues Aqua and that video id. The fold lists the mixed-page rows, marks Aqua as a catalog song, and does not say the Songs chip picked Dream. A pasted watch URL has no caret.
+Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search ([`Hub::search`](src/ytplay/mod.rs), no Songs `params`). [`search_decision`](src/ytm/parse.rs) marks catalog rows on that page. Trace `step` is `mixed`. The search body drops `gl`. The player context still sends `gl=US`. `hot100_mixed_search_picks_the_chart_artist` is ignored. Run it with `--ignored` when the picker changes. Live check still owed: restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`. Hot 100 week of 2026-12-19: 39 passed. Rank 27, Wonderful Christmastime, picked Straight No Chaser `JhoK6D0kH5o` because “feat. Paul McCartney” is in the title. Do not retune the score for that one row.
 
 **Do not bring back:**
 

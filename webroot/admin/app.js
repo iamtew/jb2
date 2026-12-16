@@ -1250,8 +1250,7 @@ function traceKind(row) {
   return row.videoType ? row.videoType : 'no video type';
 }
 
-// `official` is the catalog flag. The search step can still be the Songs catalog
-// while a row inside it is a video or an upload.
+// `official` is the catalog mark on a mixed-page row. A video on that page is not.
 function traceSource(row) {
   let label;
   if (row.official) {
@@ -1285,10 +1284,10 @@ function traceScoreSentence(row) {
   return sentence;
 }
 
-function traceLengthNote(rows, step) {
+function traceLengthNote(rows, pass) {
   const competing = rows.filter((row) => {
     if (row.score == null) return false;
-    return step === 'rest' ? !row.official : row.official;
+    return pass === 'video' ? !row.official : row.official;
   });
   if (competing.length && competing.every((row) => !(Number(row.duration) > 0))) {
     return ' Length was missing on the songs that competed, so it was not used.';
@@ -1303,41 +1302,37 @@ function traceVerdict(trace) {
   const rows = Array.isArray(trace.rows) ? trace.rows : [];
   const step = trace.step || '';
   const winner = rows.find((row) => row.picked);
-  const length = traceLengthNote(rows, step);
+  const length = traceLengthNote(rows, trace.pass || '');
   const cap = trace.capped ? ' Stopped after the first 40 rows.' : '';
   if (!winner) {
-    if (step === 'catalog' || step === 'rest') return `No official song in the Songs catalog.${length}${cap}`;
+    if (step === 'mixed') return `No catalog song on the mixed page.${length}${cap}`;
     return `No close enough match.${cap}`;
   }
   const title = winner.title || 'this row';
   const by = winner.artist ? ` by ${winner.artist}` : '';
-  if (step === 'catalog') {
+  if (step === 'mixed' && winner.official) {
     const next = rows
       .filter((row) => row.official && row.score != null && !row.picked)
       .sort((a, b) => b.score - a.score)[0];
     const nextBit = next
       ? ` Next catalog song was ${next.artist || next.title} at ${next.score}.`
       : '';
-    return `Songs catalog search. Picked “${title}”${by}. Score ${winner.score}.${nextBit}${length}${cap}`;
+    return `Mixed page. Picked “${title}”${by}. Score ${winner.score}.${nextBit}${length}${cap}`;
   }
-  if (step === 'rest') return `No catalog song matched. Picked a video.${length}${cap}`;
+  if (step === 'mixed') return `No catalog song matched. Picked a video.${length}${cap}`;
   return `Picked “${title}”${by}. Score ${winner.score}.${length}${cap}`;
 }
 
 function traceRowWhy(row, trace) {
-  const step = trace.step || '';
   const missing = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
   const source = traceSource(row);
-  if (step === 'rest' && row.official && !row.picked) {
-    return `${source} Not used. The Songs search already finished.`;
-  }
   if (!row.picked && row.score == null && missing.length) {
     const miss = missing.length === 1
       ? `Missing the word “${missing[0]}”.`
       : `Missing the words ${traceWords(missing)}.`;
     return `${source} ${miss}`;
   }
-  if (!row.picked && (row.skip === 'not official' || (step === 'catalog' && !row.official))) {
+  if (!row.picked && row.skip === 'not official') {
     return `${source} Ignored.`;
   }
   if (row.skip === 'no duration') {
