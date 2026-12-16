@@ -1243,17 +1243,27 @@ function traceWords(words) {
 }
 
 function traceKind(row) {
-  if (row.official) {
-    if (row.officialWhy === 'byline song') return 'catalog song, byline says song';
-    if (row.officialWhy === 'byline single') return 'catalog song, byline says single';
-    if (row.officialWhy === 'byline ep') return 'catalog song, byline says ep';
-    if (row.officialWhy === 'topic') return 'catalog song, artist topic channel';
-    return 'catalog song';
-  }
   if (row.videoType === 'OMV') return 'music video';
   if (row.videoType === 'UGC') return 'upload';
   if (row.videoType === 'PODCAST_EPISODE') return 'podcast';
-  return 'row';
+  if (row.videoType === 'ATV') return 'ATV';
+  return row.videoType ? row.videoType : 'no video type';
+}
+
+// `official` is the catalog flag. The search step can still be the Songs catalog
+// while a row inside it is a video or an upload.
+function traceSource(row) {
+  let label;
+  if (row.official) {
+    if (row.officialWhy === 'byline song') label = 'Catalog song, byline says song';
+    else if (row.officialWhy === 'byline single') label = 'Catalog song, byline says single';
+    else if (row.officialWhy === 'byline ep') label = 'Catalog song, byline says ep';
+    else if (row.officialWhy === 'topic') label = 'Catalog song, artist topic channel';
+    else label = `Catalog song (${traceKind(row)})`;
+  } else {
+    label = `Not a catalog song (${traceKind(row)})`;
+  }
+  return row.byline ? `${label}. Byline: ${row.byline}.` : `${label}.`;
 }
 
 function traceScoreSentence(row) {
@@ -1308,35 +1318,38 @@ function traceVerdict(trace) {
     const nextBit = next
       ? ` Next catalog song was ${next.artist || next.title} at ${next.score}.`
       : '';
-    return `Picked “${title}”${by} from the Songs catalog. Score ${winner.score}.${nextBit}${length}${cap}`;
+    return `Songs catalog search. Picked “${title}”${by}. Score ${winner.score}.${nextBit}${length}${cap}`;
   }
-  if (step === 'rest') return `No official song in the Songs catalog. Picked a video.${length}${cap}`;
+  if (step === 'rest') return `No catalog song matched. Picked a video.${length}${cap}`;
   return `Picked “${title}”${by}. Score ${winner.score}.${length}${cap}`;
 }
 
 function traceRowWhy(row, trace) {
   const step = trace.step || '';
   const missing = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
+  const source = traceSource(row);
   if (step === 'rest' && row.official && !row.picked) {
-    return 'Catalog song. Not used. The Songs search already finished.';
+    return `${source} Not used. The Songs search already finished.`;
   }
   if (!row.picked && row.score == null && missing.length) {
-    return missing.length === 1
+    const miss = missing.length === 1
       ? `Missing the word “${missing[0]}”.`
       : `Missing the words ${traceWords(missing)}.`;
+    return `${source} ${miss}`;
   }
   if (!row.picked && (row.skip === 'not official' || (step === 'catalog' && !row.official))) {
-    const kind = traceKind(row);
-    return `${kind.charAt(0).toUpperCase()}${kind.slice(1)}. Ignored.`;
+    return `${source} Ignored.`;
   }
-  if (row.skip === 'no duration') return 'Dropped because it had no length and another song did.';
+  if (row.skip === 'no duration') {
+    return `${source} Dropped because it had no length and another song did.`;
+  }
   let why = traceScoreSentence(row);
-  if (row.picked) return `${why} Picked.`.trim();
-  if (row.skip === 'tie, later row') return `${why} Same score. An earlier row won.`.trim();
-  if (row.score != null && trace.pickedScore != null && row.score < trace.pickedScore) {
-    return `${why} ${trace.pickedScore - row.score} behind.`.trim();
+  if (row.picked) why = `${why} Picked.`;
+  else if (row.skip === 'tie, later row') why = `${why} Same score. An earlier row won.`;
+  else if (row.score != null && trace.pickedScore != null && row.score < trace.pickedScore) {
+    why = `${why} ${trace.pickedScore - row.score} behind.`;
   }
-  return why || 'Skipped.';
+  return `${source} ${why}`.trim();
 }
 
 function traceRowBlock(row, trace) {
