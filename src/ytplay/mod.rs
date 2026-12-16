@@ -354,6 +354,12 @@ impl Hub {
         innertube.search(query)
     }
 
+    /// Songs catalog for a typed request. [`search`](Self::search) is the mixed page.
+    pub fn search_songs(&self, query: &str) -> Result<Value, String> {
+        let innertube = self.inner.lock().expect("player").innertube.clone();
+        innertube.search_songs(query)
+    }
+
     pub fn last_error(&self) -> String {
         self.inner.lock().expect("player").last_error.clone()
     }

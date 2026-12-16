@@ -12,7 +12,7 @@ Requests show up on the Queue page.
 
 `!sr` / `!songrequest` replies `@nick Added to queue: Artist - Title. #N in queue ~m:ss until play.` `#1` is the current track. A missing song name replies `usage: !sr <song>`. The other chat commands are in [Twitch](twitch.md). Commands → History folds a free-text or Spotify `!sr` reply open and lists the rows, the score, and why each was kept or dropped.
 
-The request text has to match every significant word in the YouTube Music title and artist. A miss is `no close enough match on YouTube Music for "…"`. The Music audio track wins over a music video or upload whose title happens to contain those words. Words the requester did not type do not raise a hit. **Allow videos and user uploads** (Control Panel → YouTube, default off) is what lets that video win when no official song matches.
+A typed request searches the Songs catalog, and a video is used only when that search has no official song and the checkbox is on. The request text has to match every significant word in the YouTube Music title and artist. A miss is `no close enough match on YouTube Music for "…"`. Words the requester did not type do not raise a hit. **Allow videos and user uploads** (Control Panel → YouTube, default off) is that checkbox.
 
 A song already in the list is `Song already in queue: Title — Artist.` Missing artist is `Song already in queue: Title.` Missing both is `Song already in queue.`
 

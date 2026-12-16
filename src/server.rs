@@ -613,6 +613,21 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
+    /// Songs catalog first. The mixed page runs only when that search has no official song and videos are allowed.
+    fn typed_search(
+        &self,
+        query: &str,
+        allow_videos: bool,
+    ) -> Result<(Option<(String, SongLookup)>, Value), String> {
+        let payload = self.player.search_songs(query)?;
+        let (hit, trace) = ytm::catalog_decision(&payload, query);
+        if hit.is_some() || !allow_videos {
+            return Ok((hit, trace));
+        }
+        let mixed = self.player.search(query)?;
+        Ok(ytm::rest_decision(&mixed, query))
+    }
+
     pub fn song_request(
         &self,
         input: &str,
@@ -647,13 +662,8 @@ Transfer-Encoding: chunked\r\n\
                     link_thumb = sp.thumbnail;
                     link_title = sp.title;
                     link_artist = sp.artist;
-                    match self.player.search(&sp.query) {
-                        Ok(payload) => {
-                            let (hit, trace) = ytm::search_decision(
-                                &payload,
-                                &sp.query,
-                                cfg.allow_videos,
-                            );
+                    match self.typed_search(&sp.query, cfg.allow_videos) {
+                        Ok((hit, trace)) => {
                             search_trace = Some(trace);
                             match hit {
                                 Some(v) => v,
@@ -735,10 +745,8 @@ Transfer-Encoding: chunked\r\n\
             } else if url_like {
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
-                match self.player.search(input) {
-                    Ok(payload) => {
-                        let (hit, trace) =
-                            ytm::search_decision(&payload, input, cfg.allow_videos);
+                match self.typed_search(input, cfg.allow_videos) {
+                    Ok((hit, trace)) => {
                         search_trace = Some(trace);
                         match hit {
                             Some(v) => v,

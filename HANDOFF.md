@@ -309,7 +309,7 @@ This is not **YouTube Music only** (`internalMusicOnly`). That checkbox still re
 - Control Panel → YouTube → Playback, beside **YouTube Music only**. New checkbox **Allow videos and user uploads**, default off, saved the same way (`saveYoutubeSwitch`, `POST /api/config`, a `Config` field and `apply_patch` copied from `internalMusicOnly`). Off is the default: Jukeboks queues an official song or replies with the existing miss line. On: if no official song matches, the same whole-word rule may pick a video or user upload.
 - `!sr beastie boys sabotage` queues the official Beastie Boys song Sabotage, not a live or fan upload whose title happens to contain those words. Words the requester did not type (`live`, `awesome`, `SunnyMedowz`) do not raise a hit.
 - Among official songs, the tighter title and artist wins. `never gonna` still matches `Never Gonna Give You Up` / Rick Astley.
-- Reuse `lookup_from_search_payload`, `query_relevance_score`, and `type_token`. Do not add a second search. Copy lands in [`docs/md/youtube.md`](docs/md/youtube.md) and [`docs/md/requests.md`](docs/md/requests.md) when this ships.
+- Reuse `lookup_from_search_payload`, `query_relevance_score`, and `type_token`. Copy lands in [`docs/md/youtube.md`](docs/md/youtube.md) and [`docs/md/requests.md`](docs/md/requests.md) when this ships. A typed request searches the Songs catalog first. The mixed page is only the video fallback after that search has no official song.
 
 **Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`find_best_search_result`, `query_relevance_score`, `collect_search_results`). [`src/config.rs`](src/config.rs) (the new flag, default off). [`webroot/admin/index.html`](webroot/admin/index.html) and [`webroot/admin/app.js`](webroot/admin/app.js) (`saveYoutubeSwitch`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the watch-URL branch in `App::song_request`. Not `internalMusicOnly`.
 
@@ -318,7 +318,6 @@ This is not **YouTube Music only** (`internalMusicOnly`). That checkbox still re
 Rejected. Do not bring these back:
 
 - Taking the first row in walk order
-- A second Innertube search
 - Dropping the whole-word rule
 - Running this picker on a pasted video id or a Search row the operator clicked
 - Falling back to a video or user upload whenever the official song misses

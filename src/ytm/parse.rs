@@ -713,6 +713,19 @@ pub fn lookup_from_search_payload(
     })
 }
 
+/// Songs-catalog payload. Official rows only. A miss here is not a video pick.
+pub fn catalog_decision(
+    payload: &Value,
+    query: &str,
+) -> (Option<(String, SongLookup)>, Value) {
+    search_step(payload, query, false, Some("catalog"))
+}
+
+/// After the catalog search missed. Videos and uploads only, so a cover on the mixed page cannot win.
+pub fn rest_decision(payload: &Value, query: &str) -> (Option<(String, SongLookup)>, Value) {
+    search_step(payload, query, true, Some("rest"))
+}
+
 /// Same pick as [`lookup_from_search_payload`], plus the rows and score parts behind it.
 /// `allow_videos` still only runs the second pass when the official pass is empty.
 pub fn search_decision(
@@ -720,26 +733,44 @@ pub fn search_decision(
     query: &str,
     allow_videos: bool,
 ) -> (Option<(String, SongLookup)>, Value) {
+    search_step(payload, query, allow_videos, None)
+}
+
+fn search_step(
+    payload: &Value,
+    query: &str,
+    allow_videos: bool,
+    step: Option<&str>,
+) -> (Option<(String, SongLookup)>, Value) {
+    let rest = step == Some("rest");
     let (rows, capped) = collect_search_rows(payload, 40);
     let official = score_pass(&rows, query, true);
-    // Video pass runs only after the official pass misses. The trace still scores those rows.
-    let video = if official.hit.is_none() && allow_videos {
+    // Catalog step never opens the video pass. Rest step never lets an official cover win.
+    let video = if rest || (step != Some("catalog") && official.hit.is_none() && allow_videos) {
         Some(score_pass(&rows, query, false))
     } else {
         None
     };
-    let chosen = official
-        .hit
-        .as_ref()
-        .filter(|entry| !entry.video_id.is_empty())
-        .map(|entry| ("official", entry))
-        .or_else(|| {
-            video
-                .as_ref()
-                .and_then(|pass| pass.hit.as_ref())
-                .filter(|entry| !entry.video_id.is_empty())
-                .map(|entry| ("video", entry))
-        });
+    let chosen = if rest {
+        video
+            .as_ref()
+            .and_then(|pass| pass.hit.as_ref())
+            .filter(|entry| !entry.video_id.is_empty())
+            .map(|entry| ("video", entry))
+    } else {
+        official
+            .hit
+            .as_ref()
+            .filter(|entry| !entry.video_id.is_empty())
+            .map(|entry| ("official", entry))
+            .or_else(|| {
+                video
+                    .as_ref()
+                    .and_then(|pass| pass.hit.as_ref())
+                    .filter(|entry| !entry.video_id.is_empty())
+                    .map(|entry| ("video", entry))
+            })
+    };
     let pass_name = chosen.as_ref().map(|(name, _)| *name).unwrap_or("none");
     let hit = chosen.map(|(_, entry)| {
         (
@@ -761,7 +792,12 @@ pub fn search_decision(
     for (i, row) in rows.iter().enumerate() {
         let parts = score_query(query, &row.entry.title, &row.entry.artist);
         let picked_row = winner_idx == Some(i);
-        let skip = row_skip(i, row.entry.official, &parts, pass_name, &official, video.as_ref());
+        // A cover on the mixed page is not a second chance after the catalog search missed.
+        let skip = if rest && row.entry.official {
+            "catalog already searched".to_string()
+        } else {
+            row_skip(i, row.entry.official, &parts, pass_name, &official, video.as_ref())
+        };
         traced.push(json!({
             "title": row.entry.title,
             "artist": row.entry.artist,
@@ -785,7 +821,7 @@ pub fn search_decision(
             "picked": picked_row,
         }));
     }
-    let trace = json!({
+    let mut trace = json!({
         "query": query,
         "allowVideos": allow_videos,
         "pass": pass_name,
@@ -793,6 +829,9 @@ pub fn search_decision(
         "capped": capped,
         "rows": traced,
     });
+    if let Some(step) = step {
+        trace["step"] = json!(step);
+    }
     (hit, trace)
 }
 
@@ -2855,6 +2894,70 @@ mod tests {
             query_relevance_score("beastie boys sabotage", "Sabotage", "Beastie Boys").unwrap()
                 as i64
         );
+    }
+
+    #[test]
+    fn catalog_song_beats_the_cover() {
+        let songs = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Song • Lady Aqua • 3:16")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "Vi37JPJFTMo" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Song • Aqua • 3:16")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "za3gK5IqW1w" } }
+                }
+            }
+        ]);
+        let (hit, trace) = catalog_decision(&songs, "barbie girl");
+        let (id, lookup) = hit.expect("catalog song");
+        assert_eq!(id, "za3gK5IqW1w");
+        assert_eq!(lookup.artist, "Aqua");
+        assert_eq!(trace["step"], "catalog");
+        assert_eq!(trace["pass"], "official");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows[0]["videoId"], "Vi37JPJFTMo");
+        assert_eq!(rows[0]["picked"], false);
+        assert_eq!(rows[1]["picked"], true);
+        let aqua = rows[1]["score"].as_i64().unwrap();
+        let cover = rows[0]["score"].as_i64().unwrap();
+        assert!(aqua > cover);
+
+        let mixed = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Song • Lady Aqua • 3:16")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "Vi37JPJFTMo" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Video • Pizza Music • 3:15")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "AWFQx0gGXjs" } }
+                }
+            }
+        ]);
+        let (hit, trace) = rest_decision(&mixed, "barbie girl");
+        let (id, _) = hit.expect("video");
+        assert_eq!(id, "AWFQx0gGXjs");
+        assert_eq!(trace["step"], "rest");
+        assert_eq!(trace["rows"][0]["skip"], "catalog already searched");
+        assert_eq!(trace["rows"][0]["picked"], false);
     }
 
     #[test]
