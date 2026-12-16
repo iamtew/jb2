@@ -1,7 +1,7 @@
 //! In-process YouTube speaker: InnerTube URL, rodio AAC, local queue.
 
 mod audio;
-mod innertube;
+pub(crate) mod innertube;
 pub mod login;
 pub mod session;
 pub mod sig;
@@ -352,12 +352,6 @@ impl Hub {
     pub fn search(&self, query: &str) -> Result<Value, String> {
         let innertube = self.inner.lock().expect("player").innertube.clone();
         innertube.search(query)
-    }
-
-    /// Songs catalog for a typed request. [`search`](Self::search) is the mixed page.
-    pub fn search_songs(&self, query: &str) -> Result<Value, String> {
-        let innertube = self.inner.lock().expect("player").innertube.clone();
-        innertube.search_songs(query)
     }
 
     pub fn last_error(&self) -> String {

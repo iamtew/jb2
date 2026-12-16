@@ -613,19 +613,14 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
-    /// Songs catalog first. The mixed page runs only when that search has no official song and videos are allowed.
+    /// One mixed-page search. Catalog rows are marked on that page, not a second POST.
     fn typed_search(
         &self,
         query: &str,
         allow_videos: bool,
     ) -> Result<(Option<(String, SongLookup)>, Value), String> {
-        let payload = self.player.search_songs(query)?;
-        let (hit, trace) = ytm::catalog_decision(&payload, query);
-        if hit.is_some() || !allow_videos {
-            return Ok((hit, trace));
-        }
-        let mixed = self.player.search(query)?;
-        Ok(ytm::rest_decision(&mixed, query))
+        let payload = self.player.search(query)?;
+        Ok(ytm::search_decision(&payload, query, allow_videos))
     }
 
     pub fn song_request(

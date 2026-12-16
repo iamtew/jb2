@@ -713,64 +713,32 @@ pub fn lookup_from_search_payload(
     })
 }
 
-/// Songs-catalog payload. Official rows only. A miss here is not a video pick.
-pub fn catalog_decision(
-    payload: &Value,
-    query: &str,
-) -> (Option<(String, SongLookup)>, Value) {
-    search_step(payload, query, false, Some("catalog"))
-}
-
-/// After the catalog search missed. Videos and uploads only, so a cover on the mixed page cannot win.
-pub fn rest_decision(payload: &Value, query: &str) -> (Option<(String, SongLookup)>, Value) {
-    search_step(payload, query, true, Some("rest"))
-}
-
 /// Same pick as [`lookup_from_search_payload`], plus the rows and score parts behind it.
-/// `allow_videos` still only runs the second pass when the official pass is empty.
+/// Catalog rows are scored first. Videos run only when that pass is empty and `allow_videos` is on.
 pub fn search_decision(
     payload: &Value,
     query: &str,
     allow_videos: bool,
 ) -> (Option<(String, SongLookup)>, Value) {
-    search_step(payload, query, allow_videos, None)
-}
-
-fn search_step(
-    payload: &Value,
-    query: &str,
-    allow_videos: bool,
-    step: Option<&str>,
-) -> (Option<(String, SongLookup)>, Value) {
-    let rest = step == Some("rest");
     let (rows, capped) = collect_search_rows(payload, 40);
     let official = score_pass(&rows, query, true);
-    // Catalog step never opens the video pass. Rest step never lets an official cover win.
-    let video = if rest || (step != Some("catalog") && official.hit.is_none() && allow_videos) {
+    let video = if official.hit.is_none() && allow_videos {
         Some(score_pass(&rows, query, false))
     } else {
         None
     };
-    let chosen = if rest {
-        video
-            .as_ref()
-            .and_then(|pass| pass.hit.as_ref())
-            .filter(|entry| !entry.video_id.is_empty())
-            .map(|entry| ("video", entry))
-    } else {
-        official
-            .hit
-            .as_ref()
-            .filter(|entry| !entry.video_id.is_empty())
-            .map(|entry| ("official", entry))
-            .or_else(|| {
-                video
-                    .as_ref()
-                    .and_then(|pass| pass.hit.as_ref())
-                    .filter(|entry| !entry.video_id.is_empty())
-                    .map(|entry| ("video", entry))
-            })
-    };
+    let chosen = official
+        .hit
+        .as_ref()
+        .filter(|entry| !entry.video_id.is_empty())
+        .map(|entry| ("official", entry))
+        .or_else(|| {
+            video
+                .as_ref()
+                .and_then(|pass| pass.hit.as_ref())
+                .filter(|entry| !entry.video_id.is_empty())
+                .map(|entry| ("video", entry))
+        });
     let pass_name = chosen.as_ref().map(|(name, _)| *name).unwrap_or("none");
     let hit = chosen.map(|(_, entry)| {
         (
@@ -792,12 +760,14 @@ fn search_step(
     for (i, row) in rows.iter().enumerate() {
         let parts = score_query(query, &row.entry.title, &row.entry.artist);
         let picked_row = winner_idx == Some(i);
-        // A cover on the mixed page is not a second chance after the catalog search missed.
-        let skip = if rest && row.entry.official {
-            "catalog already searched".to_string()
-        } else {
-            row_skip(i, row.entry.official, &parts, pass_name, &official, video.as_ref())
-        };
+        let skip = row_skip(
+            i,
+            row.entry.official,
+            &parts,
+            pass_name,
+            &official,
+            video.as_ref(),
+        );
         traced.push(json!({
             "title": row.entry.title,
             "artist": row.entry.artist,
@@ -821,17 +791,15 @@ fn search_step(
             "picked": picked_row,
         }));
     }
-    let mut trace = json!({
+    let trace = json!({
         "query": query,
         "allowVideos": allow_videos,
         "pass": pass_name,
         "picked": picked,
         "capped": capped,
         "rows": traced,
+        "step": "mixed",
     });
-    if let Some(step) = step {
-        trace["step"] = json!(step);
-    }
     (hit, trace)
 }
 
@@ -2897,49 +2865,24 @@ mod tests {
     }
 
     #[test]
-    fn catalog_song_beats_the_cover() {
-        let songs = json!([
+    fn mixed_page_picks_aqua_over_dream() {
+        let mixed = json!([
             {
                 "musicResponsiveListItemRenderer": {
                     "flexColumns": [
                         flex("Barbie Girl"),
-                        flex("Song • Lady Aqua • 3:16")
+                        flex("Song • Aqua • 3:18")
                     ],
-                    "navigationEndpoint": { "watchEndpoint": { "videoId": "Vi37JPJFTMo" } }
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "za3gK5IqW1w" } }
                 }
             },
             {
                 "musicResponsiveListItemRenderer": {
                     "flexColumns": [
                         flex("Barbie Girl"),
-                        flex("Song • Aqua • 3:16")
+                        flex("Song • Dream • 3:16")
                     ],
-                    "navigationEndpoint": { "watchEndpoint": { "videoId": "za3gK5IqW1w" } }
-                }
-            }
-        ]);
-        let (hit, trace) = catalog_decision(&songs, "barbie girl");
-        let (id, lookup) = hit.expect("catalog song");
-        assert_eq!(id, "za3gK5IqW1w");
-        assert_eq!(lookup.artist, "Aqua");
-        assert_eq!(trace["step"], "catalog");
-        assert_eq!(trace["pass"], "official");
-        let rows = trace["rows"].as_array().expect("rows");
-        assert_eq!(rows[0]["videoId"], "Vi37JPJFTMo");
-        assert_eq!(rows[0]["picked"], false);
-        assert_eq!(rows[1]["picked"], true);
-        let aqua = rows[1]["score"].as_i64().unwrap();
-        let cover = rows[0]["score"].as_i64().unwrap();
-        assert!(aqua > cover);
-
-        let mixed = json!([
-            {
-                "musicResponsiveListItemRenderer": {
-                    "flexColumns": [
-                        flex("Barbie Girl"),
-                        flex("Song • Lady Aqua • 3:16")
-                    ],
-                    "navigationEndpoint": { "watchEndpoint": { "videoId": "Vi37JPJFTMo" } }
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "FmTXdiRdZBg" } }
                 }
             },
             {
@@ -2952,12 +2895,122 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = rest_decision(&mixed, "barbie girl");
-        let (id, _) = hit.expect("video");
+        let (hit, trace) = search_decision(&mixed, "barbie girl", false);
+        let (id, lookup) = hit.expect("catalog song");
+        assert_eq!(id, "za3gK5IqW1w");
+        assert_eq!(lookup.artist, "Aqua");
+        assert_eq!(trace["step"], "mixed");
+        assert_eq!(trace["pass"], "official");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows[0]["picked"], true);
+        assert_eq!(rows[1]["videoId"], "FmTXdiRdZBg");
+        assert_eq!(rows[1]["picked"], false);
+        assert_eq!(rows[2]["official"], false);
+        assert_eq!(rows[2]["skip"], "not official");
+
+        let video_only = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Barbie Girl"),
+                    flex("Video • Pizza Music • 3:15")
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "AWFQx0gGXjs" } }
+            }
+        }]);
+        assert!(search_decision(&video_only, "barbie girl", false).0.is_none());
+        let (id, _) = search_decision(&video_only, "barbie girl", true).0.expect("video");
         assert_eq!(id, "AWFQx0gGXjs");
-        assert_eq!(trace["step"], "rest");
-        assert_eq!(trace["rows"][0]["skip"], "catalog already searched");
-        assert_eq!(trace["rows"][0]["picked"], false);
+    }
+
+    /// Billboard Hot 100, week of 2026-12-19, ranks 1–40. Headliner plus title.
+    /// Not part of `cargo test`. Run with `--ignored` after a picker change.
+    #[ignore]
+    #[test]
+    fn hot100_mixed_search_picks_the_chart_artist() {
+        const CHART: &[(u8, &str, &str)] = &[
+            (1, "Mariah Carey", "All I Want For Christmas Is You"),
+            (2, "Wham!", "Last Christmas"),
+            (3, "Bobby Helms", "Jingle Bell Rock"),
+            (4, "Brenda Lee", "Rockin' Around The Christmas Tree"),
+            (5, "Andy Williams", "It's The Most Wonderful Time Of The Year"),
+            (6, "Ariana Grande", "Santa Tell Me"),
+            (7, "Kelly Clarkson", "Underneath The Tree"),
+            (8, "The Ronettes", "Sleigh Ride"),
+            (9, "Nat King Cole", "The Christmas Song (Merry Christmas To You)"),
+            (10, "Jose Feliciano", "Feliz Navidad"),
+            (11, "Dean Martin", "Let It Snow! Let It Snow! Let It Snow!"),
+            (12, "Burl Ives", "A Holly Jolly Christmas"),
+            (13, "Darlene Love", "Christmas (Baby Please Come Home)"),
+            (14, "Michael Buble", "It's Beginning To Look A Lot Like Christmas"),
+            (15, "Don Toliver", "Vogue"),
+            (16, "Frank Sinatra", "Jingle Bells"),
+            (17, "Nat King Cole", "Deck The Halls"),
+            (18, "Bing Crosby", "White Christmas"),
+            (19, "Chuck Berry", "Run Rudolph Run"),
+            (20, "Perry Como", "It's Beginning To Look A Lot Like Christmas"),
+            (21, "Stella Lefty", "Boston"),
+            (22, "Gene Autry", "Here Comes Santa Claus (Right Down Santa Claus Lane)"),
+            (23, "Eartha Kitt", "Santa Baby"),
+            (24, "Gene Autry", "Rudolph The Red-Nosed Reindeer"),
+            (25, "Elvis Presley", "Blue Christmas"),
+            (26, "Tate McRae", "Housewife"),
+            (27, "Paul McCartney", "Wonderful Christmastime"),
+            (28, "Kelly Clarkson", "Santa, Can't You Hear Me"),
+            (29, "Olivia Rodrigo", "Stupid Song"),
+            (30, "Vince Guaraldi Trio", "Christmastime Is Here"),
+            (31, "ADELA", "Nicole Kidman"),
+            (32, "John & Yoko", "Happy Xmas (War Is Over)"),
+            (33, "Justin Bieber", "Mistletoe"),
+            (34, "Ashe", "Stop The Wedding!"),
+            (35, "Karol G", "BbY WOW"),
+            (36, "Eagles", "Please Come Home For Christmas"),
+            (37, "Justice", "Flower In A Hurricane"),
+            (38, "Michael Buble", "Holly Jolly Christmas"),
+            (39, "Morgan Wallen", "Last Thing You Need"),
+            (40, "Don Toliver", "MSG"),
+        ];
+        let tube = crate::ytplay::innertube::Innertube::new();
+        let mut misses = Vec::new();
+        for (rank, headliner, title) in CHART {
+            let query = format!("{headliner} {title}");
+            let payload = match tube.search(&query) {
+                Ok(payload) => payload,
+                Err(err) => {
+                    let line = format!("{rank}. {query} — search failed: {err}");
+                    eprintln!("{line}");
+                    misses.push(line);
+                    continue;
+                }
+            };
+            let (hit, trace) = search_decision(&payload, &query, false);
+            let Some((id, lookup)) = hit else {
+                let line = format!("{rank}. {query} — no catalog song");
+                eprintln!("{line}");
+                misses.push(line);
+                continue;
+            };
+            let artist_norm = normalize_match_text(&lookup.artist);
+            let artist_words: std::collections::HashSet<&str> =
+                artist_norm.split_whitespace().collect();
+            let wanted = significant_query_tokens(&normalize_match_text(headliner));
+            let catalog = trace["pass"] == "official";
+            let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
+            if catalog && named {
+                continue;
+            }
+            let line = format!(
+                "{rank}. {query} — picked {} / {} / {}",
+                id, lookup.title, lookup.artist
+            );
+            eprintln!("{line}");
+            misses.push(line);
+        }
+        assert!(
+            misses.is_empty(),
+            "{} Hot 100 misses:\n{}",
+            misses.len(),
+            misses.join("\n")
+        );
     }
 
     #[test]

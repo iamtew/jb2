@@ -8,8 +8,6 @@ use std::time::{Duration, Instant};
 use super::sig;
 
 const SEARCH_URL: &str = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
-/// Songs chip on a WEB_REMIX search. The unfiltered query is the mixed page.
-const SONGS_PARAMS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
 const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
@@ -297,24 +295,21 @@ impl Innertube {
         self.ensure_player_js();
     }
 
+    /// Mixed page: query only, no Songs chip. `gl` stays on the player context.
     pub fn search(&self, query: &str) -> Result<Value, String> {
-        self.search_with(query, None)
-    }
-
-    /// Songs catalog. The mixed [`search`](Self::search) stays for the Search page and the video fallback.
-    pub fn search_songs(&self, query: &str) -> Result<Value, String> {
-        self.search_with(query, Some(SONGS_PARAMS))
-    }
-
-    fn search_with(&self, query: &str, params: Option<&str>) -> Result<Value, String> {
-        let mut body = json!({
-            "context": self.web_remix(),
-            "query": query
-        });
-        if let Some(params) = params {
-            body["params"] = json!(params);
+        let mut ctx = self.web_remix();
+        if let Some(client) = ctx.get_mut("client").and_then(Value::as_object_mut) {
+            client.remove("gl");
         }
-        post_json(SEARCH_URL, body, Some(UA_WEB), SessionHdr::Music)
+        post_json(
+            SEARCH_URL,
+            json!({
+                "context": ctx,
+                "query": query
+            }),
+            Some(UA_WEB),
+            SessionHdr::Music,
+        )
     }
 
     fn remember_client(&self, tag: &'static str) {
