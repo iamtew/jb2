@@ -1316,6 +1316,53 @@ body {
   font-size: 0.8rem;
 }
 
+.cmd-history__reply--why {
+  position: relative;
+  padding-right: 1.4rem;
+}
+
+.cmd-history__why > summary {
+  position: absolute;
+  top: 0;
+  right: 0;
+  list-style: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+.cmd-history__why > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cmd-history__why > summary .icon {
+  transition: transform 0.12s linear;
+}
+
+.cmd-history__why[open] > summary .icon {
+  transform: rotate(90deg);
+}
+
+.cmd-history__why-body {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.cmd-history__why-head {
+  margin: 0 0 4px;
+}
+
+.cmd-history__why-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.cmd-history__why-list li + li {
+  margin-top: 3px;
+}
+
 .panel {
   padding: 0;
 }

@@ -1236,8 +1236,66 @@ function safeHttpsUrl(value) {
   return typeof value === 'string' && /^https:\/\/[a-z0-9.-]+/i.test(value) ? value : '';
 }
 
+function traceDuration(seconds) {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n <= 0) return 'no duration';
+  const s = Math.round(n);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function traceScore(row) {
+  if (row.score == null) return 'no score';
+  const bits = [];
+  if (Array.isArray(row.titleHits) && row.titleHits.length) {
+    bits.push(`title ${row.titleHits.join(' ')} +${row.titleBonus || 0}`);
+  }
+  if (Array.isArray(row.artistHits) && row.artistHits.length) {
+    bits.push(`artist ${row.artistHits.join(' ')} +${row.artistBonus || 0}`);
+  }
+  if (row.tokenBonus) bits.push(`tokens +${row.tokenBonus}`);
+  if (row.exactBonus) bits.push(`exact +${row.exactBonus}`);
+  if (Array.isArray(row.extra) && row.extra.length) {
+    bits.push(`extra ${row.extra.join(' ')} −${row.extraPenalty || 0}`);
+  }
+  return bits.length ? `${row.score} (${bits.join(', ')})` : String(row.score);
+}
+
+function traceRowLine(row) {
+  const who = [row.title, row.artist].filter(Boolean).join(' — ') || '(no title)';
+  const type = row.videoType || 'no type';
+  const why = row.officialWhy || (row.official ? 'official' : 'not official');
+  const byline = row.byline ? ` · ${row.byline}` : '';
+  let tail = row.picked ? 'picked' : (row.skip || 'skipped');
+  const missing = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
+  if (!row.picked && row.score == null && missing.length && !String(row.skip || '').startsWith('missing:')) {
+    tail += ` · missing: ${missing.join(' ')}`;
+  }
+  return `${who} · ${row.videoId || ''} · ${traceDuration(row.duration)} · ${type} · ${why}${byline} · ${traceScore(row)} · ${tail}`;
+}
+
+function searchTraceBody(trace) {
+  const videos = trace.allowVideos ? 'videos on' : 'videos off';
+  const pass = `${trace.pass || 'none'} pass`;
+  const picked = trace.picked ? `picked ${trace.picked}` : 'picked none';
+  const cap = trace.capped ? ' · first 40' : '';
+  const head = `${trace.query || ''} · ${videos} · ${pass} · ${picked}${cap}`;
+  const rows = Array.isArray(trace.rows) ? trace.rows : [];
+  const items = rows.length
+    ? rows.map((row) => `<li>${escapeHtml(traceRowLine(row))}</li>`).join('')
+    : '<li>no rows</li>';
+  return `<p class="cmd-history__why-head">${escapeHtml(head)}</p><ol class="cmd-history__why-list">${items}</ol>`;
+}
+
 function renderCmdHistory(entries) {
   if (!cmdHistoryLog) return;
+  const openIds = new Set();
+  cmdHistoryLog.querySelectorAll('details.cmd-history__why[open]').forEach((node) => {
+    if (node.dataset.id) openIds.add(node.dataset.id);
+  });
   if (!entries.length) {
     cmdHistoryLog.innerHTML = '<div class="muted">No commands yet.</div>';
     return;
@@ -1246,7 +1304,16 @@ function renderCmdHistory(entries) {
     const nick = escapeHtml(e.nick || '');
     const cmd = escapeHtml(e.cmd || '');
     const args = e.args ? ` ${escapeHtml(e.args)}` : '';
-    const reply = e.reply ? `<div class="cmd-history__reply">${escapeHtml(e.reply)}</div>` : '';
+    let reply = '';
+    if (e.reply) {
+      const text = escapeHtml(e.reply);
+      if (e.trace && Array.isArray(e.trace.rows)) {
+        const open = openIds.has(String(e.id)) ? ' open' : '';
+        reply = `<div class="cmd-history__reply cmd-history__reply--why"><span class="cmd-history__reply-text">${text}</span><details class="cmd-history__why" data-id="${escapeHtml(String(e.id))}"${open}><summary aria-label="Why this song">${icon('chevron-right')}</summary><div class="cmd-history__why-body">${searchTraceBody(e.trace)}</div></details></div>`;
+      } else {
+        reply = `<div class="cmd-history__reply">${text}</div>`;
+      }
+    }
     const p = e.preview || null;
     const outcome = e.ok === true ? 'ok' : e.ok === false ? 'deny' : '';
     const cardClass = outcome
