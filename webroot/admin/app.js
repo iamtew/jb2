@@ -1236,58 +1236,127 @@ function safeHttpsUrl(value) {
   return typeof value === 'string' && /^https:\/\/[a-z0-9.-]+/i.test(value) ? value : '';
 }
 
-function traceDuration(seconds) {
-  const n = Number(seconds);
-  if (!Number.isFinite(n) || n <= 0) return 'no duration';
-  const s = Math.round(n);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-  return `${m}:${String(r).padStart(2, '0')}`;
+function traceWords(words) {
+  const list = words.filter(Boolean);
+  if (list.length < 2) return list.map((word) => `“${word}”`).join('');
+  return `${list.slice(0, -1).map((word) => `“${word}”`).join(', ')} and “${list[list.length - 1]}”`;
 }
 
-function traceScore(row) {
-  if (row.score == null) return 'no score';
+function traceKind(row) {
+  if (row.official) {
+    if (row.officialWhy === 'byline song') return 'catalog song, byline says song';
+    if (row.officialWhy === 'byline single') return 'catalog song, byline says single';
+    if (row.officialWhy === 'byline ep') return 'catalog song, byline says ep';
+    if (row.officialWhy === 'topic') return 'catalog song, artist topic channel';
+    return 'catalog song';
+  }
+  if (row.videoType === 'OMV') return 'music video';
+  if (row.videoType === 'UGC') return 'upload';
+  if (row.videoType === 'PODCAST_EPISODE') return 'podcast';
+  return 'row';
+}
+
+function traceScoreSentence(row) {
+  const titleHits = Array.isArray(row.titleHits) ? row.titleHits.filter(Boolean) : [];
+  const artistHits = Array.isArray(row.artistHits) ? row.artistHits.filter(Boolean) : [];
+  const extra = Array.isArray(row.extra) ? row.extra.filter(Boolean) : [];
   const bits = [];
-  if (Array.isArray(row.titleHits) && row.titleHits.length) {
-    bits.push(`title ${row.titleHits.join(' ')} +${row.titleBonus || 0}`);
+  if (titleHits.length) {
+    bits.push(`${traceWords(titleHits)} ${titleHits.length === 1 ? 'is' : 'are'} in the title`);
   }
-  if (Array.isArray(row.artistHits) && row.artistHits.length) {
-    bits.push(`artist ${row.artistHits.join(' ')} +${row.artistBonus || 0}`);
+  if (artistHits.length) {
+    bits.push(`${traceWords(artistHits)} ${artistHits.length === 1 ? 'is' : 'are'} only in the artist name`);
   }
-  if (row.tokenBonus) bits.push(`tokens +${row.tokenBonus}`);
-  if (row.exactBonus) bits.push(`exact +${row.exactBonus}`);
-  if (Array.isArray(row.extra) && row.extra.length) {
-    bits.push(`extra ${row.extra.join(' ')} −${row.extraPenalty || 0}`);
-  }
-  return bits.length ? `${row.score} (${bits.join(', ')})` : String(row.score);
+  if (row.exactBonus) bits.push('Title and artist are exactly the search');
+  if (extra.length) bits.push(`Extra words, 20 points each: ${extra.join(', ')}`);
+  let sentence = bits.join('. ');
+  if (sentence) sentence += '.';
+  if (row.score != null) sentence += `${sentence ? ' ' : ''}Score ${row.score}.`;
+  return sentence;
 }
 
-function traceRowLine(row) {
-  const who = [row.title, row.artist].filter(Boolean).join(' — ') || '(no title)';
-  const type = row.videoType || 'no type';
-  const why = row.officialWhy || (row.official ? 'official' : 'not official');
-  const byline = row.byline ? ` · ${row.byline}` : '';
-  let tail = row.picked ? 'picked' : (row.skip || 'skipped');
-  const missing = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
-  if (!row.picked && row.score == null && missing.length && !String(row.skip || '').startsWith('missing:')) {
-    tail += ` · missing: ${missing.join(' ')}`;
+function traceLengthNote(rows, step) {
+  const competing = rows.filter((row) => {
+    if (row.score == null) return false;
+    return step === 'rest' ? !row.official : row.official;
+  });
+  if (competing.length && competing.every((row) => !(Number(row.duration) > 0))) {
+    return ' Length was missing on the songs that competed, so it was not used.';
   }
-  return `${who} · ${row.videoId || ''} · ${traceDuration(row.duration)} · ${type} · ${why}${byline} · ${traceScore(row)} · ${tail}`;
+  if (rows.some((row) => row.skip === 'no duration')) {
+    return ' A row was dropped because it had no length and another song did.';
+  }
+  return '';
+}
+
+function traceVerdict(trace) {
+  const rows = Array.isArray(trace.rows) ? trace.rows : [];
+  const step = trace.step || '';
+  const winner = rows.find((row) => row.picked);
+  const length = traceLengthNote(rows, step);
+  const cap = trace.capped ? ' Stopped after the first 40 rows.' : '';
+  if (!winner) {
+    if (step === 'catalog' || step === 'rest') return `No official song in the Songs catalog.${length}${cap}`;
+    return `No close enough match.${cap}`;
+  }
+  const title = winner.title || 'this row';
+  const by = winner.artist ? ` by ${winner.artist}` : '';
+  if (step === 'catalog') {
+    const next = rows
+      .filter((row) => row.official && row.score != null && !row.picked)
+      .sort((a, b) => b.score - a.score)[0];
+    const nextBit = next
+      ? ` Next catalog song was ${next.artist || next.title} at ${next.score}.`
+      : '';
+    return `Picked “${title}”${by} from the Songs catalog. Score ${winner.score}.${nextBit}${length}${cap}`;
+  }
+  if (step === 'rest') return `No official song in the Songs catalog. Picked a video.${length}${cap}`;
+  return `Picked “${title}”${by}. Score ${winner.score}.${length}${cap}`;
+}
+
+function traceRowWhy(row, trace) {
+  const step = trace.step || '';
+  const missing = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
+  if (step === 'rest' && row.official && !row.picked) {
+    return 'Catalog song. Not used. The Songs search already finished.';
+  }
+  if (!row.picked && row.score == null && missing.length) {
+    return missing.length === 1
+      ? `Missing the word “${missing[0]}”.`
+      : `Missing the words ${traceWords(missing)}.`;
+  }
+  if (!row.picked && (row.skip === 'not official' || (step === 'catalog' && !row.official))) {
+    const kind = traceKind(row);
+    return `${kind.charAt(0).toUpperCase()}${kind.slice(1)}. Ignored.`;
+  }
+  if (row.skip === 'no duration') return 'Dropped because it had no length and another song did.';
+  let why = traceScoreSentence(row);
+  if (row.picked) return `${why} Picked.`.trim();
+  if (row.skip === 'tie, later row') return `${why} Same score. An earlier row won.`.trim();
+  if (row.score != null && trace.pickedScore != null && row.score < trace.pickedScore) {
+    return `${why} ${trace.pickedScore - row.score} behind.`.trim();
+  }
+  return why || 'Skipped.';
+}
+
+function traceRowBlock(row, trace) {
+  const who = [row.title, row.artist].filter(Boolean).join(' — ') || '(no title)';
+  const id = row.videoId
+    ? ` <span class="cmd-history__why-id">${escapeHtml(row.videoId)}</span>`
+    : '';
+  return `<li><p class="cmd-history__why-title">${escapeHtml(who)}${id}</p><p class="cmd-history__why-line">${escapeHtml(traceRowWhy(row, trace))}</p></li>`;
 }
 
 function searchTraceBody(trace) {
-  const videos = trace.allowVideos ? 'videos on' : 'videos off';
-  const pass = `${trace.pass || 'none'} pass`;
-  const picked = trace.picked ? `picked ${trace.picked}` : 'picked none';
-  const cap = trace.capped ? ' · first 40' : '';
-  const head = `${trace.query || ''} · ${videos} · ${pass} · ${picked}${cap}`;
   const rows = Array.isArray(trace.rows) ? trace.rows : [];
+  const winner = rows.find((row) => row.picked);
+  const view = Object.assign({}, trace, {
+    pickedScore: winner && winner.score != null ? winner.score : null,
+  });
   const items = rows.length
-    ? rows.map((row) => `<li>${escapeHtml(traceRowLine(row))}</li>`).join('')
-    : '<li>no rows</li>';
-  return `<p class="cmd-history__why-head">${escapeHtml(head)}</p><ol class="cmd-history__why-list">${items}</ol>`;
+    ? rows.map((row) => traceRowBlock(row, view)).join('')
+    : '<li>No rows.</li>';
+  return `<p class="cmd-history__why-head">${escapeHtml(traceVerdict(trace))}</p><ol class="cmd-history__why-list">${items}</ol>`;
 }
 
 function renderCmdHistory(entries) {

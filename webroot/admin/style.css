@@ -1359,8 +1359,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.cmd-history__why-title,
+.cmd-history__why-line {
+  margin: 0;
+}
+
+.cmd-history__why-id {
+  color: var(--muted);
+}
+
 .cmd-history__why-list li + li {
-  margin-top: 3px;
+  margin-top: 6px;
 }
 
 .panel {
