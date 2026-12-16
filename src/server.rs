@@ -637,6 +637,8 @@ Transfer-Encoding: chunked\r\n\
         let mut link_title = String::new();
         let mut link_artist = String::new();
         let mut youtube_url = false;
+        // Free-text and Spotify search only. A pasted watch URL never sets this.
+        let mut search_trace: Option<Value> = None;
         let (video_id, lookup) = if let Some(track_url) =
             videoid::canonical_spotify_track_url(input)
         {
@@ -647,13 +649,15 @@ Transfer-Encoding: chunked\r\n\
                     link_artist = sp.artist;
                     match self.player.search(&sp.query) {
                         Ok(payload) => {
-                            match ytm::lookup_from_search_payload(
+                            let (hit, trace) = ytm::search_decision(
                                 &payload,
                                 &sp.query,
                                 cfg.allow_videos,
-                            ) {
-                                Ok(v) => v,
-                                Err(_) => {
+                            );
+                            search_trace = Some(trace);
+                            match hit {
+                                Some(v) => v,
+                                None => {
                                     let msg = if link_title.is_empty() {
                                         "sound wasn't found on YouTube Music".to_string()
                                     } else if link_artist.is_empty() {
@@ -663,7 +667,10 @@ Transfer-Encoding: chunked\r\n\
                                         "sound wasn't found on YouTube Music: {link_title} — {link_artist}"
                                     )
                                     };
-                                    return fail_link(&msg, &link_thumb, &link_title, &link_artist);
+                                    return finish_request(
+                                        fail_link(&msg, &link_thumb, &link_title, &link_artist),
+                                        search_trace,
+                                    );
                                 }
                             }
                         }
@@ -729,14 +736,25 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
                 match self.player.search(input) {
-                    Ok(payload) => match ytm::lookup_from_search_payload(
-                        &payload,
-                        input,
-                        cfg.allow_videos,
-                    ) {
-                        Ok(v) => v,
-                        Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
-                    },
+                    Ok(payload) => {
+                        let (hit, trace) =
+                            ytm::search_decision(&payload, input, cfg.allow_videos);
+                        search_trace = Some(trace);
+                        match hit {
+                            Some(v) => v,
+                            None => {
+                                return finish_request(
+                                    Dispatch::Json(
+                                        200,
+                                        Envelope::fail(format!(
+                                            "no close enough match on YouTube Music for \"{input}\""
+                                        )),
+                                    ),
+                                    search_trace,
+                                );
+                            }
+                        }
+                    }
                     Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
                 }
             }
@@ -748,14 +766,20 @@ Transfer-Encoding: chunked\r\n\
             require_duration,
             &[input, &lookup.title, &lookup.artist],
         ) {
-            return fail_link(&e, &link_thumb, &link_title, &link_artist);
+            return finish_request(
+                fail_link(&e, &link_thumb, &link_title, &link_artist),
+                search_trace,
+            );
         }
         if policy::video_banned(&cfg, &video_id) {
-            return fail_link(
-                "request blocked by banned video id",
-                &link_thumb,
-                &link_title,
-                &link_artist,
+            return finish_request(
+                fail_link(
+                    "request blocked by banned video id",
+                    &link_thumb,
+                    &link_title,
+                    &link_artist,
+                ),
+                search_trace,
             );
         }
         let mut track = ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
@@ -767,19 +791,22 @@ Transfer-Encoding: chunked\r\n\
         let env = {
             let _queue_edit = self.queue_lock.lock().expect("queue");
             if self.player.contains(&video_id) && !play_now {
-                return Dispatch::Json(
-                    200,
-                    attach_link_preview(
-                        duplicate_song(&video_id, &lookup),
-                        &link_thumb,
-                        &link_title,
-                        &link_artist,
+                return finish_request(
+                    Dispatch::Json(
+                        200,
+                        attach_link_preview(
+                            duplicate_song(&video_id, &lookup),
+                            &link_thumb,
+                            &link_title,
+                            &link_artist,
+                        ),
                     ),
+                    search_trace,
                 );
             }
             if let Some(msg) = queue_cap_message(&cfg, requester, self.player.waiting_counts(requester))
             {
-                return Dispatch::Json(200, Envelope::fail(msg));
+                return finish_request(Dispatch::Json(200, Envelope::fail(msg)), search_trace);
             }
             match self
                 .player
@@ -801,12 +828,17 @@ Transfer-Encoding: chunked\r\n\
                     }
                     env
                 }
-                Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
+                Err(e) => {
+                    return finish_request(Dispatch::Json(200, Envelope::fail(e)), search_trace)
+                }
             }
         };
-        Dispatch::Json(
-            200,
-            attach_link_preview(env, &link_thumb, &link_title, &link_artist),
+        finish_request(
+            Dispatch::Json(
+                200,
+                attach_link_preview(env, &link_thumb, &link_title, &link_artist),
+            ),
+            search_trace,
         )
     }
 
@@ -2054,6 +2086,23 @@ fn seed_input(query: &[(String, String)], body: &[u8]) -> Result<String, String>
         }
     }
     Err("missing input".into())
+}
+
+fn finish_request(dispatch: Dispatch, trace: Option<Value>) -> Dispatch {
+    let Some(trace) = trace else {
+        return dispatch;
+    };
+    match dispatch {
+        Dispatch::Json(code, mut env) => {
+            let mut data = env.data.take().unwrap_or_else(|| json!({}));
+            if let Some(obj) = data.as_object_mut() {
+                obj.insert("searchTrace".to_string(), trace);
+            }
+            env.data = Some(data);
+            Dispatch::Json(code, env)
+        }
+        other => other,
+    }
 }
 
 fn fail_link(message: &str, thumb: &str, link_title: &str, link_artist: &str) -> Dispatch {

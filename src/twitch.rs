@@ -91,6 +91,8 @@ struct CmdHistory {
     reply: String,
     ok: bool,
     preview: Option<Value>,
+    /// Free-text search decision. Absent for a pasted watch URL and for other commands.
+    trace: Option<Value>,
 }
 
 #[derive(Clone)]
@@ -598,6 +600,9 @@ impl Hub {
                 if let Some(preview) = &e.preview {
                     row["preview"] = preview.clone();
                 }
+                if let Some(trace) = &e.trace {
+                    row["trace"] = trace.clone();
+                }
                 row
             })
             .collect();
@@ -611,6 +616,7 @@ impl Hub {
         args: &str,
         reply: &str,
         preview: Option<Value>,
+        trace: Option<Value>,
         ok: bool,
     ) {
         {
@@ -626,6 +632,7 @@ impl Hub {
                 reply: reply.to_string(),
                 ok,
                 preview,
+                trace,
             });
             while s.history.len() > HISTORY_CAP {
                 s.history.pop_front();
@@ -670,11 +677,11 @@ fn cmd_worker(app: Arc<App>) {
         if !cfg.twitch_commands_enabled {
             continue;
         }
-        let (reply, preview, ok) =
+        let (reply, preview, trace, ok) =
             run_chat_command(&app, &job.id, &job.args, &job.nick, job.staff);
         let reply = sanitize_privmsg(&reply);
         app.twitch
-            .push_history(&job.nick, &job.id, &job.args, &reply, preview, ok);
+            .push_history(&job.nick, &job.id, &job.args, &reply, preview, trace, ok);
         if !reply.is_empty() {
             let _ = app.twitch.enqueue_send(&reply);
         }
@@ -703,35 +710,41 @@ fn run_chat_command(
     args: &str,
     nick: &str,
     staff: bool,
-) -> (String, Option<Value>, bool) {
+) -> (String, Option<Value>, Option<Value>, bool) {
     match id {
-        "jb" => (jb_reply(nick), None, true),
+        "jb" => (jb_reply(nick), None, None, true),
         "sr" => {
             if args.is_empty() {
-                ("usage: !sr <song>".to_string(), None, false)
+                ("usage: !sr <song>".to_string(), None, None, false)
             } else {
                 let env = app.song_request(args, false, nick, false).envelope();
                 let ok = env.exit_code == 0;
+                let trace = env
+                    .data
+                    .as_ref()
+                    .and_then(|d| d.get("searchTrace"))
+                    .cloned();
                 let preview = sr_preview(args, &env);
                 let mut text = envelope_text(env);
                 if ok {
                     text = format!("{}{text}", mention(nick));
                 }
-                (text, preview, ok)
+                (text, preview, trace, ok)
             }
         }
         "q" => {
             let env = app.queue_info().envelope();
             let ok = env.exit_code == 0;
-            (envelope_text(env), None, ok)
+            (envelope_text(env), None, None, ok)
         }
         "si" => {
             let env = app.song_info().envelope();
             let ok = env.exit_code == 0;
-            (envelope_text(env), None, ok)
+            (envelope_text(env), None, None, ok)
         }
         "when" => (
             format!("{}{}", mention(nick), app.when_line(nick)),
+            None,
             None,
             true,
         ),
@@ -739,21 +752,22 @@ fn run_chat_command(
             Ok(track) => (
                 format!("{}removed {} from the queue.", mention(nick), track.label()),
                 None,
+                None,
                 true,
             ),
-            Err(e) => (format!("{}{e}", mention(nick)), None, false),
+            Err(e) => (format!("{}{e}", mention(nick)), None, None, false),
         },
         "skip" => {
             if !staff {
-                (format!("{}mods only.", mention(nick)), None, false)
+                (format!("{}mods only.", mention(nick)), None, None, false)
             } else {
                 match app.chat_skip() {
-                    Ok(()) => (format!("{}skipped.", mention(nick)), None, true),
-                    Err(e) => (format!("{}{e}", mention(nick)), None, false),
+                    Ok(()) => (format!("{}skipped.", mention(nick)), None, None, true),
+                    Err(e) => (format!("{}{e}", mention(nick)), None, None, false),
                 }
             }
         }
-        _ => (String::new(), None, false),
+        _ => (String::new(), None, None, false),
     }
 }
 
@@ -1808,6 +1822,7 @@ mod tests {
             "never gonna",
             "Added to queue: x.",
             None,
+            Some(json!({"pass": "official", "picked": "abc"})),
             true,
         );
         hub.push_history(
@@ -1821,6 +1836,7 @@ mod tests {
                 "thumb": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
                 "url": "https://youtu.be/dQw4w9WgXcQ"
             })),
+            None,
             false,
         );
         let payload = hub.history_json();
@@ -1833,6 +1849,9 @@ mod tests {
         assert_eq!(entries[1]["ok"], true);
         assert_eq!(entries[1]["nick"], "Alice");
         assert!(entries[1].get("preview").is_none());
+        assert_eq!(entries[1]["trace"]["pass"], "official");
+        assert!(entries[0].get("trace").is_none());
+        assert!(!entries[1]["reply"].as_str().unwrap().contains("searchTrace"));
     }
 
     #[test]
