@@ -23,9 +23,9 @@ clean:
     if (Test-Path {{binary}}) { Remove-Item {{binary}} -Force }
     if (Test-Path {{output_dir}}) { Remove-Item {{output_dir}} -Recurse -Force }
 
-# dev server on 42421 (empty dev/jb2.sqlite if missing)
+# dev server on 42420 (empty dev/jb2.sqlite if missing)
 run:
-    $root = (Resolve-Path .).Path; cargo run --release -- -webroot "$(Join-Path $root 'webroot')" -config "$(Join-Path (Join-Path $root 'dev') 'jb2.sqlite')" -port 42421 -bind 127.0.0.1
+    $root = (Resolve-Path .).Path; cargo run --release -- -webroot "$(Join-Path $root 'webroot')" -config "$(Join-Path (Join-Path $root 'dev') 'jb2.sqlite')"
 
 # copy live sqlite and cookies into dev/
 copy-dev:
