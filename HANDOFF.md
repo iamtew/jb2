@@ -6,6 +6,38 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
+### Mixed search, then mark catalog
+
+`!sr barbie girl` must queue Barbie Girl by Aqua, video id `za3gK5IqW1w`, when that row is on the mixed page a person sees at music.youtube.com. Today it queues Barbie Girl by Dream, `FmTXdiRdZBg`. Aqua is not in the fold at all. The scorer did not reject it. The search never returned it.
+
+People expect the mixed page. That is the search box: one POST, query only, no Songs chip. A Sweden-shaped mixed search puts `za3gK5IqW1w` on the top card (`Låt • Aqua • 3:18`). The picker must read that page, mark which rows are catalog songs, and pick from those. A video or upload is used only when no catalog song on that page matches and **Allow videos and user uploads** is on.
+
+What the code does instead: [`App::typed_search`](src/server.rs) calls [`Hub::search_songs`](src/ytplay/mod.rs), which posts `params` `EgWKAQIIAWoMEA4QChADEAQQCRAF` from [`SONGS_PARAMS`](src/ytplay/innertube.rs). That is a saved Songs chip, not the page. The chip the site issued on 2026-12-16 was `EgWKAQIIAWoSEAMQBBAJEAUQChAVEA4QEBAR`. Same songs prefix, different tail, different ranking. The chip answer is about 20 covers. Dream’s title is exactly `Barbie Girl` and the only extra word is `dream`, so it scores 210 and wins. Lady Aqua is 190 (`lady` and `aqua`, 20 each). The fold says `Songs catalog search` because `catalog_decision` set `step` to `catalog`. That label means “we asked for the chip,” not “this is the page a person sees.”
+
+The client is hardcoded `hl=en`, `gl=US` in [`Innertube::web_remix`](src/ytplay/innertube.rs). Login cookies go out with the POST when signed in (`SessionHdr::Music`). An unsigned US mixed search still contains Aqua (list row, `Song • Aqua`), under a Mermaid Party top card. The signed-in chip search that produced the Dream fold did not contain Aqua. Do not “fix” that by keeping the chip. Search the mixed page. If the top card still disagrees with the operator’s browser, the forced `gl=US` is why. Match the page they see. Do not add a country picker.
+
+The walker keeps the first 40 `musicCardShelfRenderer` / `musicResponsiveListItemRenderer` rows ([`collect_search_rows`](src/ytm/parse.rs)). This bug is not that cap. The mixed page for `barbie girl` is about 30 rows and Aqua is among the first. The chip response only has about 20 rows because that is the whole answer. Do not drop the mixed page to stay under 40.
+
+Catalog vs not stays a mark on each row of that mixed page, not a different request. [`catalog_audio`](src/ytm/parse.rs): `MUSIC_VIDEO_TYPE_ATV`, or an empty type whose byline starts with song / single / ep, or a channel ending in ` - Topic`. Anything else is not a catalog song. The score math stays: every significant word must be a whole word in title + artist, extra words cost 20, highest score wins, a tie keeps the earlier row. Stopwords and the token rules are already in `score_query`. Do not retune them in this fix.
+
+`GET /cmd/jb/search` is already the mixed search. Leave it. A pasted watch URL or video id still skips the picker. Spotify still resolves a title, then uses this same mixed search.
+
+History fold ([`searchTraceBody`](webroot/admin/app.js)) already says `Catalog song (ATV)` or `Not a catalog song` per row, plus the byline. Keep that. The verdict must say the search was the mixed page, and which catalog row won. `step` on the trace is `mixed` for this search. `rest` is not a second POST.
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`search` / `search_songs` / `SONGS_PARAMS` / `web_remix`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`search_songs`). [`src/server.rs`](src/server.rs) (`typed_search`, both free-text and Spotify branches in `song_request`). [`src/ytm/parse.rs`](src/ytm/parse.rs) (`catalog_decision`, `rest_decision`, `search_step`). [`webroot/admin/app.js`](webroot/admin/app.js) verdict copy. [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/youtube.md`](docs/md/youtube.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Done when:** `cargo test` is warning-clean. A fixture whose mixed payload has Barbie Girl / Aqua `za3gK5IqW1w` and Barbie Girl / Dream (or Lady Aqua), uploads off, picks `za3gK5IqW1w`. Live, after restart: `!sr barbie girl` queues Aqua and that video id. The fold lists the mixed-page rows, marks Aqua as a catalog song, and does not say the Songs chip picked Dream. A pasted watch URL has no caret.
+
+**Do not bring back:**
+
+- A Songs `params` value as the `!sr` search, including “update the chip to today’s value”
+- A second search when the mixed page already has a catalog match
+- Picking the first row with no score
+- Changing the score math so a cover beats the catalog song that is on the page
+- Treating `gl=US` as the page the operator is looking at
+
+The “Official song first” section below says a typed request searches the Songs catalog first. That sentence is this bug. Do not follow it.
+
 ### Itag 141 (fixed 2026-12-14)
 
 High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched. A High preload with no itag 141 is dropped, so play unwraps again instead of installing that 140. Cipher jobs wait until `sig.html` has loaded.
@@ -309,7 +341,7 @@ This is not **YouTube Music only** (`internalMusicOnly`). That checkbox still re
 - Control Panel → YouTube → Playback, beside **YouTube Music only**. New checkbox **Allow videos and user uploads**, default off, saved the same way (`saveYoutubeSwitch`, `POST /api/config`, a `Config` field and `apply_patch` copied from `internalMusicOnly`). Off is the default: Jukeboks queues an official song or replies with the existing miss line. On: if no official song matches, the same whole-word rule may pick a video or user upload.
 - `!sr beastie boys sabotage` queues the official Beastie Boys song Sabotage, not a live or fan upload whose title happens to contain those words. Words the requester did not type (`live`, `awesome`, `SunnyMedowz`) do not raise a hit.
 - Among official songs, the tighter title and artist wins. `never gonna` still matches `Never Gonna Give You Up` / Rick Astley.
-- Reuse `lookup_from_search_payload`, `query_relevance_score`, and `type_token`. Copy lands in [`docs/md/youtube.md`](docs/md/youtube.md) and [`docs/md/requests.md`](docs/md/requests.md) when this ships. A typed request searches the Songs catalog first. The mixed page is only the video fallback after that search has no official song.
+- Reuse `lookup_from_search_payload`, `query_relevance_score`, and `type_token`. Copy lands in [`docs/md/youtube.md`](docs/md/youtube.md) and [`docs/md/requests.md`](docs/md/requests.md) when this ships. A typed request must search the mixed page a person sees, then mark catalog rows. The Songs-chip first step is the bug in **Mixed search, then mark catalog**. Do not follow it.
 
 **Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`find_best_search_result`, `query_relevance_score`, `collect_search_results`). [`src/config.rs`](src/config.rs) (the new flag, default off). [`webroot/admin/index.html`](webroot/admin/index.html) and [`webroot/admin/app.js`](webroot/admin/app.js) (`saveYoutubeSwitch`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the watch-URL branch in `App::song_request`. Not `internalMusicOnly`.
 
