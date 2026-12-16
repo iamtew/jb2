@@ -18,8 +18,6 @@ Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search (
 - Changing the score math so a cover beats the catalog song that is on the page
 - Treating `gl=US` as the page the operator is looking at
 
-The “Official song first” section below says a typed request searches the Songs catalog first. That sentence is this bug. Do not follow it.
-
 ### Itag 141 (fixed 2026-12-14)
 
 High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched. A High preload with no itag 141 is dropped, so play unwraps again instead of installing that 140. Cipher jobs wait until `sig.html` has loaded.
