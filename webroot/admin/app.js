@@ -969,6 +969,18 @@ function applyYoutubeSpeaker(data) {
   }
 }
 
+const AUDIO_QUALITY_DETAIL = {
+  low: 'itag 139 · AAC HE · 48 kbps. Anyone, including signed out.',
+  normal: 'itag 140 · AAC · 128 kbps. Anyone. YouTube’s default when nothing is saved.',
+  high: 'itag 141 · AAC · 256 kbps. Premium.',
+};
+
+function applyAudioQualityDetail(quality) {
+  const el = document.getElementById('audioQualityDetail');
+  if (!el) return;
+  el.textContent = AUDIO_QUALITY_DETAIL[quality] || AUDIO_QUALITY_DETAIL.normal;
+}
+
 function renderYoutubeStatus(data) {
   applyYoutubeSpeaker(data);
   const signedIn = Boolean(data?.signedIn);
@@ -999,6 +1011,7 @@ function renderYoutubeStatus(data) {
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
     btn.disabled = id === 'high' && data?.premium !== true;
   });
+  applyAudioQualityDetail(audioQuality);
   if (youtubeSessionHandle) {
     youtubeSessionHandle.textContent = handle;
     youtubeSessionHandle.hidden = !handle;

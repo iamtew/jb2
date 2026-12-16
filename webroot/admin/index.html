@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261215g" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261216b" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -403,16 +403,15 @@
               <button id="twitchLogoutButton" class="twitch-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
             </div>
             <p id="twitchFormFeedback" class="muted"></p>
-            <p class="muted">Remove login disconnects, revokes the token, and forgets this bot. Join channel stays. Clear it and Save to let the next login fill it. Switch accounts on the Twitch page if this browser is still signed in.</p>
           </div>
           <div class="settings-block">
             <h4>Channel</h4>
-            <label for="twitchChannelInput">Join channel</label>
-            <div class="url-row">
+            <div class="channel-row">
+              <label class="setting-row__label" for="twitchChannelInput">Join channel</label>
               <input id="twitchChannelInput" type="text" placeholder="streamer login, not #channel" autocomplete="off" />
               <button id="twitchSaveButton" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save</button>
             </div>
-            <p class="muted">Chat to sit in. Not the bot account.</p>
+            <p class="setting-row__hint">Chat to sit in. Not the bot account.</p>
             <div class="url-row">
               <button id="twitchConnectButton" type="button" disabled><svg class="icon" data-icon="plug" aria-hidden="true"></svg>Connect</button>
               <button id="twitchDisconnectButton" type="button"><svg class="icon" data-icon="plug-off" aria-hidden="true"></svg>Disconnect</button>
@@ -445,30 +444,38 @@
               <button id="youtubeLogoutButton" class="youtube-logout" type="button" disabled><svg class="icon" data-icon="trash" aria-hidden="true"></svg>Remove login</button>
             </div>
             <p id="youtubeFormFeedback" class="muted"></p>
-            <p class="muted">Login opens a JB2 window, not this browser tab. If you have several YouTube channels, pick the one that should play music, then close the window. This card must show that channel name before the speaker uses it.</p>
+            <p class="setting-row__hint">Pick the channel that should play music, then close the window.</p>
           </div>
           <div class="settings-block">
             <h4>Playback</h4>
-            <label class="seed-checkbox"><input id="internalMusicOnly" type="checkbox" checked />YouTube Music only</label>
-            <p class="muted">On (default) refuses watch URLs that are not Music songs. Off queues any YouTube video as audio. Applies immediately.</p>
-            <label class="seed-checkbox"><input id="allowVideos" type="checkbox" />Allow videos and user uploads</label>
-            <p class="muted">Off (default) queues an official Music song. On, a typed search may pick a video or user upload when no official song matches. Applies immediately.</p>
-            <span id="audioQualityLabel">Audio quality</span>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">YouTube Music only</span>
+                <span class="setting-row__hint">A watch URL must be a Music song.</span>
+              </span>
+              <input id="internalMusicOnly" type="checkbox" checked />
+            </label>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Allow videos and user uploads</span>
+                <span class="setting-row__hint">A typed search may pick a video when no Music song matches.</span>
+              </span>
+              <input id="allowVideos" type="checkbox" />
+            </label>
+            <span id="audioQualityLabel" class="setting-row__label">Audio quality</span>
             <div class="yt-quality" role="radiogroup" aria-labelledby="audioQualityLabel">
               <button type="button" class="yt-quality__row" data-audio-quality="low" role="radio" aria-checked="false">
                 <span class="yt-quality__name">Low</span>
-                <span class="yt-quality__detail">itag 139 · AAC HE · 48 kbps. Anyone, including signed out. Least data. If 139 will not decode, play uses Normal.</span>
               </button>
-              <button type="button" class="yt-quality__row" data-audio-quality="normal" role="radio" aria-checked="true">
+              <button type="button" class="yt-quality__row" data-audio-quality="normal" role="radio" aria-checked="true" aria-pressed="true">
                 <span class="yt-quality__name">Normal</span>
-                <span class="yt-quality__detail">itag 140 · AAC · 128 kbps. Anyone. YouTube’s default when nothing is saved.</span>
               </button>
               <button type="button" class="yt-quality__row" data-audio-quality="high" role="radio" aria-checked="false" disabled>
                 <span class="yt-quality__name">High</span>
-                <span class="yt-quality__detail">itag 141 · AAC · 256 kbps. Premium. If 141 will not open, play uses Normal.</span>
+                <span class="yt-quality__badge">Premium</span>
               </button>
             </div>
-            <p class="muted">Applies from the next track. The speaker line shows the itag that is playing.</p>
+            <p id="audioQualityDetail" class="yt-quality__detail">itag 140 · AAC · 128 kbps. Anyone. YouTube’s default when nothing is saved.</p>
           </div>
         </div>
       </section>
@@ -488,8 +495,7 @@
           </div>
           <div class="settings-block">
             <h4>Look</h4>
-            <div class="settings-field">
-              <span id="themeLabel">Theme</span>
+            <span id="themeLabel" class="setting-row__label">Theme</span>
               <div class="theme-chips" role="group" aria-labelledby="themeLabel">
                 <button type="button" class="theme-chip theme-chip--default" data-theme-id="" aria-pressed="true">
                   <span class="theme-chip__dots" aria-hidden="true"><i></i><i></i></span>
@@ -536,43 +542,57 @@
                   Cyber Neon
                 </button>
               </div>
-            </div>
           </div>
           <div class="settings-block">
             <h4>Queue</h4>
-            <label class="seed-checkbox"><input id="showPrevious" type="checkbox" />Show previous</label>
-            <p class="muted">Off (default) folds played songs under Previous on the Queue page. On leaves that list open and keeps the current song on screen. Stored in this browser.</p>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Show previous</span>
+                <span class="setting-row__hint">Played songs stay folded under Previous.</span>
+              </span>
+              <input id="showPrevious" type="checkbox" />
+            </label>
           </div>
-          <div class="settings-block open-on-start">
+          <div class="settings-block">
             <h4>Open on start</h4>
-            <label class="seed-checkbox"><input id="openHome" type="checkbox" checked />Home</label>
-            <label class="seed-checkbox"><input id="openAdmin" type="checkbox" />Control Panel</label>
-            <label class="seed-checkbox"><input id="openStage" type="checkbox" />Overlay Stage</label>
-            <label class="seed-checkbox"><input id="openOverlay" type="checkbox" />Overlay</label>
-            <label class="seed-checkbox"><input id="trayToast" type="checkbox" checked />Tray notification</label>
+            <label class="setting-row"><span class="setting-row__label">Home</span><input id="openHome" type="checkbox" checked /></label>
+            <label class="setting-row"><span class="setting-row__label">Control Panel</span><input id="openAdmin" type="checkbox" /></label>
+            <label class="setting-row"><span class="setting-row__label">Overlay Stage</span><input id="openStage" type="checkbox" /></label>
+            <label class="setting-row"><span class="setting-row__label">Overlay</span><input id="openOverlay" type="checkbox" /></label>
+            <label class="setting-row"><span class="setting-row__label">Tray notification</span><input id="trayToast" type="checkbox" checked /></label>
           </div>
           <div class="settings-block">
             <h4>Playback</h4>
-            <label class="seed-checkbox"><input id="playWhenSilent" type="checkbox" checked />Play when silent</label>
-            <p class="muted">On (default) starts a song request if nothing is playing. Off leaves it in the queue until you press play. Now still starts it right away.</p>
-            <label class="seed-checkbox"><input id="announceNowPlaying" type="checkbox" />Announce now playing in chat</label>
-            <p class="muted">Off (default). When on, chat gets one line each time a request starts. Seed filler stays quiet.</p>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Play when silent</span>
+                <span class="setting-row__hint">Starts a request when nothing is playing.</span>
+              </span>
+              <input id="playWhenSilent" type="checkbox" checked />
+            </label>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Announce now playing in chat</span>
+                <span class="setting-row__hint">One chat line when a request starts.</span>
+              </span>
+              <input id="announceNowPlaying" type="checkbox" />
+            </label>
           </div>
-          <div class="settings-block song-limits">
+          <div class="settings-block">
             <h4>Song limits</h4>
-            <div class="settings-field">
-              <label for="maxDurationInput">Max song duration (seconds)</label>
+            <label class="setting-row" for="maxDurationInput">
+              <span class="setting-row__label">Max song duration (seconds)</span>
               <input id="maxDurationInput" type="number" min="1" step="1" value="600" />
-            </div>
-            <div class="settings-field">
-              <label for="maxQueueInput">Max songs waiting (0 = no cap)</label>
+            </label>
+            <label class="setting-row" for="maxQueueInput">
+              <span class="setting-row__label">Max songs waiting (0 = no cap)</span>
               <input id="maxQueueInput" type="number" min="0" step="1" value="0" />
-            </div>
-            <div class="settings-field">
-              <label for="maxPerUserInput">Max waiting per viewer (0 = no cap)</label>
+            </label>
+            <label class="setting-row" for="maxPerUserInput">
+              <span class="setting-row__label">Max waiting per viewer (0 = no cap)</span>
               <input id="maxPerUserInput" type="number" min="0" step="1" value="0" />
-            </div>
-            <p class="muted">Caps count songs still waiting, not the one playing and not seed. Add and Now on this panel are not capped. A viewer's songs are.</p>
+            </label>
+            <p class="setting-row__hint">Waiting songs only. Add and Play now on this panel are not capped.</p>
             <label for="blacklistInput">Add blacklist entry</label>
             <div class="url-row">
               <input id="blacklistInput" type="text" placeholder="Artist or title" />
@@ -588,7 +608,7 @@
           </div>
           <div class="settings-block">
             <h4>Import</h4>
-            <p class="muted">Import a JB1 <code>jukeboks.json</code> or JB2 <code>jb2.json</code>. Present fields overwrite; empty and <code>***</code> secrets are left as-is. JB1 files do not touch Twitch.</p>
+            <p class="setting-row__hint">Import a JB1 <code>jukeboks.json</code> or a JB2 <code>jb2.json</code>. Present fields overwrite; empty and <code>***</code> secrets stay. JB1 files do not touch Twitch.</p>
             <label for="importFileInput">Config JSON</label>
             <div class="url-row">
               <input id="importFileInput" type="file" accept=".json,application/json" />
@@ -702,7 +722,7 @@
 
     <script src="/vendor/pixi.min.js"></script>
     <script src="/admin/metal.js?v=20261215f"></script>
-    <script src="/admin/app.js?v=20261215e"></script>
+    <script src="/admin/app.js?v=20261216a"></script>
     <script src="/update.js"></script>
   </body>
 </html>

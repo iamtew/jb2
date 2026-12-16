@@ -60,7 +60,7 @@ Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 8
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**. Join channel is the chat to sit in, your Twitch name with no `#`. After login the card shows the bot's name, `@login`, and profile picture. Open this page from the **Twitch** group at the bottom (Chat and Commands live in that same list).
+This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**, with Login and Remove login under it. **Channel** is one row: join channel, your Twitch name with no `#`, and Save. Connect and Disconnect sit under that row. After login the card shows the bot's name, `@login`, and profile picture. Open this page from the **Twitch** group at the bottom (Chat and Commands live in that same list).
 
 Join channel and the bot account are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
 
@@ -68,7 +68,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only**, **Allow videos and user uploads**, and audio quality (Low, Normal, High, with itag, codec, bitrate, and who can select it). On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only** and **Allow videos and user uploads** as rows. Audio quality is Low, Normal, or High on one line. The selected itag, codec, bitrate, and who can use it sit under that line. High is marked Premium and stays off until the account is Premium. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
 
 ## Settings
 
