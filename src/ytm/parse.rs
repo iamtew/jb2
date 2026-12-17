@@ -893,28 +893,36 @@ fn query_is_title_prefix(query: &str, title: &str) -> bool {
 /// `reloadContinuationData` is not one. A live WEB_REMIX search (2026-12-17) put that
 /// string only on the Library tab, and posting it returned the library shelf.
 pub fn continuation_token(payload: &Value) -> Option<String> {
-    let mut found = None;
+    let mut next_page = None;
+    let mut command = None;
     walk_values(payload, &mut |value| {
-        if found.is_some() {
-            return;
-        }
         let Some(map) = value.as_object() else {
             return;
         };
-        let token = map
-            .get("nextContinuationData")
-            .and_then(|data| data.get("continuation"))
-            .and_then(Value::as_str)
-            .or_else(|| {
-                map.get("continuationCommand")
-                    .and_then(|data| data.get("token"))
-                    .and_then(Value::as_str)
-            });
-        if let Some(token) = token.filter(|token| !token.is_empty()) {
-            found = Some(token.to_string());
+        if next_page.is_none() {
+            if let Some(token) = text_token(map.get("nextContinuationData"), "continuation") {
+                next_page = Some(token);
+            }
+        }
+        if command.is_none() {
+            if let Some(token) = text_token(map.get("continuationCommand"), "token") {
+                command = Some(token);
+            }
         }
     });
-    found
+    // The results page's nextContinuationData is the next page. A command token
+    // is the fallback. Walk order is not document order, so the first hit is not
+    // the one to trust when both shapes are present.
+    next_page.or(command)
+}
+
+fn text_token(value: Option<&Value>, key: &str) -> Option<String> {
+    let token = value?.get(key)?.as_str()?.trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
+    }
 }
 
 pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<SongLookup> {
@@ -3823,6 +3831,15 @@ mod tests {
             "continuationCommand": { "token": "page-2", "request": "CONTINUATION_REQUEST_TYPE_SEARCH" }
         });
         assert_eq!(continuation_token(&command).as_deref(), Some("page-2"));
+        // `a` sorts before `shelf`. The command token must not beat the next page.
+        let both = json!({
+            "a": { "continuationCommand": { "token": "decoy" } },
+            "shelf": { "nextContinuationData": { "continuation": "  page-2  " } }
+        });
+        assert_eq!(continuation_token(&both).as_deref(), Some("page-2"));
+        assert!(continuation_token(&json!({
+            "nextContinuationData": { "continuation": "   " }
+        })).is_none());
     }
 
     #[test]
