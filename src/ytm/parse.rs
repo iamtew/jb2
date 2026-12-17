@@ -876,6 +876,7 @@ struct Pass {
     best_score: i32,
     no_duration: Vec<usize>,
     not_artist: Vec<usize>,
+    live: Vec<usize>,
 }
 
 fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
@@ -899,6 +900,7 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
             best_score: i32::MIN,
             no_duration: Vec::new(),
             not_artist: Vec::new(),
+            live: Vec::new(),
         };
     }
     // The query names the artist first. A row that keeps those words in the
@@ -919,6 +921,26 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
             }
             keep
         });
+    }
+    // `(Live)` and `- Live` rank under the studio row. A page with only the
+    // live recording still uses it. Asking for "live" keeps those rows in.
+    let mut live = Vec::new();
+    let asked_for_live = significant_query_tokens(&normalize_match_text(query))
+        .iter()
+        .any(|token| token == "live");
+    if !asked_for_live {
+        let studio = matched
+            .iter()
+            .any(|(i, _)| !is_live_version(&rows[*i].entry.title));
+        if studio {
+            matched.retain(|(i, _)| {
+                let keep = !is_live_version(&rows[*i].entry.title);
+                if !keep {
+                    live.push(*i);
+                }
+                keep
+            });
+        }
     }
     let mut best_idx = None;
     let mut best_score = i32::MIN;
@@ -945,7 +967,36 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
         best_score,
         no_duration,
         not_artist,
+        live,
     }
+}
+
+/// `(Live)`, `(Live at Wembley)`, or a `- Live` / `/ Live` suffix. The band Live is not one.
+fn is_live_version(title: &str) -> bool {
+    let lower = title.to_ascii_lowercase();
+    if lower.contains(" - live") || lower.contains(" / live") {
+        return true;
+    }
+    let mut rest = lower.as_str();
+    while let Some(start) = rest.find(['(', '[']) {
+        rest = &rest[start + 1..];
+        let end = rest.find([')', ']']).unwrap_or(rest.len());
+        if rest[..end].split_whitespace().any(|word| word == "live") {
+            return true;
+        }
+        rest = &rest[end..];
+    }
+    false
+}
+
+fn strip_live_suffix(title: &str) -> &str {
+    let lower = title.to_ascii_lowercase();
+    for mark in [" - live", " / live"] {
+        if let Some(i) = lower.rfind(mark) {
+            return title[..i].trim_end();
+        }
+    }
+    title
 }
 
 /// Leading query words that are in the artist and not in the title.
@@ -1025,10 +1076,11 @@ fn paren_is_note(inner: &str) -> bool {
     {
         return true;
     }
-    tokens.iter().copied().all(is_edition_token)
+    tokens.iter().copied().all(is_edition_token) || tokens.iter().any(|token| *token == "live")
 }
 
 fn song_title_text(title: &str) -> String {
+    let title = strip_live_suffix(title);
     let mut out = String::new();
     let mut depth = 0;
     let mut group = String::new();
@@ -1120,6 +1172,9 @@ fn row_skip(
     }
     if mine.not_artist.contains(&index) {
         return "not the artist".into();
+    }
+    if mine.live.contains(&index) {
+        return "live".into();
     }
     if mine.no_duration.contains(&index) {
         return "no duration".into();
@@ -3341,6 +3396,55 @@ mod tests {
             .0
             .expect("olivia");
         assert_eq!(id, "real");
+    }
+
+    #[test]
+    fn live_version_ranks_below_the_studio_cut() {
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Everlong (Live at Wembley)"),
+                        flex("Song • Foo Fighters • 5:10")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "live" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Everlong"),
+                        flex("Song • Foo Fighters • 4:10")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "studio" } }
+                }
+            }
+        ]);
+        let (hit, trace) = search_decision(&page, "everlong", false);
+        let (id, _) = hit.expect("studio");
+        assert_eq!(id, "studio");
+        assert_eq!(trace["rows"][0]["skip"], "live");
+
+        let only_live = json!([page[0].clone()]);
+        let (id, _) = search_decision(&only_live, "everlong", false)
+            .0
+            .expect("live still plays");
+        assert_eq!(id, "live");
+
+        let band = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Lightning Crashes"),
+                    flex("Song • Live • 4:52")
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "band" } }
+            }
+        }]);
+        let (id, lookup) = search_decision(&band, "lightning crashes", false)
+            .0
+            .expect("band");
+        assert_eq!(id, "band");
+        assert_eq!(lookup.artist, "Live");
     }
 
     #[test]
