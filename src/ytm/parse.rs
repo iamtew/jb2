@@ -863,7 +863,9 @@ pub fn search_decision_pages(
 }
 
 /// Page 2 when the song pass is empty, or the winning song stuffed the artist into the title.
-/// A title-only query (`barbie girl`, `never gonna`) is finished.
+/// A query that is the whole title (`barbie girl` / Aqua) is finished. A shorter query
+/// such as `never gonna` is not that song: the title still has words the query did not
+/// name, so the song pass is empty and page 2 runs.
 pub fn needs_another_page(query: &str, payload: &Value) -> bool {
     let (rows, _) = collect_search_rows(payload, 40);
     let official = score_pass(&rows, query, "official");
@@ -3801,6 +3803,9 @@ mod tests {
     fn title_only_hit_does_not_ask_for_another_page() {
         let aqua = song_row("za3gK5IqW1w", "Barbie Girl", "Aqua");
         assert!(!needs_another_page("barbie girl", &json!([aqua])));
+        // Extra title words are not this song, so the empty song pass asks for page 2.
+        let rick = song_row("lYBUbBu4W08", "Never Gonna Give You Up", "Rick Astley");
+        assert!(needs_another_page("never gonna", &json!([rick])));
     }
 
     #[test]
