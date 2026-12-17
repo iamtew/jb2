@@ -875,6 +875,7 @@ struct Pass {
     best_idx: Option<usize>,
     best_score: i32,
     no_duration: Vec<usize>,
+    not_artist: Vec<usize>,
 }
 
 fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
@@ -897,7 +898,27 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
             best_idx: None,
             best_score: i32::MIN,
             no_duration: Vec::new(),
+            not_artist: Vec::new(),
         };
+    }
+    // The query names the artist first. A row that keeps those words in the
+    // artist field beats one that only stuffed them into the title. A search
+    // that never named an artist leaves every prefix at 0, so Barbie Girl stays.
+    let best_prefix = matched
+        .iter()
+        .map(|(i, _)| artist_only_prefix(query, &rows[*i].entry.title, &rows[*i].entry.artist))
+        .max()
+        .unwrap_or(0);
+    let mut not_artist = Vec::new();
+    if best_prefix > 0 {
+        matched.retain(|(i, _)| {
+            let keep = artist_only_prefix(query, &rows[*i].entry.title, &rows[*i].entry.artist)
+                == best_prefix;
+            if !keep {
+                not_artist.push(*i);
+            }
+            keep
+        });
     }
     let mut best_idx = None;
     let mut best_score = i32::MIN;
@@ -923,7 +944,25 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
         best_idx,
         best_score,
         no_duration,
+        not_artist,
     }
+}
+
+/// Leading query words that are in the artist and not in the title.
+/// `huntr golden` / HUNTR / Golden is 1. A title that already holds `huntr` is 0.
+fn artist_only_prefix(query: &str, title: &str, artist: &str) -> usize {
+    let title_tokens = significant_query_tokens(&normalize_match_text(&song_title_text(title)));
+    let title_words: HashSet<&str> = title_tokens.iter().map(String::as_str).collect();
+    let artist_norm = normalize_match_text(artist);
+    let artist_words: HashSet<&str> = artist_norm.split_whitespace().collect();
+    let mut n = 0;
+    for token in significant_query_tokens(&normalize_match_text(query)) {
+        if title_words.contains(token.as_str()) || !artist_words.contains(token.as_str()) {
+            break;
+        }
+        n += 1;
+    }
+    n
 }
 
 /// Karaoke, tribute, cover, and the same stand-ins. Whole words, already normalized.
@@ -1078,6 +1117,9 @@ fn row_skip(
     }
     if !this_song {
         return "not the song".into();
+    }
+    if mine.not_artist.contains(&index) {
+        return "not the artist".into();
     }
     if mine.no_duration.contains(&index) {
         return "no duration".into();
@@ -3245,6 +3287,60 @@ mod tests {
             .0
             .expect("aqua");
         assert_eq!(id, "za3gK5IqW1w");
+    }
+
+    #[test]
+    fn headliner_stays_in_the_artist_field() {
+        let stuffed = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Golden Huntr"),
+                        flex("Song • AYA MUSIC • 3:10")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "fan" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Golden"),
+                        flex("Song • HUNTR/X • 3:12")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (hit, trace) = search_decision(&stuffed, "huntr golden", false);
+        let (id, lookup) = hit.expect("huntr");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "HUNTR/X");
+        assert_eq!(trace["rows"][0]["skip"], "not the artist");
+
+        let swapped = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Olivia Rodrigo"),
+                        flex("Song • maggots for brains • 2:40")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "swap" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Maggots For Brains"),
+                        flex("Song • Olivia Rodrigo • 2:41")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (id, _) = search_decision(&swapped, "olivia rodrigo maggots for brains", false)
+            .0
+            .expect("olivia");
+        assert_eq!(id, "real");
     }
 
     #[test]
