@@ -3871,7 +3871,8 @@ mod tests {
     /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
     /// the same session as `just run`. Not part of `cargo test`. Run with `--ignored`.
     /// Each row is appended to `target/hot100-10y-results.jsonl`. A row already there
-    /// is not searched again. Delete that file to start over.
+    /// is not searched again. Delete that file to start over. A live search waits one
+    /// second so a full chart run does not trip YouTube's rate limit.
     #[ignore]
     #[test]
     fn hot100_mixed_search_picks_the_chart_artist() {
@@ -4085,6 +4086,7 @@ mod tests {
                 out.flush().expect("flush result");
                 let owned = kind.to_string();
                 saved.insert(key, owned.clone());
+                std::thread::sleep(std::time::Duration::from_secs(1));
                 owned
             };
             tally(&mut by_year, year, &kind);
