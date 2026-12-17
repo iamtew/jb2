@@ -43,7 +43,7 @@ pub struct QueueEntrySummary {
     pub display_text: String,
     /// YouTube's "12M plays" or "3.7M views" on the row. 0 when the page did not say.
     pub plays: u64,
-    /// Catalog audio (`MUSIC_VIDEO_TYPE_ATV`), not a music video or upload.
+    /// Catalog audio (`MUSIC_VIDEO_TYPE_ATV` or `MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC`).
     pub official: bool,
 }
 
@@ -541,12 +541,12 @@ fn official_song_byline(byline: &str) -> bool {
     matches!(byline_head(byline).as_str(), "song" | "single" | "ep")
 }
 
-/// Live search rows carry `musicVideoType`. ATV is the song. There is no Songs shelf
-/// in that response, and the artist is not suffixed with ` - Topic`.
+/// Live search rows carry `musicVideoType`. ATV and OFFICIAL_SOURCE_MUSIC are the song.
+/// There is no Songs shelf in that response, and the artist is not suffixed with ` - Topic`.
 /// A row with no type still trusts Song/Single/EP, or a channel ending in ` - Topic`.
 fn catalog_audio(renderer: &Value, byline: &str) -> bool {
     match music_video_type(renderer).as_str() {
-        "MUSIC_VIDEO_TYPE_ATV" => true,
+        "MUSIC_VIDEO_TYPE_ATV" | "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" => true,
         "" => official_song_byline(byline) || topic_channel(byline),
         _ => topic_channel(byline),
     }
@@ -705,27 +705,40 @@ fn is_albums_shelf(shelf: &Value) -> bool {
     shelf_title(shelf).trim().eq_ignore_ascii_case("albums")
 }
 
+#[cfg(test)]
 pub fn lookup_from_search_payload(
     payload: &Value,
     query: &str,
-    allow_videos: bool,
+    allow_official_video: bool,
+    allow_user_video: bool,
 ) -> Result<(String, SongLookup), String> {
-    search_decision(payload, query, allow_videos).0.ok_or_else(|| {
-        format!("no close enough match on YouTube Music for \"{query}\"")
-    })
+    search_decision(payload, query, allow_official_video, allow_user_video)
+        .0
+        .ok_or_else(|| format!("no close enough match on YouTube Music for \"{query}\""))
 }
 
-/// Same pick as [`lookup_from_search_payload`], plus the rows and score parts behind it.
-/// Catalog rows are scored first. Videos run only when that pass is empty and `allow_videos` is on.
+/// The pick, plus the rows and score parts behind it.
+/// The song pass runs first. An official music video runs only when that pass is empty
+/// and `allow_official_video` is on. A user upload runs only when both of those missed
+/// and `allow_user_video` is on.
 pub fn search_decision(
     payload: &Value,
     query: &str,
-    allow_videos: bool,
+    allow_official_video: bool,
+    allow_user_video: bool,
 ) -> (Option<(String, SongLookup)>, Value) {
     let (rows, capped) = collect_search_rows(payload, 40);
-    let official = score_pass(&rows, query, true);
-    let video = if official.hit.is_none() && allow_videos {
-        Some(score_pass(&rows, query, false))
+    let official = score_pass(&rows, query, "official");
+    let omv = if official.hit.is_none() && allow_official_video {
+        Some(score_pass(&rows, query, "omv"))
+    } else {
+        None
+    };
+    let ugc = if official.hit.is_none()
+        && omv.as_ref().map(|pass| pass.hit.is_none()).unwrap_or(true)
+        && allow_user_video
+    {
+        Some(score_pass(&rows, query, "ugc"))
     } else {
         None
     };
@@ -735,11 +748,16 @@ pub fn search_decision(
         .filter(|entry| !entry.video_id.is_empty())
         .map(|entry| ("official", entry))
         .or_else(|| {
-            video
-                .as_ref()
+            omv.as_ref()
                 .and_then(|pass| pass.hit.as_ref())
                 .filter(|entry| !entry.video_id.is_empty())
-                .map(|entry| ("video", entry))
+                .map(|entry| ("omv", entry))
+        })
+        .or_else(|| {
+            ugc.as_ref()
+                .and_then(|pass| pass.hit.as_ref())
+                .filter(|entry| !entry.video_id.is_empty())
+                .map(|entry| ("ugc", entry))
         });
     let pass_name = chosen.as_ref().map(|(name, _)| *name).unwrap_or("none");
     let hit = chosen.map(|(_, entry)| {
@@ -755,7 +773,8 @@ pub fn search_decision(
     let picked = hit.as_ref().map(|(id, _)| id.clone());
     let winner_idx = match pass_name {
         "official" => official.best_idx,
-        "video" => video.as_ref().and_then(|pass| pass.best_idx),
+        "omv" => omv.as_ref().and_then(|pass| pass.best_idx),
+        "ugc" => ugc.as_ref().and_then(|pass| pass.best_idx),
         _ => None,
     };
     let mut traced = Vec::with_capacity(rows.len());
@@ -768,12 +787,13 @@ pub fn search_decision(
         let picked_row = winner_idx == Some(i);
         let skip = row_skip(
             i,
-            row.entry.official,
+            row_lane(row),
             &parts,
             is_this_song(query, &row.entry.title, &row.entry.artist),
             pass_name,
             &official,
-            video.as_ref(),
+            omv.as_ref(),
+            ugc.as_ref(),
         );
         traced.push(json!({
             "title": row.entry.title,
@@ -802,7 +822,8 @@ pub fn search_decision(
     }
     let trace = json!({
         "query": query,
-        "allowVideos": allow_videos,
+        "allowOfficialVideo": allow_official_video,
+        "allowUserVideo": allow_user_video,
         "pass": pass_name,
         "picked": picked,
         "capped": capped,
@@ -879,10 +900,23 @@ struct Pass {
     live: Vec<usize>,
 }
 
-fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
+/// Song, official music video, or user upload. Anything else is not scored.
+fn row_lane(row: &SearchRow) -> &'static str {
+    if row.entry.official {
+        "official"
+    } else if row.video_type == "MUSIC_VIDEO_TYPE_OMV" {
+        "omv"
+    } else if row.video_type == "MUSIC_VIDEO_TYPE_UGC" {
+        "ugc"
+    } else {
+        ""
+    }
+}
+
+fn score_pass(rows: &[SearchRow], query: &str, lane: &str) -> Pass {
     let mut matched = Vec::new();
     for (i, row) in rows.iter().enumerate() {
-        if row.entry.official != official_only {
+        if row_lane(row) != lane {
             continue;
         }
         // A karaoke or a cover is not this song, even when it scores.
@@ -1149,19 +1183,22 @@ fn is_this_song(query: &str, title: &str, artist: &str) -> bool {
 
 fn row_skip(
     index: usize,
-    official_row: bool,
+    lane: &str,
     parts: &ScoreParts,
     this_song: bool,
     pass_name: &str,
     official: &Pass,
-    video: Option<&Pass>,
+    omv: Option<&Pass>,
+    ugc: Option<&Pass>,
 ) -> String {
-    // Videos stay out unless the official pass missed and the fallback is on.
-    let mine = if official_row {
-        official
-    } else if let Some(pass) = video {
-        pass
-    } else {
+    // A video lane stays out unless that fallback ran.
+    let mine = match lane {
+        "official" => Some(official),
+        "omv" => omv,
+        "ugc" => ugc,
+        _ => None,
+    };
+    let Some(mine) = mine else {
         return "not official".into();
     };
     if parts.score.is_none() {
@@ -1179,9 +1216,9 @@ fn row_skip(
     if mine.no_duration.contains(&index) {
         return "no duration".into();
     }
-    let won = (official_row && pass_name == "official") || (!official_row && pass_name == "video");
+    let won = lane == pass_name;
     if !won {
-        return if official_row {
+        return if lane == "official" {
             "lost".into()
         } else {
             "not official".into()
@@ -1209,6 +1246,9 @@ fn unscored_skip(parts: &ScoreParts) -> String {
 fn official_why(video_type: &str, byline: &str) -> &'static str {
     if video_type == "MUSIC_VIDEO_TYPE_ATV" {
         return "ATV";
+    }
+    if video_type == "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" {
+        return "source";
     }
     if video_type.is_empty() {
         match byline_head(byline).as_str() {
@@ -2999,7 +3039,7 @@ mod tests {
             }
         });
         let (_, lookup) =
-            lookup_from_search_payload(&payload, "get lucky", false).expect("song");
+            lookup_from_search_payload(&payload, "get lucky", false, false).expect("song");
         assert_eq!(
             lookup.artist,
             "Daft Punk, Pharrell Williams & Nile Rodgers"
@@ -3030,7 +3070,7 @@ mod tests {
             }
         ]);
         let (id, lookup) =
-            lookup_from_search_payload(&payload, "everlong", false).expect("long");
+            lookup_from_search_payload(&payload, "everlong", false, false).expect("long");
         assert_eq!(id, "long");
         assert_eq!(lookup.duration, 3723);
     }
@@ -3046,10 +3086,10 @@ mod tests {
                 "navigationEndpoint": { "watchEndpoint": { "videoId": "fanVid" } }
             }
         }]);
-        let miss = lookup_from_search_payload(&video_only, "beastie boys sabotage", false)
+        let miss = lookup_from_search_payload(&video_only, "beastie boys sabotage", false, false)
             .expect_err("video only");
         assert!(miss.contains("no close enough match"));
-        let miss_live = lookup_from_search_payload(&video_only, "beastie boys sabotage", true)
+        let miss_live = lookup_from_search_payload(&video_only, "beastie boys sabotage", true, false)
             .expect_err("live upload is not the song");
         assert!(miss_live.contains("no close enough match"));
 
@@ -3074,7 +3114,7 @@ mod tests {
             }
         ]);
         let (id, lookup) =
-            lookup_from_search_payload(&both, "beastie boys sabotage", false).expect("song");
+            lookup_from_search_payload(&both, "beastie boys sabotage", false, false).expect("song");
         assert_eq!(id, "official");
         assert_eq!(lookup.title, "Sabotage");
         assert_eq!(lookup.artist, "Beastie Boys");
@@ -3100,7 +3140,7 @@ mod tests {
             }
         ]);
         let (id, _) =
-            lookup_from_search_payload(&loose_first, "sabotage", false).expect("ranked");
+            lookup_from_search_payload(&loose_first, "sabotage", false, false).expect("ranked");
         assert_eq!(id, "tight");
 
         let card_hides_song = json!({
@@ -3119,7 +3159,7 @@ mod tests {
                 }]
             }
         });
-        let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false)
+        let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false, false)
             .expect("song inside the card");
         assert_eq!(id, "official");
     }
@@ -3146,15 +3186,16 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&both, "beastie boys sabotage", false);
+        let (hit, trace) = search_decision(&both, "beastie boys sabotage", false, false);
         let (id, _) = hit.expect("song");
         assert_eq!(id, "official");
         let (lookup_id, _) =
-            lookup_from_search_payload(&both, "beastie boys sabotage", false).expect("same pick");
+            lookup_from_search_payload(&both, "beastie boys sabotage", false, false).expect("same pick");
         assert_eq!(lookup_id, id);
         assert_eq!(trace["pass"], "official");
         assert_eq!(trace["picked"], "official");
-        assert_eq!(trace["allowVideos"], false);
+        assert_eq!(trace["allowOfficialVideo"], false);
+        assert_eq!(trace["allowUserVideo"], false);
         assert_eq!(trace["capped"], false);
         let rows = trace["rows"].as_array().expect("rows");
         assert_eq!(rows.len(), 2);
@@ -3222,7 +3263,7 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&mixed, "barbie girl", false);
+        let (hit, trace) = search_decision(&mixed, "barbie girl", false, false);
         let (id, lookup) = hit.expect("catalog song");
         assert_eq!(id, "za3gK5IqW1w");
         assert_eq!(lookup.artist, "Aqua");
@@ -3241,12 +3282,73 @@ mod tests {
                     flex("Barbie Girl"),
                     flex("Video • Pizza Music • 3:15")
                 ],
-                "navigationEndpoint": { "watchEndpoint": { "videoId": "AWFQx0gGXjs" } }
+                "overlay": play_button("AWFQx0gGXjs", "MUSIC_VIDEO_TYPE_UGC")
             }
         }]);
-        assert!(search_decision(&video_only, "barbie girl", false).0.is_none());
-        let (id, _) = search_decision(&video_only, "barbie girl", true).0.expect("video");
+        assert!(search_decision(&video_only, "barbie girl", false, false).0.is_none());
+        let (id, _) = search_decision(&video_only, "barbie girl", false, true)
+            .0
+            .expect("upload");
         assert_eq!(id, "AWFQx0gGXjs");
+
+        let omv_only = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Barbie Girl"),
+                    flex("Video • Aqua • 3:18")
+                ],
+                "overlay": play_button("omv", "MUSIC_VIDEO_TYPE_OMV")
+            }
+        }]);
+        assert!(search_decision(&omv_only, "barbie girl", false, false).0.is_none());
+        let (id, _) = search_decision(&omv_only, "barbie girl", true, false)
+            .0
+            .expect("official video");
+        assert_eq!(id, "omv");
+
+        let both_videos = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Video • Pizza Music • 3:15")
+                    ],
+                    "overlay": play_button("upload", "MUSIC_VIDEO_TYPE_UGC")
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Video • Aqua • 3:18")
+                    ],
+                    "overlay": play_button("officialVid", "MUSIC_VIDEO_TYPE_OMV")
+                }
+            }
+        ]);
+        let (id, _) = search_decision(&both_videos, "barbie girl", true, true)
+            .0
+            .expect("official video beats the upload");
+        assert_eq!(id, "officialVid");
+        let (id, _) = search_decision(&both_videos, "barbie girl", false, true)
+            .0
+            .expect("upload when the official video is off");
+        assert_eq!(id, "upload");
+
+        let source = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Shape of You"),
+                    flex("Song • Ed Sheeran • 3:53")
+                ],
+                "overlay": play_button("shape", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
+            }
+        }]);
+        let (id, lookup) = search_decision(&source, "ed sheeran shape of you", false, false)
+            .0
+            .expect("source");
+        assert_eq!(id, "shape");
+        assert_eq!(lookup.artist, "Ed Sheeran");
     }
 
     #[test]
@@ -3271,7 +3373,7 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&page, "tate mcrae housewife", false);
+        let (hit, trace) = search_decision(&page, "tate mcrae housewife", false, false);
         let (id, lookup) = hit.expect("real song");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Tate McRae");
@@ -3281,7 +3383,7 @@ mod tests {
         assert_eq!(rows[1]["picked"], true);
 
         let karaoke_only = json!([page[0].clone()]);
-        assert!(search_decision(&karaoke_only, "tate mcrae housewife", false)
+        assert!(search_decision(&karaoke_only, "tate mcrae housewife", false, false)
             .0
             .is_none());
     }
@@ -3309,7 +3411,7 @@ mod tests {
             }
         ]);
         let (id, lookup) =
-            search_decision(&page, "paul mccartney wonderful christmastime", false)
+            search_decision(&page, "paul mccartney wonderful christmastime", false, false)
                 .0
                 .expect("real song");
         assert_eq!(id, "real");
@@ -3338,7 +3440,7 @@ mod tests {
                 }
             }
         ]);
-        let (id, _) = search_decision(&page, "aqua barbie girl", false)
+        let (id, _) = search_decision(&page, "aqua barbie girl", false, false)
             .0
             .expect("aqua");
         assert_eq!(id, "za3gK5IqW1w");
@@ -3366,7 +3468,7 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&stuffed, "huntr golden", false);
+        let (hit, trace) = search_decision(&stuffed, "huntr golden", false, false);
         let (id, lookup) = hit.expect("huntr");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "HUNTR/X");
@@ -3392,7 +3494,7 @@ mod tests {
                 }
             }
         ]);
-        let (id, _) = search_decision(&swapped, "olivia rodrigo maggots for brains", false)
+        let (id, _) = search_decision(&swapped, "olivia rodrigo maggots for brains", false, false)
             .0
             .expect("olivia");
         assert_eq!(id, "real");
@@ -3420,13 +3522,13 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&page, "everlong", false);
+        let (hit, trace) = search_decision(&page, "everlong", false, false);
         let (id, _) = hit.expect("studio");
         assert_eq!(id, "studio");
         assert_eq!(trace["rows"][0]["skip"], "live");
 
         let only_live = json!([page[0].clone()]);
-        let (id, _) = search_decision(&only_live, "everlong", false)
+        let (id, _) = search_decision(&only_live, "everlong", false, false)
             .0
             .expect("live still plays");
         assert_eq!(id, "live");
@@ -3440,7 +3542,7 @@ mod tests {
                 "navigationEndpoint": { "watchEndpoint": { "videoId": "band" } }
             }
         }]);
-        let (id, lookup) = search_decision(&band, "lightning crashes", false)
+        let (id, lookup) = search_decision(&band, "lightning crashes", false, false)
             .0
             .expect("band");
         assert_eq!(id, "band");
@@ -3469,7 +3571,7 @@ mod tests {
                 }
             }
         ]);
-        let (id, lookup) = search_decision(&page, "housewife", false).0.expect("tate");
+        let (id, lookup) = search_decision(&page, "housewife", false, false).0.expect("tate");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Tate McRae");
     }
@@ -3495,7 +3597,7 @@ mod tests {
                 }
             }
         ]);
-        let (hit, trace) = search_decision(&page, "housewife", false);
+        let (hit, trace) = search_decision(&page, "housewife", false, false);
         let (id, _) = hit.expect("tate");
         assert_eq!(id, "real");
         let rows = trace["rows"].as_array().expect("rows");
@@ -3522,7 +3624,7 @@ mod tests {
                 }]
             }
         });
-        let (hit, trace) = search_decision(&page, "housewife", false);
+        let (hit, trace) = search_decision(&page, "housewife", false, false);
         let (id, _) = hit.expect("tate");
         assert_eq!(id, "real");
         let rows = trace["rows"].as_array().expect("rows");
@@ -3542,7 +3644,7 @@ mod tests {
                 "navigationEndpoint": { "watchEndpoint": { "videoId": "band" } }
             }
         }]);
-        let (id, lookup) = search_decision(&page, "the play housewife", false)
+        let (id, lookup) = search_decision(&page, "the play housewife", false, false)
             .0
             .expect("band");
         assert_eq!(id, "band");
@@ -3677,10 +3779,15 @@ mod tests {
             crate::ytplay::session::snapshot().signed_in,
             "dev/youtube.cookies is not a signed-in YouTube session"
         );
-        let allow_videos = app
+        let allow_official_video = app
             .store
             .get()
-            .map(|cfg| cfg.allow_videos)
+            .map(|cfg| cfg.allow_official_video)
+            .unwrap_or(false);
+        let allow_user_video = app
+            .store
+            .get()
+            .map(|cfg| cfg.allow_user_video)
             .unwrap_or(false);
         let mut by_year: std::collections::BTreeMap<String, [u32; 4]> =
             std::collections::BTreeMap::new();
@@ -3696,7 +3803,11 @@ mod tests {
                 kind.clone()
             } else {
                 let query = format!("{headliner} {title}");
-                let (kind, row) = match app.typed_search(&query, allow_videos) {
+                let (kind, row) = match app.typed_search(
+                    &query,
+                    allow_official_video,
+                    allow_user_video,
+                ) {
                     Err(err) => {
                         eprintln!("{week} #{rank}. {query} — search failed: {err}");
                         let row = json!({
@@ -3810,7 +3921,7 @@ mod tests {
             }
         ]);
         let (id, lookup) =
-            lookup_from_search_payload(&payload, "beastie boys sabotage", false).expect("atv");
+            lookup_from_search_payload(&payload, "beastie boys sabotage", false, false).expect("atv");
         assert_eq!(id, "B8CD2Rco8cQ");
         assert_eq!(lookup.title, "Sabotage");
         assert_eq!(lookup.artist, "Beastie Boys");
@@ -3825,7 +3936,7 @@ mod tests {
             }
         }]);
         let (id, _) =
-            lookup_from_search_payload(&topic_only, "beastie boys sabotage", false).expect("topic");
+            lookup_from_search_payload(&topic_only, "beastie boys sabotage", false, false).expect("topic");
         assert_eq!(id, "topic");
     }
 
@@ -3860,7 +3971,7 @@ mod tests {
             }
         });
         let (id, lookup) =
-            lookup_from_search_payload(&payload, "everlong", false).expect("studio");
+            lookup_from_search_payload(&payload, "everlong", false, false).expect("studio");
         assert_eq!(id, "studio");
         assert_eq!(lookup.artist, "Foo Fighters");
     }
@@ -3887,7 +3998,7 @@ mod tests {
                 }
             }
         ]);
-        let (id, _) = lookup_from_search_payload(&payload, "everlong", false).expect("studio");
+        let (id, _) = lookup_from_search_payload(&payload, "everlong", false, false).expect("studio");
         assert_eq!(id, "studio");
     }
 
