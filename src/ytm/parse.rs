@@ -764,6 +764,7 @@ pub fn search_decision(
             i,
             row.entry.official,
             &parts,
+            is_this_song(query, &row.entry.title, &row.entry.artist),
             pass_name,
             &official,
             video.as_ref(),
@@ -870,16 +871,16 @@ struct Pass {
 
 fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
     let mut matched = Vec::new();
-    let mut has_duration = false;
     for (i, row) in rows.iter().enumerate() {
         if row.entry.official != official_only {
             continue;
         }
+        // A karaoke or a cover is not this song, even when it scores.
+        if !is_this_song(query, &row.entry.title, &row.entry.artist) {
+            continue;
+        }
         if let Some(score) = query_relevance_score(query, &row.entry.title, &row.entry.artist) {
             matched.push((i, score));
-            if row.entry.duration_seconds > 0 {
-                has_duration = true;
-            }
         }
     }
     if matched.is_empty() {
@@ -893,6 +894,11 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
     let mut best_idx = None;
     let mut best_score = i32::MIN;
     let mut no_duration = Vec::new();
+    // Among songs, a timed row still beats one with no length. A karaoke never
+    // reaches this list, so it cannot erase the real row.
+    let has_duration = matched
+        .iter()
+        .any(|(i, _)| rows[*i].entry.duration_seconds > 0);
     for (i, score) in matched {
         if has_duration && rows[i].entry.duration_seconds <= 0 {
             no_duration.push(i);
@@ -912,10 +918,141 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
     }
 }
 
+/// Karaoke, tribute, cover, and the same stand-ins. Whole words, already normalized.
+fn has_junk_marker(normalized: &str) -> bool {
+    let words: Vec<&str> = normalized.split_whitespace().collect();
+    const PHRASES: &[&[&str]] = &[
+        &["karaoke"],
+        &["originally", "performed"],
+        &["performed", "by"],
+        &["in", "the", "style"],
+        &["tribute"],
+        &["homage"],
+        &["instrumental"],
+        &["sped", "up"],
+        &["nightcore"],
+        &["type", "beat"],
+        &["reproduction"],
+        &["cover"],
+        &["parody"],
+        &["remix"],
+        &["rmx"],
+    ];
+    PHRASES
+        .iter()
+        .any(|phrase| words.windows(phrase.len()).any(|window| window == *phrase))
+}
+
+fn is_edition_token(token: &str) -> bool {
+    matches!(
+        token,
+        "remaster"
+            | "remastered"
+            | "full"
+            | "length"
+            | "deluxe"
+            | "anniversary"
+            | "version"
+            | "edition"
+            | "mono"
+            | "stereo"
+            | "radio"
+            | "edit"
+            | "explicit"
+            | "clean"
+            | "extended"
+    ) || (token.len() == 4 && token.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Feat credits and edition notes are not the song title. A subtitle in parentheses stays.
+fn paren_is_note(inner: &str) -> bool {
+    let norm = normalize_match_text(inner);
+    if norm.is_empty() || has_junk_marker(&norm) {
+        return true;
+    }
+    let tokens: Vec<&str> = norm.split_whitespace().collect();
+    if tokens
+        .first()
+        .copied()
+        .is_some_and(|token| matches!(token, "feat" | "ft" | "featuring"))
+    {
+        return true;
+    }
+    tokens.iter().copied().all(is_edition_token)
+}
+
+fn song_title_text(title: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    let mut group = String::new();
+    for ch in title.chars() {
+        match ch {
+            '(' | '[' => {
+                if depth > 0 {
+                    group.push(ch);
+                }
+                depth += 1;
+            }
+            ')' | ']' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    if !paren_is_note(&group) {
+                        out.push(' ');
+                        out.push_str(&group);
+                    }
+                    group.clear();
+                } else {
+                    group.push(ch);
+                }
+            }
+            _ => {
+                if depth == 0 {
+                    out.push(ch);
+                } else {
+                    group.push(ch);
+                }
+            }
+        }
+    }
+    if depth > 0 {
+        out.push(' ');
+        out.push_str(&group);
+    }
+    out
+}
+
+/// The cleaned title is words the person typed. Words left over have to be the artist.
+fn is_this_song(query: &str, title: &str, artist: &str) -> bool {
+    let title_norm = normalize_match_text(title);
+    let artist_norm = normalize_match_text(artist);
+    if has_junk_marker(&title_norm) || has_junk_marker(&artist_norm) {
+        return false;
+    }
+    let cleaned = normalize_match_text(&song_title_text(title));
+    if cleaned.is_empty() {
+        return false;
+    }
+    let query_tokens = significant_query_tokens(&normalize_match_text(query));
+    let title_tokens = significant_query_tokens(&cleaned);
+    let query_words: HashSet<&str> = query_tokens.iter().map(String::as_str).collect();
+    if title_tokens
+        .iter()
+        .any(|token| !query_words.contains(token.as_str()))
+    {
+        return false;
+    }
+    let title_words: HashSet<&str> = title_tokens.iter().map(String::as_str).collect();
+    let artist_words: HashSet<&str> = artist_norm.split_whitespace().collect();
+    query_tokens
+        .iter()
+        .all(|token| title_words.contains(token.as_str()) || artist_words.contains(token.as_str()))
+}
+
 fn row_skip(
     index: usize,
     official_row: bool,
     parts: &ScoreParts,
+    this_song: bool,
     pass_name: &str,
     official: &Pass,
     video: Option<&Pass>,
@@ -930,6 +1067,9 @@ fn row_skip(
     };
     if parts.score.is_none() {
         return unscored_skip(parts);
+    }
+    if !this_song {
+        return "not the song".into();
     }
     if mine.no_duration.contains(&index) {
         return "no duration".into();
@@ -2722,9 +2862,9 @@ mod tests {
         let miss = lookup_from_search_payload(&video_only, "beastie boys sabotage", false)
             .expect_err("video only");
         assert!(miss.contains("no close enough match"));
-        let (picked, _) =
-            lookup_from_search_payload(&video_only, "beastie boys sabotage", true).expect("video");
-        assert_eq!(picked, "fanVid");
+        let miss_live = lookup_from_search_payload(&video_only, "beastie boys sabotage", true)
+            .expect_err("live upload is not the song");
+        assert!(miss_live.contains("no close enough match"));
 
         let both = json!([
             {
@@ -2920,6 +3060,101 @@ mod tests {
         assert!(search_decision(&video_only, "barbie girl", false).0.is_none());
         let (id, _) = search_decision(&video_only, "barbie girl", true).0.expect("video");
         assert_eq!(id, "AWFQx0gGXjs");
+    }
+
+    #[test]
+    fn karaoke_does_not_beat_the_song() {
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Housewife (Originally Performed by Tate McRae) (Karaoke Version)"),
+                        flex("Song • karaoke SESH • 3:12")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "karaoke" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Housewife"),
+                        flex("Song • Tate McRae")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (hit, trace) = search_decision(&page, "tate mcrae housewife", false);
+        let (id, lookup) = hit.expect("real song");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "Tate McRae");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows[0]["skip"], "not the song");
+        assert_eq!(rows[1]["duration"], 0);
+        assert_eq!(rows[1]["picked"], true);
+
+        let karaoke_only = json!([page[0].clone()]);
+        assert!(search_decision(&karaoke_only, "tate mcrae housewife", false)
+            .0
+            .is_none());
+    }
+
+    #[test]
+    fn feat_credit_in_the_title_is_not_the_artist() {
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Wonderful Christmastime (feat. Paul McCartney)"),
+                        flex("Song • Straight No Chaser • 3:40")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "cover" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Wonderful Christmastime (Full Length Version / Remastered 2011)"),
+                        flex("Song • Paul McCartney")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (id, lookup) =
+            search_decision(&page, "paul mccartney wonderful christmastime", false)
+                .0
+                .expect("real song");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "Paul McCartney");
+    }
+
+    #[test]
+    fn named_artist_beats_the_same_title() {
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Song • Dream • 3:16")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "FmTXdiRdZBg" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Song • Aqua • 3:18")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "za3gK5IqW1w" } }
+                }
+            }
+        ]);
+        let (id, _) = search_decision(&page, "aqua barbie girl", false)
+            .0
+            .expect("aqua");
+        assert_eq!(id, "za3gK5IqW1w");
     }
 
     /// One Billboard Hot 100 per month, January 2026 through December 2026.

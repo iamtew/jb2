@@ -1312,7 +1312,7 @@ function traceVerdict(trace) {
   const by = winner.artist ? ` by ${winner.artist}` : '';
   if (step === 'mixed' && winner.official) {
     const next = rows
-      .filter((row) => row.official && row.score != null && !row.picked)
+      .filter((row) => row.official && row.score != null && !row.picked && row.skip !== 'not the song')
       .sort((a, b) => b.score - a.score)[0];
     const nextBit = next
       ? ` Next catalog song was ${next.artist || next.title} at ${next.score}.`
@@ -1337,6 +1337,9 @@ function traceRowWhy(row, trace) {
   }
   if (row.skip === 'no duration') {
     return `${source} Dropped because it had no length and another song did.`;
+  }
+  if (row.skip === 'not the song') {
+    return `${source} Not the song. A karaoke, cover, or other stand-in was ignored.`;
   }
   let why = traceScoreSentence(row);
   if (row.picked) why = `${why} Picked.`;
