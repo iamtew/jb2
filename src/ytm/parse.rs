@@ -3275,6 +3275,36 @@ mod tests {
     }
 
     #[test]
+    fn length_beats_a_play_count_with_no_length() {
+        // The real row is a card with a length and no count. The short name has plays.
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Housewife"),
+                        flex("Song • X • 12M plays")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "cover" } }
+                }
+            },
+            {
+                "musicCardShelfRenderer": {
+                    "title": { "runs": [{ "text": "Housewife" }] },
+                    "subtitle": { "runs": [{ "text": "Song • Tate McRae • 3:29" }] },
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (hit, trace) = search_decision(&page, "housewife", false);
+        let (id, _) = hit.expect("tate");
+        assert_eq!(id, "real");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows[0]["plays"], 12_000_000);
+        assert_eq!(rows[0]["skip"], "no duration");
+        assert_eq!(rows[1]["plays"], 0);
+    }
+
+    #[test]
     fn nested_song_plays_stay_on_that_row() {
         let page = json!({
             "musicCardShelfRenderer": {
