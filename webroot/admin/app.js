@@ -2623,8 +2623,9 @@ async function handleClearQueue() {
       headers: { Accept: 'application/json' },
     }));
     // The reply is the empty snapshot. Paint it before the toast, which renders again.
+    // A miss waits for the follow-up read so the toast does not land on the old rows.
     if (!applyAdminQueue(payload?.data)) {
-      refreshQueueFromProxy();
+      await refreshQueueFromProxy();
     }
     setQueueActionFeedback('Queue cleared', 'success');
     if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {

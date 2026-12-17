@@ -595,7 +595,7 @@ Rejected. Do not bring these back:
 
 ## Clear queue paint
 
-Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamped empty snapshot. `handleClearQueue` passes that body to `applyAdminQueue` before the `Queue cleared` toast. A body with no `rev` still calls `refreshQueueFromProxy`. A closed stream still refreshes now playing. `clear_queue_publishes_an_empty_list` covers the empty event.
+Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamped empty snapshot. A publisher that copied the old rows sends the list again after that publish. `handleClearQueue` passes that body to `applyAdminQueue` before the `Queue cleared` toast. A body with no `rev` waits for `refreshQueueFromProxy` before the toast. A closed stream still refreshes now playing. `clear_queue_publishes_an_empty_list` covers the empty event.
 
 `#clearQueueButton` on the Queue page (`webroot/admin/index.html`) calls `handleClearQueue` in [`webroot/admin/app.js`](webroot/admin/app.js). The confirm is `Stop playback and clear the queue?`. The click `DELETE`s `/cmd/ytmd/queue/delete`, which [`src/ytm/mod.rs`](src/ytm/mod.rs) `route_for_path` turns into `DELETE /api/v1/queue`. [`src/ytplay/mod.rs`](src/ytplay/mod.rs) `Hub::clear_queue` clears the list, drops the current index, stops playback, emits `song`, and `changed`. The queue listener saves the sqlite `queue` snapshot and calls `emit_queue`. Success feedback is `Queue cleared`.
 
@@ -603,7 +603,7 @@ Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamp
 
 - The count goes to 0 and the list shows `Queue is empty.` Playback stays stopped. `clear_queue` already does that.
 - Reuse `applyAdminQueue` and the `queue` event other edits already use. The closed-stream `refreshQueueFromProxy` is only the fallback a reload uses. An open stream must not leave the old rows up.
-- The `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) is `?v=20261217e`.
+- The `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) is `?v=20261217f`.
 
 **Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`handleClearQueue`, `applyAdminQueue`, `renderQueue`). [`src/server.rs`](src/server.rs) (`emit_queue`, the `DELETE /api/v1/queue` arm) only if the empty list is not the event that ships. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the seed checkbox `#clearQueueOnRequestCheckbox` (`clearQueueOnRequest`). Not `clearQueueDropTargets` (drag).
 
