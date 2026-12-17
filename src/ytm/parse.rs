@@ -3552,9 +3552,58 @@ mod tests {
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
     /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
     /// the same session as `just run`. Not part of `cargo test`. Run with `--ignored`.
+    /// Each row is appended to `target/hot100-10y-results.jsonl`. A row already there
+    /// is not searched again. Delete that file to start over.
     #[ignore]
     #[test]
     fn hot100_mixed_search_picks_the_chart_artist() {
+        use std::io::Write;
+
+        fn result_slot(kind: &str) -> usize {
+            match kind {
+                "pass" => 0,
+                "picked" => 1,
+                "none" => 2,
+                "fail" => 3,
+                other => panic!("bad result {other}"),
+            }
+        }
+
+        fn tally(
+            by_year: &mut std::collections::BTreeMap<String, [u32; 4]>,
+            year: &str,
+            kind: &str,
+        ) {
+            by_year.entry(year.to_string()).or_default()[result_slot(kind)] += 1;
+        }
+
+        fn totals(by_year: &std::collections::BTreeMap<String, [u32; 4]>) -> [u32; 4] {
+            let mut total = [0u32; 4];
+            for row in by_year.values() {
+                for (i, n) in row.iter().enumerate() {
+                    total[i] += n;
+                }
+            }
+            total
+        }
+
+        fn report(by_year: &std::collections::BTreeMap<String, [u32; 4]>) -> String {
+            let total = totals(by_year);
+            let mut lines = vec![format!(
+                "{} songs: {} passed, {} wrong artist, {} no catalog song, {} search failed",
+                total.iter().sum::<u32>(),
+                total[0], total[1], total[2], total[3]
+            )];
+            for (year, row) in by_year {
+                lines.push(format!(
+                    "{year}: {} passed, {} wrong artist, {} no catalog song, {} search failed",
+                    row[0], row[1], row[2], row[3]
+                ));
+            }
+            lines.push("results: target/hot100-10y-results.jsonl".to_string());
+            lines.join("\n")
+        }
+
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let list = std::fs::read_to_string(root.join("tests").join("hot100-monthly.jsonl"))
             .expect("tests/hot100-monthly.jsonl");
@@ -3573,6 +3622,52 @@ mod tests {
             ));
         }
         assert_eq!(charts.len(), 12_000, "120 months, 100 songs each");
+
+        let results_path = root.join("target").join("hot100-10y-results.jsonl");
+        std::fs::create_dir_all(results_path.parent().expect("target")).expect("target");
+        let mut saved: std::collections::HashMap<(String, u8), String> =
+            std::collections::HashMap::new();
+        if results_path.exists() {
+            let prev = std::fs::read_to_string(&results_path).expect("read results");
+            let mut keep = 0usize;
+            let mut torn = false;
+            for (n, line) in prev.split_inclusive('\n').enumerate() {
+                let body = line.trim_end_matches(['\r', '\n']);
+                if body.is_empty() {
+                    keep += line.len();
+                    continue;
+                }
+                match serde_json::from_str::<Value>(body) {
+                    Ok(row) => {
+                        let date = row["date"].as_str().expect("date").to_string();
+                        let rank =
+                            u8::try_from(row["rank"].as_u64().expect("rank")).expect("rank");
+                        let kind = row["result"].as_str().expect("result").to_string();
+                        saved.insert((date, rank), kind);
+                        keep += line.len();
+                    }
+                    // A killed run can leave a half line. Drop it and keep the rest.
+                    Err(_) if !line.ends_with('\n') => {
+                        torn = true;
+                        break;
+                    }
+                    Err(err) => panic!("results line {}: {err}", n + 1),
+                }
+            }
+            if torn {
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&results_path)
+                    .expect("truncate results");
+                file.set_len(keep as u64).expect("truncate results");
+            }
+        }
+        let mut out = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&results_path)
+            .expect("append results");
+
         // Same files as `just run`: dev/jb2.sqlite and dev/youtube.cookies.
         let store = crate::config::Store::new(root.join("dev").join("jb2.sqlite"))
             .expect("dev/jb2.sqlite");
@@ -3586,49 +3681,102 @@ mod tests {
             .get()
             .map(|cfg| cfg.allow_videos)
             .unwrap_or(false);
-        let mut misses = Vec::new();
+        let mut by_year: std::collections::BTreeMap<String, [u32; 4]> =
+            std::collections::BTreeMap::new();
+        let mut last_year = String::new();
         for (n, (week, rank, headliner, title)) in charts.iter().enumerate() {
-            if n % 100 == 0 {
-                eprintln!("{}/{} {week} #{rank}", n + 1, charts.len());
+            let year = &week[..4];
+            if year != last_year {
+                eprintln!("year {year}");
+                last_year = year.to_string();
             }
-            let query = format!("{headliner} {title}");
-            let (hit, trace) = match app.typed_search(&query, allow_videos) {
-                Ok(found) => found,
-                Err(err) => {
-                    let line = format!("{week} #{rank}. {query} — search failed: {err}");
-                    eprintln!("{line}");
-                    misses.push(line);
-                    continue;
-                }
+            let key = (week.clone(), *rank);
+            let kind = if let Some(kind) = saved.get(&key) {
+                kind.clone()
+            } else {
+                let query = format!("{headliner} {title}");
+                let (kind, row) = match app.typed_search(&query, allow_videos) {
+                    Err(err) => {
+                        eprintln!("{week} #{rank}. {query} — search failed: {err}");
+                        let row = json!({
+                            "date": week,
+                            "rank": rank,
+                            "headliner": headliner,
+                            "title": title,
+                            "result": "fail",
+                            "error": err,
+                        });
+                        ("fail", row)
+                    }
+                    Ok((None, _)) => {
+                        eprintln!("{week} #{rank}. {query} — no catalog song");
+                        let row = json!({
+                            "date": week,
+                            "rank": rank,
+                            "headliner": headliner,
+                            "title": title,
+                            "result": "none",
+                        });
+                        ("none", row)
+                    }
+                    Ok((Some((id, lookup)), trace)) => {
+                        let artist_norm = normalize_match_text(&lookup.artist);
+                        let artist_words: std::collections::HashSet<&str> =
+                            artist_norm.split_whitespace().collect();
+                        let wanted = significant_query_tokens(&normalize_match_text(headliner));
+                        let catalog = trace["pass"] == "official";
+                        let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
+                        if catalog && named {
+                            let row = json!({
+                                "date": week,
+                                "rank": rank,
+                                "headliner": headliner,
+                                "title": title,
+                                "result": "pass",
+                            });
+                            ("pass", row)
+                        } else {
+                            eprintln!(
+                                "{week} #{rank}. {query} — picked {} / {} / {}",
+                                id, lookup.title, lookup.artist
+                            );
+                            let row = json!({
+                                "date": week,
+                                "rank": rank,
+                                "headliner": headliner,
+                                "title": title,
+                                "result": "picked",
+                                "videoId": id,
+                                "pickedTitle": lookup.title,
+                                "pickedArtist": lookup.artist,
+                            });
+                            ("picked", row)
+                        }
+                    }
+                };
+                writeln!(out, "{row}").expect("write result");
+                out.flush().expect("flush result");
+                let owned = kind.to_string();
+                saved.insert(key, owned.clone());
+                owned
             };
-            let Some((id, lookup)) = hit else {
-                let line = format!("{week} #{rank}. {query} — no catalog song");
-                eprintln!("{line}");
-                misses.push(line);
-                continue;
-            };
-            let artist_norm = normalize_match_text(&lookup.artist);
-            let artist_words: std::collections::HashSet<&str> =
-                artist_norm.split_whitespace().collect();
-            let wanted = significant_query_tokens(&normalize_match_text(headliner));
-            let catalog = trace["pass"] == "official";
-            let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
-            if catalog && named {
-                continue;
+            tally(&mut by_year, year, &kind);
+            if (n + 1) % 100 == 0 {
+                let total = totals(&by_year);
+                let miss = total[1] + total[2] + total[3];
+                eprintln!(
+                    "{}/{} {week} pass {} miss {miss}",
+                    n + 1,
+                    charts.len(),
+                    total[0]
+                );
             }
-            let line = format!(
-                "{week} #{rank}. {query} — picked {} / {} / {}",
-                id, lookup.title, lookup.artist
-            );
-            eprintln!("{line}");
-            misses.push(line);
         }
-        assert!(
-            misses.is_empty(),
-            "{} Hot 100 misses:\n{}",
-            misses.len(),
-            misses.join("\n")
-        );
+        let summary = report(&by_year);
+        eprintln!("{summary}");
+        let total = totals(&by_year);
+        let missed = total[1] + total[2] + total[3];
+        assert!(missed == 0, "{summary}");
     }
 
     #[test]
