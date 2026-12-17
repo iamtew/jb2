@@ -696,7 +696,12 @@ Transfer-Encoding: chunked\r\n\
                         Ok((hit, trace)) => {
                             if !self.upload_is_playable(&hit, &trace) {
                                 return finish_request(
-                                    Dispatch::Json(200, Envelope::fail(BAD_VIDEO_MSG)),
+                                    fail_link(
+                                        BAD_VIDEO_MSG,
+                                        &link_thumb,
+                                        &link_title,
+                                        &link_artist,
+                                    ),
                                     Some(trace),
                                 );
                             }
@@ -789,7 +794,12 @@ Transfer-Encoding: chunked\r\n\
                     Ok((hit, trace)) => {
                         if !self.upload_is_playable(&hit, &trace) {
                             return finish_request(
-                                Dispatch::Json(200, Envelope::fail(BAD_VIDEO_MSG)),
+                                fail_link(
+                                    BAD_VIDEO_MSG,
+                                    &link_thumb,
+                                    &link_title,
+                                    &link_artist,
+                                ),
                                 Some(trace),
                             );
                         }
@@ -2640,6 +2650,27 @@ mod tests {
         QueueFeed,
     };
     use serde_json::json;
+
+    #[test]
+    fn bad_video_keeps_the_link_preview() {
+        let dispatch = super::finish_request(
+            super::fail_link(
+                super::BAD_VIDEO_MSG,
+                "https://i.scdn.co/image/x",
+                "Closer",
+                "The Chainsmokers",
+            ),
+            Some(json!({"pass": "ugc"})),
+        );
+        let env = dispatch.envelope();
+        assert_eq!(env.exit_code, 1);
+        assert_eq!(env.message.as_deref(), Some(super::BAD_VIDEO_MSG));
+        let data = env.data.expect("data");
+        assert_eq!(data["linkTitle"], "Closer");
+        assert_eq!(data["linkArtist"], "The Chainsmokers");
+        assert_eq!(data["thumbnail"], "https://i.scdn.co/image/x");
+        assert_eq!(data["searchTrace"]["pass"], "ugc");
+    }
 
     #[test]
     fn relative_seek_clamps_to_the_track() {
