@@ -718,9 +718,9 @@ pub fn lookup_from_search_payload(
 }
 
 /// The pick, plus the rows and score parts behind it.
-/// The song pass runs first. An official music video runs only when that pass is empty
-/// and `allow_official_video` is on. A user upload runs only when both of those missed
-/// and `allow_user_video` is on.
+/// The song pass runs first. An official music video is scored when that pass is empty.
+/// It is queued only when `allow_official_video` is on. A user upload runs only when
+/// both of those missed and `allow_user_video` is on.
 pub fn search_decision(
     payload: &Value,
     query: &str,
@@ -729,15 +729,19 @@ pub fn search_decision(
 ) -> (Option<(String, SongLookup)>, Value) {
     let (rows, capped) = collect_search_rows(payload, 40);
     let official = score_pass(&rows, query, "official");
-    let omv = if official.hit.is_none() && allow_official_video {
+    // Score the official video even when its switch is off. A matching OMV
+    // still blocks the upload. The switch only decides whether we queue it.
+    let omv = if official.hit.is_none() && (allow_official_video || allow_user_video) {
         Some(score_pass(&rows, query, "omv"))
     } else {
         None
     };
-    let ugc = if official.hit.is_none()
-        && omv.as_ref().map(|pass| pass.hit.is_none()).unwrap_or(true)
-        && allow_user_video
-    {
+    let omv_playable = omv.as_ref().is_some_and(|pass| {
+        pass.hit
+            .as_ref()
+            .is_some_and(|entry| !entry.video_id.is_empty())
+    });
+    let ugc = if official.hit.is_none() && !omv_playable && allow_user_video {
         Some(score_pass(&rows, query, "ugc"))
     } else {
         None
@@ -748,6 +752,9 @@ pub fn search_decision(
         .filter(|entry| !entry.video_id.is_empty())
         .map(|entry| ("official", entry))
         .or_else(|| {
+            if !allow_official_video {
+                return None;
+            }
             omv.as_ref()
                 .and_then(|pass| pass.hit.as_ref())
                 .filter(|entry| !entry.video_id.is_empty())
@@ -3330,9 +3337,36 @@ mod tests {
             .0
             .expect("official video beats the upload");
         assert_eq!(id, "officialVid");
-        let (id, _) = search_decision(&both_videos, "barbie girl", false, true)
+        assert!(
+            search_decision(&both_videos, "barbie girl", false, true)
+                .0
+                .is_none(),
+            "a matching official video blocks the upload"
+        );
+
+        let upload_past_other = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Barbie Girl"),
+                        flex("Video • Pizza Music • 3:15")
+                    ],
+                    "overlay": play_button("upload", "MUSIC_VIDEO_TYPE_UGC")
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Never Gonna"),
+                        flex("Video • Aqua • 3:18")
+                    ],
+                    "overlay": play_button("otherVid", "MUSIC_VIDEO_TYPE_OMV")
+                }
+            }
+        ]);
+        let (id, _) = search_decision(&upload_past_other, "barbie girl", false, true)
             .0
-            .expect("upload when the official video is off");
+            .expect("upload when no official video matches");
         assert_eq!(id, "upload");
 
         let source = json!([{
