@@ -629,7 +629,7 @@ Rejected. Do not bring these back:
 
 ## Next search page
 
-Landed 2026-12-17. [`App::typed_search`](src/server.rs) fetches one continuation page when [`needs_another_page`](src/ytm/parse.rs) is true, then [`search_decision_pages`](src/ytm/parse.rs) scores each page under its own cap of 40. A repeated video id keeps the earlier row. Trace `step` stays `mixed`.
+Landed 2026-12-17. [`App::typed_search`](src/server.rs) fetches one continuation page when [`needs_another_page`](src/ytm/parse.rs) is true and the page has a next-page token. [`search_decision_pages`](src/ytm/parse.rs) scores each page under its own cap of 40. A video id already on an earlier page is dropped. Two rows with the same id on one page both stay. Trace `step` stays `mixed`.
 
 The token is `nextContinuationData.continuation`, or `continuationCommand.token`. A live WEB_REMIX search on this session did not put either on the YT Music tab. The only `continuation` string was `reloadContinuationData` on the Library tab. Posting that token returned the library shelf, so it is not page 2. No token and a wrong-artist song still queues that song. No token and no song stays `no close enough match on YouTube Music for "…"`. A next-page HTTP or decode error is `next page failed: {error}` and does not queue the page-1 row. Spotify uses that line for this failure.
 

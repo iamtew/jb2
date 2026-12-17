@@ -19,7 +19,7 @@ A Google session is recommended. Age-gated and `LOGIN_REQUIRED` tracks fail with
 
 ## Search and requests
 
-InnerTube search. Reuse existing Music JSON walkers where they match. A typed request stays on the first mixed page when that page has the song by the named artist. Otherwise it posts one continuation (`nextContinuationData.continuation`, or `continuationCommand.token`) and picks from both pages. The Library tab's `reloadContinuationData` is not that token.
+InnerTube search. Reuse existing Music JSON walkers where they match. A typed request stays on the first mixed page when that page has the song by the named artist. Otherwise, when a next-page token is present (`nextContinuationData.continuation`, or else `continuationCommand.token`), it posts that continuation and picks from both pages. The Library tab's `reloadContinuationData` is not that token.
 
 `internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist always applies. `maxDuration` applies when a duration is known (Music search hit). Applies immediately.
 
