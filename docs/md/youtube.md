@@ -8,7 +8,7 @@ JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then *
 
 **YouTube Music only** (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
 
-**Allow videos and user uploads** (`allowVideos`, default off) applies as soon as you change it. A typed request searches the mixed page, then queues a catalog song on that page. A karaoke, tribute, cover, or remix is not that song. More plays rank a real row above a short-name copy. Off, that search queues the Music audio track or replies that nothing matched. On, a video or user upload is used only when no catalog song matches. Pasted watch URLs still follow **YouTube Music only**.
+**Allow videos and user uploads** (`allowVideos`, default off) applies as soon as you change it. A typed request searches the mixed page, then queues a catalog song on that page. A karaoke, tribute, cover, or remix is not that song. More plays rank higher among the rows still in the running. A row with a length beats a counted row that has none. Off, that search queues the Music audio track or replies that nothing matched. On, a video or user upload is used only when no catalog song matches. Pasted watch URLs still follow **YouTube Music only**.
 
 The session card shows **Premium** or **Free** once YouTube has said which account this is. Until then it shows neither.
 
