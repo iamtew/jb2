@@ -297,19 +297,26 @@ impl Innertube {
 
     /// Mixed page: query only, no Songs chip. `gl` stays on the player context.
     pub fn search(&self, query: &str) -> Result<Value, String> {
+        self.search_body(json!({ "query": query }))
+    }
+
+    /// Next page of a mixed search. Same context as [`search`], continuation instead of `query`.
+    pub fn search_continuation(&self, continuation: &str) -> Result<Value, String> {
+        self.search_body(json!({ "continuation": continuation }))
+    }
+
+    fn search_body(&self, extra: Value) -> Result<Value, String> {
         let mut ctx = self.web_remix();
         if let Some(client) = ctx.get_mut("client").and_then(Value::as_object_mut) {
             client.remove("gl");
         }
-        post_json(
-            SEARCH_URL,
-            json!({
-                "context": ctx,
-                "query": query
-            }),
-            Some(UA_WEB),
-            SessionHdr::Music,
-        )
+        let mut body = json!({ "context": ctx });
+        if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+            for (k, v) in extra {
+                body.insert(k.clone(), v.clone());
+            }
+        }
+        post_json(SEARCH_URL, body, Some(UA_WEB), SessionHdr::Music)
     }
 
     fn remember_client(&self, tag: &'static str) {

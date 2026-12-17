@@ -354,6 +354,11 @@ impl Hub {
         innertube.search(query)
     }
 
+    pub fn search_continuation(&self, continuation: &str) -> Result<Value, String> {
+        let innertube = self.inner.lock().expect("player").innertube.clone();
+        innertube.search_continuation(continuation)
+    }
+
     pub fn last_error(&self) -> String {
         self.inner.lock().expect("player").last_error.clone()
     }

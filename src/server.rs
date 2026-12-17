@@ -630,16 +630,34 @@ Transfer-Encoding: chunked\r\n\
         }
     }
 
-    /// One mixed-page search. Catalog rows are marked on that page, not a second POST.
+    /// Mixed-page search. One continuation page when that page has no song, or the
+    /// artist name is only in the title. No token keeps the first page.
     pub(crate) fn typed_search(
         &self,
         query: &str,
         allow_official_video: bool,
         allow_user_video: bool,
     ) -> Result<(Option<(String, SongLookup)>, Value), String> {
-        let payload = self.player.search(query)?;
-        Ok(ytm::search_decision(
-            &payload,
+        let page = self.player.search(query)?;
+        let second = if ytm::needs_another_page(query, &page) {
+            ytm::continuation_token(&page)
+        } else {
+            None
+        };
+        let Some(token) = second else {
+            return Ok(ytm::search_decision(
+                &page,
+                query,
+                allow_official_video,
+                allow_user_video,
+            ));
+        };
+        let next = self
+            .player
+            .search_continuation(&token)
+            .map_err(|err| format!("next page failed: {err}"))?;
+        Ok(ytm::search_decision_pages(
+            &[&page, &next],
             query,
             allow_official_video,
             allow_user_video,
@@ -725,9 +743,9 @@ Transfer-Encoding: chunked\r\n\
                                 }
                             }
                         }
-                        Err(_) => {
+                        Err(err) => {
                             return fail_link(
-                                "sound wasn't found on YouTube Music",
+                                &spotify_search_failure(&err),
                                 &link_thumb,
                                 &link_title,
                                 &link_artist,
@@ -2176,6 +2194,16 @@ fn finish_request(dispatch: Dispatch, trace: Option<Value>) -> Dispatch {
     }
 }
 
+/// A failed continuation stays `next page failed: …`. Any other Spotify search
+/// error is still the not-found line.
+fn spotify_search_failure(err: &str) -> String {
+    if err.starts_with("next page failed:") {
+        err.to_string()
+    } else {
+        "sound wasn't found on YouTube Music".to_string()
+    }
+}
+
 fn fail_link(message: &str, thumb: &str, link_title: &str, link_artist: &str) -> Dispatch {
     Dispatch::Json(
         200,
@@ -2650,6 +2678,18 @@ mod tests {
         QueueFeed,
     };
     use serde_json::json;
+
+    #[test]
+    fn next_page_failure_reaches_spotify() {
+        assert_eq!(
+            super::spotify_search_failure("next page failed: innertube player 500: no"),
+            "next page failed: innertube player 500: no"
+        );
+        assert_eq!(
+            super::spotify_search_failure("innertube player 500: no"),
+            "sound wasn't found on YouTube Music"
+        );
+    }
 
     #[test]
     fn bad_video_keeps_the_link_preview() {

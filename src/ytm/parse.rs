@@ -727,7 +727,29 @@ pub fn search_decision(
     allow_official_video: bool,
     allow_user_video: bool,
 ) -> (Option<(String, SongLookup)>, Value) {
-    let (rows, capped) = collect_search_rows(payload, 40);
+    search_decision_pages(&[payload], query, allow_official_video, allow_user_video)
+}
+
+/// One pick from every page. Each page keeps its own 40-row cap. A repeated video id
+/// keeps the earlier row.
+pub fn search_decision_pages(
+    pages: &[&Value],
+    query: &str,
+    allow_official_video: bool,
+    allow_user_video: bool,
+) -> (Option<(String, SongLookup)>, Value) {
+    let mut rows = Vec::new();
+    let mut capped = false;
+    let mut seen = HashSet::new();
+    for page in pages {
+        let (part, part_capped) = collect_search_rows(page, 40);
+        capped |= part_capped;
+        for row in part {
+            if seen.insert(row.entry.video_id.clone()) {
+                rows.push(row);
+            }
+        }
+    }
     let official = score_pass(&rows, query, "official");
     // Score the official video even when its switch is off. A matching OMV
     // still blocks the upload. The switch only decides whether we queue it.
@@ -838,6 +860,59 @@ pub fn search_decision(
         "step": "mixed",
     });
     (hit, trace)
+}
+
+/// Page 2 when the song pass is empty, or the winning song stuffed the artist into the title.
+/// A title-only query (`barbie girl`, `never gonna`) is finished.
+pub fn needs_another_page(query: &str, payload: &Value) -> bool {
+    let (rows, _) = collect_search_rows(payload, 40);
+    let official = score_pass(&rows, query, "official");
+    let Some(hit) = official.hit.filter(|entry| !entry.video_id.is_empty()) else {
+        return true;
+    };
+    if artist_only_prefix(query, &hit.title, &hit.artist) > 0 {
+        return false;
+    }
+    !query_is_title_prefix(query, &hit.title)
+}
+
+fn query_is_title_prefix(query: &str, title: &str) -> bool {
+    let query_tokens = significant_query_tokens(&normalize_match_text(query));
+    let title_tokens = significant_query_tokens(&normalize_match_text(&song_title_text(title)));
+    !query_tokens.is_empty()
+        && query_tokens.len() <= title_tokens.len()
+        && query_tokens
+            .iter()
+            .zip(title_tokens.iter())
+            .all(|(query_token, title_token)| query_token == title_token)
+}
+
+/// Next-page token: `nextContinuationData.continuation`, or `continuationCommand.token`.
+/// `reloadContinuationData` is not one. A live WEB_REMIX search (2026-12-17) put that
+/// string only on the Library tab, and posting it returned the library shelf.
+pub fn continuation_token(payload: &Value) -> Option<String> {
+    let mut found = None;
+    walk_values(payload, &mut |value| {
+        if found.is_some() {
+            return;
+        }
+        let Some(map) = value.as_object() else {
+            return;
+        };
+        let token = map
+            .get("nextContinuationData")
+            .and_then(|data| data.get("continuation"))
+            .and_then(Value::as_str)
+            .or_else(|| {
+                map.get("continuationCommand")
+                    .and_then(|data| data.get("token"))
+                    .and_then(Value::as_str)
+            });
+        if let Some(token) = token.filter(|token| !token.is_empty()) {
+            found = Some(token.to_string());
+        }
+    });
+    found
 }
 
 pub fn lookup_song_in_search_payload(payload: &Value, video_id: &str) -> Option<SongLookup> {
@@ -3683,6 +3758,81 @@ mod tests {
             .expect("band");
         assert_eq!(id, "band");
         assert_eq!(lookup.artist, "The Play");
+    }
+
+    fn song_row(id: &str, title: &str, artist: &str) -> Value {
+        let byline = format!("Song • {artist} • 3:24");
+        json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex(title),
+                    flex(&byline)
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": id } }
+            }
+        })
+    }
+
+    #[test]
+    fn stuffed_title_loses_once_the_catalog_artist_is_on_the_next_page() {
+        let blanks = song_row("blanks", "Believer - Imagine Dragons", "Blanks");
+        let real = song_row("real", "Believer", "Imagine Dragons");
+        let query = "imagine dragons believer";
+        let (only, _) = search_decision(&json!([blanks.clone()]), query, false, false);
+        let (id, lookup) = only.expect("blanks");
+        assert_eq!(id, "blanks");
+        assert_eq!(lookup.artist, "Blanks");
+        assert!(needs_another_page(query, &json!([blanks.clone()])));
+        assert!(continuation_token(&json!([blanks.clone()])).is_none());
+
+        let (hit, _) = search_decision_pages(
+            &[&json!([blanks]), &json!([real])],
+            query,
+            false,
+            false,
+        );
+        let (id, lookup) = hit.expect("dragons");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "Imagine Dragons");
+        assert!(!needs_another_page(query, &json!([song_row("real", "Believer", "Imagine Dragons")])));
+    }
+
+    #[test]
+    fn title_only_hit_does_not_ask_for_another_page() {
+        let aqua = song_row("za3gK5IqW1w", "Barbie Girl", "Aqua");
+        assert!(!needs_another_page("barbie girl", &json!([aqua])));
+    }
+
+    #[test]
+    fn continuation_token_is_the_next_page_not_the_library_reload() {
+        let page = json!({
+            "reloadContinuationData": { "continuation": "library" },
+            "shelf": { "nextContinuationData": { "continuation": "page-2" } }
+        });
+        assert_eq!(continuation_token(&page).as_deref(), Some("page-2"));
+        let library_only = json!({
+            "reloadContinuationData": { "continuation": "library" }
+        });
+        assert!(continuation_token(&library_only).is_none());
+        let command = json!({
+            "continuationCommand": { "token": "page-2", "request": "CONTINUATION_REQUEST_TYPE_SEARCH" }
+        });
+        assert_eq!(continuation_token(&command).as_deref(), Some("page-2"));
+    }
+
+    #[test]
+    fn joined_pages_drop_a_repeated_video_id() {
+        let first = song_row("real", "Believer", "Imagine Dragons");
+        let again = song_row("real", "Believer", "Imagine Dragons");
+        let (hit, trace) = search_decision_pages(
+            &[&json!([first]), &json!([again])],
+            "imagine dragons believer",
+            false,
+            false,
+        );
+        assert_eq!(hit.expect("song").0, "real");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows.len(), 1);
     }
 
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
