@@ -1277,6 +1277,7 @@ function traceScoreSentence(row) {
     bits.push(`${traceWords(artistHits)} ${artistHits.length === 1 ? 'is' : 'are'} only in the artist name`);
   }
   if (row.exactBonus) bits.push('Title and artist are exactly the search');
+  if (row.playBonus) bits.push(`Play count added ${row.playBonus}`);
   if (extra.length) bits.push(`Extra words, 20 points each: ${extra.join(', ')}`);
   let sentence = bits.join('. ');
   if (sentence) sentence += '.';

@@ -41,6 +41,8 @@ pub struct QueueEntrySummary {
     pub duration_seconds: i32,
     pub duration_label: String,
     pub display_text: String,
+    /// YouTube's "12M plays" or "3.7M views" on the row. 0 when the page did not say.
+    pub plays: u64,
     /// Catalog audio (`MUSIC_VIDEO_TYPE_ATV`), not a music video or upload.
     pub official: bool,
 }
@@ -758,7 +760,11 @@ pub fn search_decision(
     };
     let mut traced = Vec::with_capacity(rows.len());
     for (i, row) in rows.iter().enumerate() {
-        let parts = score_query(query, &row.entry.title, &row.entry.artist);
+        let mut parts = score_query(query, &row.entry.title, &row.entry.artist);
+        let bonus = play_bonus(row.entry.plays);
+        if let Some(score) = parts.score.as_mut() {
+            *score = score.saturating_add(bonus);
+        }
         let picked_row = winner_idx == Some(i);
         let skip = row_skip(
             i,
@@ -788,6 +794,8 @@ pub fn search_decision(
             "tokenBonus": parts.token_bonus,
             "exactBonus": parts.exact_bonus,
             "extraPenalty": parts.extra_penalty,
+            "plays": row.entry.plays,
+            "playBonus": bonus,
             "skip": if picked_row { "" } else { skip.as_str() },
             "picked": picked_row,
         }));
@@ -880,7 +888,7 @@ fn score_pass(rows: &[SearchRow], query: &str, official_only: bool) -> Pass {
             continue;
         }
         if let Some(score) = query_relevance_score(query, &row.entry.title, &row.entry.artist) {
-            matched.push((i, score));
+            matched.push((i, score.saturating_add(play_bonus(row.entry.plays))));
         }
     }
     if matched.is_empty() {
@@ -1478,6 +1486,60 @@ fn extract_fixed_column_duration(renderer: &Value) -> i32 {
     0
 }
 
+/// `2.3K plays` and `3.7M views` on a search row. Menu labels like "Play next" do not match.
+fn parse_audience_count(text: &str) -> Option<u64> {
+    let lower = text.trim().to_ascii_lowercase();
+    let at = lower.rfind(" plays").or_else(|| lower.rfind(" views"))?;
+    let head = lower[..at].trim();
+    let count = head
+        .split(['•', '·', ' '])
+        .next_back()
+        .unwrap_or(head)
+        .trim();
+    let count = count.replace(',', "");
+    let (digits, mult) = if let Some(n) = count.strip_suffix('k') {
+        (n, 1_000.0)
+    } else if let Some(n) = count.strip_suffix('m') {
+        (n, 1_000_000.0)
+    } else if let Some(n) = count.strip_suffix('b') {
+        (n, 1_000_000_000.0)
+    } else {
+        (count.as_str(), 1.0)
+    };
+    let n: f64 = digits.trim().parse().ok()?;
+    if !n.is_finite() || n < 0.0 {
+        return None;
+    }
+    Some((n * mult) as u64)
+}
+
+fn extract_play_count(value: &Value) -> u64 {
+    let mut best = 0u64;
+    walk_values(value, &mut |node| {
+        let Some(text) = node.as_str() else {
+            return;
+        };
+        if let Some(n) = parse_audience_count(text) {
+            best = best.max(n);
+        }
+    });
+    best
+}
+
+/// Each extra digit of plays is 15 points. 2K cannot outrank 80M on the name alone.
+fn play_bonus(plays: u64) -> i32 {
+    if plays < 10 {
+        return 0;
+    }
+    let mut n = plays;
+    let mut digits = 0;
+    while n >= 10 {
+        n /= 10;
+        digits += 1;
+    }
+    digits * 15
+}
+
 fn extract_artist_from_search_subtitle(subtitle: &str) -> String {
     let subtitle = subtitle.trim();
     if subtitle.is_empty() {
@@ -1502,7 +1564,8 @@ fn artist_token(part: &str) -> Option<String> {
     if candidate.is_empty() || is_result_type_word(candidate) {
         return None;
     }
-    if candidate.to_ascii_lowercase().contains(" view") {
+    let lower = candidate.to_ascii_lowercase();
+    if lower.contains(" view") || lower.contains(" play") {
         return None;
     }
     if parse_duration_seconds(candidate) > 0 {
@@ -1911,7 +1974,9 @@ fn summarize_queue_entry(value: &Value) -> QueueEntrySummary {
         duration_label: format_minutes(duration_seconds),
         display_text,
         official: false,
+        plays: 0,
     };
+    entry.plays = extract_play_count(value);
     entry = enrich_search_entry(value, entry);
     if entry.display_text.is_empty() {
         entry.display_text = if !entry.artist.is_empty() && !entry.title.is_empty() {
@@ -3155,6 +3220,33 @@ mod tests {
             .0
             .expect("aqua");
         assert_eq!(id, "za3gK5IqW1w");
+    }
+
+    #[test]
+    fn more_plays_beats_the_short_name() {
+        let page = json!([
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Housewife"),
+                        flex("Song • X • 2K plays • 3:10")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "cover" } }
+                }
+            },
+            {
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        flex("Housewife"),
+                        flex("Song • Tate McRae • 80M plays • 3:12")
+                    ],
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                }
+            }
+        ]);
+        let (id, lookup) = search_decision(&page, "housewife", false).0.expect("tate");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "Tate McRae");
     }
 
     /// One Billboard Hot 100 per month, January 2026 through December 2026.
