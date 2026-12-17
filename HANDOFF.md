@@ -13,7 +13,7 @@ Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search (
 **Do not bring back:**
 
 - A Songs `params` value as the `!sr` search, including “update the chip to today’s value”
-- A second search when the mixed page already has a catalog match
+- A second search when the first page already has the song by the right artist. One next page when it has no song, or the song is the wrong artist, is **Next search page**
 - Picking the first row with no score
 - Changing the score math so a cover beats the catalog song that is on the page
 - Treating `gl=US` as the page the operator is looking at
@@ -625,4 +625,36 @@ Rejected. Do not bring these back:
 
 - A second queue list, or a timer that polls until the rows disappear
 - Changing Clear so it only pauses. It stops and unloads
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
+## Next search page
+
+Decided. Not built.
+
+[`App::typed_search`](src/server.rs) calls [`Hub::search`](src/ytplay/mod.rs) → [`Innertube::search`](src/ytplay/innertube.rs). One POST to `SEARCH_URL` with `{ context, query }`. The search body drops `gl`. No continuation is sent, and nothing in this tree reads one. [`search_decision`](src/ytm/parse.rs) walks that payload (`collect_search_rows`, limit 40). A page is about 18 rows, so 40 is not what ends the page. [`is_this_song`](src/ytm/parse.rs) drops a karaoke, tribute, cover, remix, or other junk marker. Those rows are not a song. [`artist_only_prefix`](src/ytm/parse.rs) counts leading query words that sit in the artist and not in the title. A request that never names an artist leaves it at 0. Chat `!sr`, the dock field, and a Spotify link all use `typed_search`. A pasted watch URL does not. A Search page click uses [`App::search`](src/server.rs) and does not. The miss line is `no close enough match on YouTube Music for "…"`. A first-page POST error is `Envelope::fail` with the [`post_json`](src/ytplay/innertube.rs) error. The Spotify arm of `song_request` currently replaces that error with `sound wasn't found on YouTube Music`.
+
+**One more page, only when the first page has no song or the song is the wrong artist. Then pick once from both.**
+
+- `!sr imagine dragons believer` whose first-page song is "Believer - Imagine Dragons" by Blanks fetches the next page. The request named Imagine Dragons. That name is only in the title, and the artist field is Blanks. If the next page has the Imagine Dragons song, that row is queued. If it does not, Blanks is still queued.
+- `!sr barbie girl` that already hits Aqua does not fetch. The request named the title, not an artist past it. `artist_only_prefix` is 0 on that row too. That zero is not a wrong artist.
+- A song whose artist field holds the leading name (`artist_only_prefix` > 0) is queued from page 1. No second POST.
+- No song means the official pass is empty. A junk row is not a song. An official music video or an upload is not a song, even when its switch is on. The next page still runs. After both pages, `search_decision` applies the two video switches as it does now.
+- The next page is the same `SEARCH_URL` and the same context (`gl` still dropped). The body sends the continuation token from the first response instead of `query`. Read that token from a real search payload. Do not invent the key.
+- Parse each page on its own. The 40 cap is per page. Join the rows, drop a repeated video id, then one `search_decision`. A single walk of both pages under one cap of 40 can drop the tail of page 2.
+- No token and no song: `no close enough match on YouTube Music for "…"`. No token and a wrong-artist song: queue that song. A next-page HTTP or decode error does not queue the page-1 row. Chat, the dock, and a Spotify link all fail with `next page failed: {error}`, where `{error}` is the `post_json` error. That replaces the Spotify arm's `sound wasn't found on YouTube Music` for this failure. It is not the miss line.
+- Trace `step` stays `mixed`. The +15/+5/−20 weights stay.
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`Innertube::search`, `SEARCH_URL`, `post_json`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`Hub::search`). [`src/server.rs`](src/server.rs) (`typed_search`, `song_request`). [`src/ytm/parse.rs`](src/ytm/parse.rs) (`search_decision`, `collect_search_rows`, `is_this_song`, `artist_only_prefix`). When this lands, [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/internal-player.md`](docs/md/internal-player.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`App::search`](src/server.rs). Not the two video switches. Not `internalMusicOnly`.
+
+**Tests:** `cargo test` warning-clean. New tests in [`src/ytm/parse.rs`](src/ytm/parse.rs) beside the `search_decision` tests. A stuffed-title row loses once the catalog artist is in the joined list, and still wins when the joined list has no catalog artist. A title-only hit (Barbie Girl / Aqua) is a finished page. Do not start `hot100_mixed_search_picks_the_chart_artist` unless asked. If it is run, delete `target/hot100-10y-results.jsonl` first, call `C:\Users\Mikael\.cargo\bin\cargo.exe`, and do not pass `--exact`.
+
+Rejected. Do not bring these back:
+
+- A Songs `params` value as the `!sr` search
+- Always fetching a second page
+- A second POST when page 1 already has the song by the right artist
+- Raising the 40 cap instead of reading the next page
+- Queuing the page-1 row when the next page request fails
+- Changing the score math so a cover beats the catalog song that is on the pages
+- Treating a labeled cover, karaoke, or remix as the song
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
