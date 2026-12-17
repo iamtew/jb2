@@ -159,7 +159,8 @@ const youtubeSessionEmail = document.getElementById('youtubeSessionEmail');
 const youtubeSessionState = document.getElementById('youtubeSessionState');
 const youtubeFormFeedback = document.getElementById('youtubeFormFeedback');
 const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
-const allowVideosInput = document.getElementById('allowVideos');
+const allowOfficialVideoInput = document.getElementById('allowOfficialVideo');
+const allowUserVideoInput = document.getElementById('allowUserVideo');
 let youtubeSwitchGen = 0;
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
@@ -1041,8 +1042,11 @@ function renderYoutubeStatus(data) {
   if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
     internalMusicOnlyInput.checked = data.internalMusicOnly;
   }
-  if (allowVideosInput && typeof data?.allowVideos === 'boolean') {
-    allowVideosInput.checked = data.allowVideos;
+  if (allowOfficialVideoInput && typeof data?.allowOfficialVideo === 'boolean') {
+    allowOfficialVideoInput.checked = data.allowOfficialVideo;
+  }
+  if (allowUserVideoInput && typeof data?.allowUserVideo === 'boolean') {
+    allowUserVideoInput.checked = data.allowUserVideo;
   }
   syncYoutubeDependents(signedIn);
   if (account) {
@@ -1101,10 +1105,17 @@ if (internalMusicOnlyInput) {
     });
   });
 }
-if (allowVideosInput) {
-  allowVideosInput.addEventListener('change', () => {
+if (allowOfficialVideoInput) {
+  allowOfficialVideoInput.addEventListener('change', () => {
     onYoutubeSwitchChange({
-      allowVideos: Boolean(allowVideosInput.checked),
+      allowOfficialVideo: Boolean(allowOfficialVideoInput.checked),
+    });
+  });
+}
+if (allowUserVideoInput) {
+  allowUserVideoInput.addEventListener('change', () => {
+    onYoutubeSwitchChange({
+      allowUserVideo: Boolean(allowUserVideoInput.checked),
     });
   });
 }

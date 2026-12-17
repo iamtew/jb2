@@ -457,10 +457,17 @@
             </label>
             <label class="setting-row">
               <span class="setting-row__text">
-                <span class="setting-row__label">Allow videos and user uploads</span>
-                <span class="setting-row__hint">A typed search may pick a video when no Music song matches.</span>
+                <span class="setting-row__label">Allow official music video</span>
+                <span class="setting-row__hint">A typed search may pick an official music video when no song matches.</span>
               </span>
-              <input id="allowVideos" type="checkbox" />
+              <input id="allowOfficialVideo" type="checkbox" />
+            </label>
+            <label class="setting-row">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Allow regular YouTube video</span>
+                <span class="setting-row__hint">A typed search may pick a YouTube upload when no song and no official video matches.</span>
+              </span>
+              <input id="allowUserVideo" type="checkbox" />
             </label>
             <span id="audioQualityLabel" class="setting-row__label">Audio quality</span>
             <div class="yt-quality" role="radiogroup" aria-labelledby="audioQualityLabel">
@@ -722,7 +729,7 @@
 
     <script src="/vendor/pixi.min.js"></script>
     <script src="/admin/metal.js?v=20261215f"></script>
-    <script src="/admin/app.js?v=20261217f"></script>
+    <script src="/admin/app.js?v=20261217g"></script>
     <script src="/update.js"></script>
   </body>
 </html>

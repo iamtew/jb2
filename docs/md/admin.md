@@ -68,7 +68,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only** and **Allow videos and user uploads** as rows. Audio quality is Low, Normal, or High on one line. The selected itag, codec, bitrate, and who can use it sit under that line. High is marked Premium and stays off until the account is Premium. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only**, **Allow official music video**, and **Allow regular YouTube video** as rows. Audio quality is Low, Normal, or High on one line. The selected itag, codec, bitrate, and who can use it sit under that line. High is marked Premium and stays off until the account is Premium. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
 
 ## Settings
 

@@ -1,6 +1,6 @@
 # YouTube
 
-JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then **YouTube Music only**, **Allow videos and user uploads**, and audio quality on one line.
+JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then **Jukeboks** → **YouTube**. That page looks like **Twitch**: a speaker line, a session card, Login / Remove login, then **YouTube Music only**, **Allow official music video**, **Allow regular YouTube video**, and audio quality on one line.
 
 ![YouTube speaker](../img/admin-youtube.png)
 
@@ -8,7 +8,7 @@ JB2 plays YouTube audio in-process. Open the Control Panel from the tray, then *
 
 **YouTube Music only** (default on) applies as soon as you change it. On refuses watch URLs and IDs that are not YouTube Music songs. Off queues that ID as audio even if it is not a Music row. The blacklist still applies. Max duration still applies when a length is known.
 
-**Allow videos and user uploads** (`allowVideos`, default off) applies as soon as you change it. A typed request searches the mixed page, then queues a catalog song on that page. A karaoke, tribute, cover, or remix is not that song. More plays rank higher among the rows still in the running. A row with a length beats a counted row that has none. Off, that search queues the Music audio track or replies that nothing matched. On, a video or user upload is used only when no catalog song matches. Pasted watch URLs still follow **YouTube Music only**.
+**Allow official music video** (`allowOfficialVideo`, default off) and **Allow regular YouTube video** (`allowUserVideo`, default off) apply as soon as you change them. A typed request searches the mixed page, then queues a catalog song on that page. That song is an ATV row or `OFFICIAL_SOURCE_MUSIC`. A karaoke, tribute, cover, or remix is not that song. More plays rank higher among the rows still in the running. A row with a length beats a counted row that has none. With both off, that search queues the song or replies that nothing matched. Official music video on picks an official video only when no song matches. Regular YouTube video on picks an upload only when no song and no official video matched, and only when that upload plays on YouTube Music. Pasted watch URLs still follow **YouTube Music only**. A saved `allowVideos: true` turns both on.
 
 The session card shows **Premium** or **Free** once YouTube has said which account this is. Until then it shows neither.
 

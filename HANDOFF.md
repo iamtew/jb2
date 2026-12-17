@@ -20,9 +20,7 @@ Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search (
 
 ### Two video toggles
 
-Not started. `allowVideos` is one switch. On, and only after the catalog pass misses, [`search_decision`](src/ytm/parse.rs) scores every row that is not catalog audio. That lumps an official music video (`MUSIC_VIDEO_TYPE_OMV`) with a regular YouTube upload (`MUSIC_VIDEO_TYPE_UGC`). The Meat Bag wanted the split between music.youtube.com and youtube.com. An official music video is the first. A regular upload is the second, and it still has to be playable on YouTube Music.
-
-Replace the one checkbox with two, both default off. **Allow official music video** may pick an `OMV` row only when no song matched. **Allow regular YouTube video** may pick a `UGC` row only when no song and no official music video matched. Podcasts stay out of both. A saved `allowVideos: true` turns both on, then the old field goes away.
+Landed 2026-12-17. Two Playback checkboxes replace `allowVideos`. Both default off. **Allow official music video** (`allowOfficialVideo`) may pick an `OMV` row only when no song matched. **Allow regular YouTube video** (`allowUserVideo`) may pick a `UGC` row only when no song and no official music video matched. Podcasts stay out of both. A saved `allowVideos: true` with neither new key turns both on and is written back without the old field.
 
 The song pass is `MUSIC_VIDEO_TYPE_ATV` plus `MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC`. Shape of You by Ed Sheeran came back as `OFFICIAL_SOURCE_MUSIC` and was skipped. That type is the recording, not a video toggle. A row with no type still counts on Song/Single/EP, or a channel ending in ` - Topic`.
 
@@ -30,7 +28,7 @@ The song pass is `MUSIC_VIDEO_TYPE_ATV` plus `MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_M
 
 **Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) `catalog_audio` and `search_decision`. [`src/config.rs`](src/config.rs) the two fields, `apply_patch`, and the bare-config test. [`src/server.rs`](src/server.rs) `typed_search`. [`webroot/admin/index.html`](webroot/admin/index.html) and [`webroot/admin/app.js`](webroot/admin/app.js), replacing `allowVideos`. Docs: [`docs/md/youtube.md`](docs/md/youtube.md), [`docs/md/http.md`](docs/md/http.md), [`docs/md/internal-player.md`](docs/md/internal-player.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
 
-**Done when:** `cargo test` is warning-clean. With both switches off, an OMV-only page and a UGC-only page miss. Official-video on, the OMV wins and the upload does not. Regular-video on and official-video off, the upload wins only when no song and no OMV matched. A UGC id that is not playable on YouTube Music is the bad-video line. A pasted URL still follows `internalMusicOnly`. Karaoke and cover ATV rows still cannot beat the song.
+**Checked:** `cargo test` is warning-clean. With both switches off, an OMV-only page and a UGC-only page miss. Official-video on, the OMV wins and the upload does not. Regular-video on and official-video off, the upload wins only when no song and no OMV matched. A UGC id that [`lookup_internal_music_id`](src/server.rs) cannot resolve is the bad-video line and is not queued. A pasted URL still follows `internalMusicOnly`. Karaoke and cover rows still cannot beat the song.
 
 ### Itag 141 (fixed 2026-12-14)
 
@@ -617,7 +615,7 @@ Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamp
 
 - The count goes to 0 and the list shows `Queue is empty.` Playback stays stopped. `clear_queue` already does that.
 - Reuse `applyAdminQueue` and the `queue` event other edits already use. The closed-stream `refreshQueueFromProxy` is only the fallback a reload uses. An open stream must not leave the old rows up.
-- The `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) is `?v=20261217f`.
+- The `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) is `?v=20261217g`.
 
 **Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`handleClearQueue`, `applyAdminQueue`, `renderQueue`). [`src/server.rs`](src/server.rs) (`emit_queue`, the `DELETE /api/v1/queue` arm) only if the empty list is not the event that ships. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the seed checkbox `#clearQueueOnRequestCheckbox` (`clearQueueOnRequest`). Not `clearQueueDropTargets` (drag).
 
