@@ -1515,15 +1515,40 @@ fn parse_audience_count(text: &str) -> Option<u64> {
 
 fn extract_play_count(value: &Value) -> u64 {
     let mut best = 0u64;
-    walk_values(value, &mut |node| {
-        let Some(text) = node.as_str() else {
-            return;
-        };
-        if let Some(n) = parse_audience_count(text) {
-            best = best.max(n);
-        }
-    });
+    // The wrap is one row. `contents` and a nested renderer are other rows.
+    walk_play_count(value, true, &mut best);
     best
+}
+
+fn walk_play_count(value: &Value, at_wrap: bool, best: &mut u64) {
+    match value {
+        Value::String(text) => {
+            if let Some(n) = parse_audience_count(text) {
+                *best = (*best).max(n);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                walk_play_count(item, false, best);
+            }
+        }
+        Value::Object(map) => {
+            for (key, nested) in map {
+                if matches!(key.as_str(), "contents" | "menu" | "buttons") {
+                    continue;
+                }
+                let row = matches!(
+                    key.as_str(),
+                    "musicResponsiveListItemRenderer" | "musicCardShelfRenderer"
+                );
+                if row && !at_wrap {
+                    continue;
+                }
+                walk_play_count(nested, false, best);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Each extra digit of plays is 15 points. 2K cannot outrank 80M on the name alone.
@@ -3247,6 +3272,33 @@ mod tests {
         let (id, lookup) = search_decision(&page, "housewife", false).0.expect("tate");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Tate McRae");
+    }
+
+    #[test]
+    fn nested_song_plays_stay_on_that_row() {
+        let page = json!({
+            "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Housewife" }] },
+                "subtitle": { "runs": [{ "text": "Song • X • 2K plays" }] },
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "cover" } },
+                "contents": [{
+                    "musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                            flex("Housewife"),
+                            flex("Song • Tate McRae • 80M plays • 3:12")
+                        ],
+                        "navigationEndpoint": { "watchEndpoint": { "videoId": "real" } }
+                    }
+                }]
+            }
+        });
+        let (hit, trace) = search_decision(&page, "housewife", false);
+        let (id, _) = hit.expect("tate");
+        assert_eq!(id, "real");
+        let rows = trace["rows"].as_array().expect("rows");
+        assert_eq!(rows[0]["videoId"], "cover");
+        assert_eq!(rows[0]["plays"], 2_000);
+        assert_eq!(rows[1]["plays"], 80_000_000);
     }
 
     /// One Billboard Hot 100 per month, January 2026 through December 2026.
