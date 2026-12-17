@@ -3550,6 +3550,7 @@ mod tests {
     }
 
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
+    /// Duplicate headliner and title rows are removed. The earliest chart date stays.
     /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
     /// the same session as `just run`. Not part of `cargo test`. Run with `--ignored`.
     /// Each row is appended to `target/hot100-10y-results.jsonl`. A row already there
@@ -3621,7 +3622,7 @@ mod tests {
                 row["title"].as_str().expect("title").to_string(),
             ));
         }
-        assert_eq!(charts.len(), 12_000, "120 months, 100 songs each");
+        assert_eq!(charts.len(), 3_870, "one row per headliner and title");
 
         let results_path = root.join("target").join("hot100-10y-results.jsonl");
         std::fs::create_dir_all(results_path.parent().expect("target")).expect("target");
