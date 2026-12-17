@@ -2618,13 +2618,16 @@ async function handleClearQueue() {
 
   clearQueueButton.disabled = true;
   try {
-    await readCommandEnvelope(await fetch('/cmd/ytmd/queue/delete', {
+    const payload = await readCommandEnvelope(await fetch('/cmd/ytmd/queue/delete', {
       method: 'DELETE',
       headers: { Accept: 'application/json' },
     }));
+    // The reply is the empty snapshot. Paint it before the toast, which renders again.
+    if (!applyAdminQueue(payload?.data)) {
+      refreshQueueFromProxy();
+    }
     setQueueActionFeedback('Queue cleared', 'success');
     if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
-      refreshQueueFromProxy();
       refreshNowPlayingFromProxy();
     }
   } catch (err) {

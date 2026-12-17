@@ -1729,9 +1729,16 @@ Transfer-Encoding: chunked\r\n\
             return Envelope::ok_data(json!({"items": self.player.queue_items()}));
         }
         if m == "DELETE" && upstream == "/api/v1/queue" {
+            // Same lock as GET /api/queue. A read that already copied the old
+            // rows must finish before this empty snapshot, or it publishes
+            // them again with a newer rev and the panel paints the old list.
+            let _guard = self.queue_lock.lock().expect("queue");
             self.player.clear_queue();
-            self.emit_queue();
-            return Envelope::ok_only("ok");
+            // The listener already emitted this body. Hand it to the click.
+            let view = self
+                .read_queue_view()
+                .unwrap_or_else(|_| json!({"items": [], "status": "idle"}));
+            return Envelope::ok_data(view);
         }
         if m == "DELETE" && upstream.starts_with("/api/v1/queue/") {
             if let Ok(shown) = upstream
@@ -2694,6 +2701,62 @@ mod tests {
         assert_eq!(feed.rev, 2);
         assert_eq!(feed.body.as_ref().unwrap()["status"], "ok");
         assert_eq!(feed.body.as_ref().unwrap()["items"][0]["videoId"], "b");
+    }
+
+    #[test]
+    fn clear_queue_publishes_an_empty_list() {
+        use crate::config::Store;
+        use crate::server::App;
+        use crate::ytplay::Track;
+        use std::path::PathBuf;
+        use std::time::{Duration, Instant};
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-clear-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        // now=false leaves the index unset, so prepare does not open YouTube.
+        app.player
+            .enqueue(Track::from_ids("aa", "A", "AA", 30), false)
+            .expect("enqueue");
+        assert_eq!(app.queue_feed.lock().expect("feed").rev, 1);
+        let rx = app.events.subscribe().expect("events");
+        let env = app.handle_internal_cmd("DELETE", "/api/v1/queue", &[], b"");
+        assert_eq!(env.exit_code, 0);
+        let data = env.data.expect("snapshot");
+        assert_eq!(data["rev"], 2);
+        assert_eq!(data["status"], "idle");
+        assert_eq!(data["items"].as_array().expect("items").len(), 0);
+        {
+            let feed = app.queue_feed.lock().expect("feed");
+            assert_eq!(feed.rev, 2);
+            assert!(feed.body.as_ref().unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .is_empty());
+        }
+        assert!(app.player.queue_ids().is_empty());
+        let mut saw_empty = false;
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(frame) => {
+                    if frame.contains("event: queue") && frame.contains("\"items\":[]") {
+                        saw_empty = true;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        assert!(saw_empty, "empty queue event");
     }
 
     #[test]

@@ -595,19 +595,15 @@ Rejected. Do not bring these back:
 
 ## Clear queue paint
 
-Decided. Not built.
+Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamped empty snapshot. `handleClearQueue` passes that body to `applyAdminQueue` before the `Queue cleared` toast. A body with no `rev` still calls `refreshQueueFromProxy`. A closed stream still refreshes now playing. `clear_queue_publishes_an_empty_list` covers the empty event.
 
-Clear already empties the hub. The open Control Panel keeps the old rows until a reload.
-
-`#clearQueueButton` on the Queue page (`webroot/admin/index.html`) calls `handleClearQueue` in [`webroot/admin/app.js`](webroot/admin/app.js). The confirm is `Stop playback and clear the queue?`. The click `DELETE`s `/cmd/ytmd/queue/delete`, which [`src/ytm/mod.rs`](src/ytm/mod.rs) `route_for_path` turns into `DELETE /api/v1/queue`. [`src/server.rs`](src/server.rs) `handle_internal_cmd` calls `player.clear_queue()` then `emit_queue()`. [`src/ytplay/mod.rs`](src/ytplay/mod.rs) `Hub::clear_queue` clears the list, drops the current index, stops playback, emits `song`, and `changed`. The queue listener saves the sqlite `queue` snapshot and calls `emit_queue` again. Success feedback is already `Queue cleared`.
-
-While `adminEvents` is an open `EventSource`, that click does not call `refreshQueueFromProxy` or `refreshNowPlayingFromProxy`. The list is supposed to repaint from `event: queue` through `applyAdminQueue` and `renderQueue`. A reload does call `refreshQueueFromProxy` (`GET /api/queue`) and the list is empty. There is no Refresh button on the queue toolbar. The rows on screen are what stay.
+`#clearQueueButton` on the Queue page (`webroot/admin/index.html`) calls `handleClearQueue` in [`webroot/admin/app.js`](webroot/admin/app.js). The confirm is `Stop playback and clear the queue?`. The click `DELETE`s `/cmd/ytmd/queue/delete`, which [`src/ytm/mod.rs`](src/ytm/mod.rs) `route_for_path` turns into `DELETE /api/v1/queue`. [`src/ytplay/mod.rs`](src/ytplay/mod.rs) `Hub::clear_queue` clears the list, drops the current index, stops playback, emits `song`, and `changed`. The queue listener saves the sqlite `queue` snapshot and calls `emit_queue`. Success feedback is `Queue cleared`.
 
 **After Clear is confirmed, the queue list goes empty on the open page. No reload.**
 
 - The count goes to 0 and the list shows `Queue is empty.` Playback stays stopped. `clear_queue` already does that.
 - Reuse `applyAdminQueue` and the `queue` event other edits already use. The closed-stream `refreshQueueFromProxy` is only the fallback a reload uses. An open stream must not leave the old rows up.
-- Bump the `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) if that file changes. It is `?v=20261216b`.
+- The `app.js` query on [`webroot/admin/index.html`](webroot/admin/index.html) is `?v=20261217e`.
 
 **Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`handleClearQueue`, `applyAdminQueue`, `renderQueue`). [`src/server.rs`](src/server.rs) (`emit_queue`, the `DELETE /api/v1/queue` arm) only if the empty list is not the event that ships. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not the seed checkbox `#clearQueueOnRequestCheckbox` (`clearQueueOnRequest`). Not `clearQueueDropTargets` (drag).
 
