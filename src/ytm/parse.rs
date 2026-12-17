@@ -730,8 +730,9 @@ pub fn search_decision(
     search_decision_pages(&[payload], query, allow_official_video, allow_user_video)
 }
 
-/// One pick from every page. Each page keeps its own 40-row cap. A repeated video id
-/// keeps the earlier row.
+/// One pick from every page. Each page keeps its own 40-row cap. A video id that
+/// already appeared on an earlier page is dropped. Rows on the same page stay, so a
+/// card and a list item that share an id can still both be scored.
 pub fn search_decision_pages(
     pages: &[&Value],
     query: &str,
@@ -741,13 +742,15 @@ pub fn search_decision_pages(
     let mut rows = Vec::new();
     let mut capped = false;
     let mut seen = HashSet::new();
-    for page in pages {
+    for (page_index, page) in pages.iter().enumerate() {
         let (part, part_capped) = collect_search_rows(page, 40);
         capped |= part_capped;
         for row in part {
-            if seen.insert(row.entry.video_id.clone()) {
-                rows.push(row);
+            let fresh = seen.insert(row.entry.video_id.clone());
+            if page_index > 0 && !fresh {
+                continue;
             }
+            rows.push(row);
         }
     }
     let official = score_pass(&rows, query, "official");
@@ -3855,6 +3858,12 @@ mod tests {
         assert_eq!(hit.expect("song").0, "real");
         let rows = trace["rows"].as_array().expect("rows");
         assert_eq!(rows.len(), 1);
+        let twice = json!([
+            song_row("real", "Believer", "Imagine Dragons"),
+            song_row("real", "Believer", "Imagine Dragons")
+        ]);
+        let (_, trace) = search_decision(&twice, "imagine dragons believer", false, false);
+        assert_eq!(trace["rows"].as_array().expect("rows").len(), 2);
     }
 
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
