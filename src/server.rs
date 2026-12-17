@@ -498,7 +498,11 @@ Transfer-Encoding: chunked\r\n\
         let (audio_itag, audio_bitrate, audio_stream) = self.player.audio_stream();
         let cfg = self.store.get().ok();
         let music_only = cfg.as_ref().map(|c| c.internal_music_only).unwrap_or(true);
-        let allow_videos = cfg.as_ref().map(|c| c.allow_videos).unwrap_or(false);
+        let allow_official_video = cfg
+            .as_ref()
+            .map(|c| c.allow_official_video)
+            .unwrap_or(false);
+        let allow_user_video = cfg.as_ref().map(|c| c.allow_user_video).unwrap_or(false);
         let stored = cfg
             .as_ref()
             .map(|c| c.audio_quality.clone())
@@ -507,7 +511,8 @@ Transfer-Encoding: chunked\r\n\
             "internalPlayer": true,
             "applied": true,
             "internalMusicOnly": music_only,
-            "allowVideos": allow_videos,
+            "allowOfficialVideo": allow_official_video,
+            "allowUserVideo": allow_user_video,
             "audioQuality": config::effective_audio_quality(&stored, session.premium),
             "signedIn": session.signed_in,
             "account": session.account,
@@ -629,10 +634,24 @@ Transfer-Encoding: chunked\r\n\
     pub(crate) fn typed_search(
         &self,
         query: &str,
-        allow_videos: bool,
+        allow_official_video: bool,
+        allow_user_video: bool,
     ) -> Result<(Option<(String, SongLookup)>, Value), String> {
         let payload = self.player.search(query)?;
-        Ok(ytm::search_decision(&payload, query, allow_videos))
+        Ok(ytm::search_decision(
+            &payload,
+            query,
+            allow_official_video,
+            allow_user_video,
+        ))
+    }
+
+    /// A user upload is queued only when YouTube Music can play that id.
+    fn upload_is_playable(&self, hit: &Option<(String, SongLookup)>, trace: &Value) -> bool {
+        let Some((video_id, _)) = hit else {
+            return true;
+        };
+        trace["pass"] != "ugc" || self.lookup_internal_music_id(video_id).is_some()
     }
 
     pub fn song_request(
@@ -669,8 +688,18 @@ Transfer-Encoding: chunked\r\n\
                     link_thumb = sp.thumbnail;
                     link_title = sp.title;
                     link_artist = sp.artist;
-                    match self.typed_search(&sp.query, cfg.allow_videos) {
+                    match self.typed_search(
+                        &sp.query,
+                        cfg.allow_official_video,
+                        cfg.allow_user_video,
+                    ) {
                         Ok((hit, trace)) => {
+                            if !self.upload_is_playable(&hit, &trace) {
+                                return finish_request(
+                                    Dispatch::Json(200, Envelope::fail(BAD_VIDEO_MSG)),
+                                    Some(trace),
+                                );
+                            }
                             search_trace = Some(trace);
                             match hit {
                                 Some(v) => v,
@@ -752,8 +781,18 @@ Transfer-Encoding: chunked\r\n\
             } else if url_like {
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
-                match self.typed_search(input, cfg.allow_videos) {
+                match self.typed_search(
+                    input,
+                    cfg.allow_official_video,
+                    cfg.allow_user_video,
+                ) {
                     Ok((hit, trace)) => {
+                        if !self.upload_is_playable(&hit, &trace) {
+                            return finish_request(
+                                Dispatch::Json(200, Envelope::fail(BAD_VIDEO_MSG)),
+                                Some(trace),
+                            );
+                        }
                         search_trace = Some(trace);
                         match hit {
                             Some(v) => v,

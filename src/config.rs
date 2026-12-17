@@ -940,9 +940,12 @@ pub struct Config {
     /// Internal speaker: refuse watch URLs / bare ids that are not YouTube Music songs.
     #[serde(rename = "internalMusicOnly", default = "default_true")]
     pub internal_music_only: bool,
-    /// Free-text search may queue a video or user upload when no official song matches.
-    #[serde(rename = "allowVideos", default)]
-    pub allow_videos: bool,
+    /// Free-text search may queue an official music video when no song matches.
+    #[serde(rename = "allowOfficialVideo", default)]
+    pub allow_official_video: bool,
+    /// Free-text search may queue a YouTube upload when no song and no official video match.
+    #[serde(rename = "allowUserVideo", default)]
+    pub allow_user_video: bool,
     /// Speaker volume 0–100.
     #[serde(rename = "internalVolume", default = "default_volume")]
     pub internal_volume: i32,
@@ -981,7 +984,8 @@ impl Default for Config {
             tray_toast: true,
             internal_player: true,
             internal_music_only: true,
-            allow_videos: false,
+            allow_official_video: false,
+            allow_user_video: false,
             internal_volume: 100,
             audio_quality: String::new(),
         }
@@ -1097,7 +1101,24 @@ pub fn load_json(path: &Path) -> Result<Config, String> {
     if data.trim().is_empty() {
         return Ok(normalize(Config::default()));
     }
-    let cfg: Config = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    config_from_stored(&data)
+}
+
+/// `allowVideos: true` with neither new key means both fallbacks were on.
+fn config_from_stored(data: &str) -> Result<Config, String> {
+    let parsed: Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
+    config_from_value(parsed)
+}
+
+fn config_from_value(parsed: Value) -> Result<Config, String> {
+    let legacy_videos = parsed.get("allowVideos").and_then(|v| v.as_bool()) == Some(true);
+    let has_new = parsed.get("allowOfficialVideo").is_some()
+        || parsed.get("allowUserVideo").is_some();
+    let mut cfg: Config = serde_json::from_value(parsed).map_err(|e| e.to_string())?;
+    if legacy_videos && !has_new {
+        cfg.allow_official_video = true;
+        cfg.allow_user_video = true;
+    }
     Ok(normalize(cfg))
 }
 
@@ -1195,8 +1216,11 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     if let Some(b) = parsed.get("internalMusicOnly").and_then(|v| v.as_bool()) {
         cfg.internal_music_only = b;
     }
-    if let Some(b) = parsed.get("allowVideos").and_then(|v| v.as_bool()) {
-        cfg.allow_videos = b;
+    if let Some(b) = parsed.get("allowOfficialVideo").and_then(|v| v.as_bool()) {
+        cfg.allow_official_video = b;
+    }
+    if let Some(b) = parsed.get("allowUserVideo").and_then(|v| v.as_bool()) {
+        cfg.allow_user_video = b;
     }
     if let Some(n) = parsed.get("internalVolume").and_then(|v| v.as_i64()) {
         cfg.internal_volume = i32::try_from(n).unwrap_or(100);
@@ -1380,10 +1404,14 @@ impl Store {
         let conn = open_db(&path)?;
         let cfg = match kv_get(&conn, KV_CONFIG)? {
             Some(s) if !s.trim().is_empty() => {
-                let raw: Config = serde_json::from_str(&s).map_err(|e| e.to_string())?;
-                let was_off = !raw.internal_player;
-                let cfg = normalize(raw);
-                if was_off {
+                let parsed: Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
+                let was_off = parsed.get("internalPlayer").and_then(|v| v.as_bool()) == Some(false);
+                let migrated_videos = parsed.get("allowVideos").and_then(|v| v.as_bool())
+                    == Some(true)
+                    && parsed.get("allowOfficialVideo").is_none()
+                    && parsed.get("allowUserVideo").is_none();
+                let cfg = config_from_value(parsed)?;
+                if was_off || migrated_videos {
                     persist(&conn, &cfg)?
                 } else {
                     cfg
@@ -1510,7 +1538,14 @@ mod tests {
         assert!(!bare.open_admin && !bare.open_overlay);
         assert!(bare.internal_player);
         assert!(bare.internal_music_only);
-        assert!(!bare.allow_videos);
+        assert!(!bare.allow_official_video && !bare.allow_user_video);
+        let legacy = config_from_value(json!({
+            "blacklist": ["Rick Astley"],
+            "maxDuration": 600,
+            "allowVideos": true
+        }))
+        .expect("legacy allowVideos");
+        assert!(legacy.allow_official_video && legacy.allow_user_video);
         assert!(bare.play_when_silent);
         let migrated = normalize(
             serde_json::from_value(json!({
@@ -1527,10 +1562,12 @@ mod tests {
         assert!(cfg.internal_player);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": false}));
         assert!(!cfg.internal_music_only);
-        apply_patch(&mut cfg, &json!({"allowVideos": true}));
-        assert!(cfg.allow_videos);
+        apply_patch(&mut cfg, &json!({"allowOfficialVideo": true}));
+        assert!(cfg.allow_official_video && !cfg.allow_user_video);
+        apply_patch(&mut cfg, &json!({"allowUserVideo": true}));
+        assert!(cfg.allow_official_video && cfg.allow_user_video);
         apply_patch(&mut cfg, &json!({"internalMusicOnly": true}));
-        assert!(cfg.allow_videos);
+        assert!(cfg.allow_official_video && cfg.allow_user_video);
         apply_patch(&mut cfg, &json!({"internalVolume": 40}));
         assert_eq!(normalize(cfg.clone()).internal_volume, 40);
         apply_patch(&mut cfg, &json!({"audioQuality": "HIGH"}));
