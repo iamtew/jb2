@@ -2922,88 +2922,370 @@ mod tests {
         assert_eq!(id, "AWFQx0gGXjs");
     }
 
-    /// Billboard Hot 100, week of 2026-12-19, ranks 1–40. Headliner plus title.
-    /// Not part of `cargo test`. Run with `--ignored` after a picker change.
+    /// One full Billboard Hot 100 from each of October, November, and December 2026.
+    /// Uses `typed_search` and `dev/jb2.sqlite`, the same session as `just run`.
+    /// Not part of `cargo test`. Run with `--ignored`.
     #[ignore]
     #[test]
     fn hot100_mixed_search_picks_the_chart_artist() {
-        const CHART: &[(u8, &str, &str)] = &[
-            (1, "Mariah Carey", "All I Want For Christmas Is You"),
-            (2, "Wham!", "Last Christmas"),
-            (3, "Bobby Helms", "Jingle Bell Rock"),
-            (4, "Brenda Lee", "Rockin' Around The Christmas Tree"),
-            (5, "Andy Williams", "It's The Most Wonderful Time Of The Year"),
-            (6, "Ariana Grande", "Santa Tell Me"),
-            (7, "Kelly Clarkson", "Underneath The Tree"),
-            (8, "The Ronettes", "Sleigh Ride"),
-            (9, "Nat King Cole", "The Christmas Song (Merry Christmas To You)"),
-            (10, "Jose Feliciano", "Feliz Navidad"),
-            (11, "Dean Martin", "Let It Snow! Let It Snow! Let It Snow!"),
-            (12, "Burl Ives", "A Holly Jolly Christmas"),
-            (13, "Darlene Love", "Christmas (Baby Please Come Home)"),
-            (14, "Michael Buble", "It's Beginning To Look A Lot Like Christmas"),
-            (15, "Don Toliver", "Vogue"),
-            (16, "Frank Sinatra", "Jingle Bells"),
-            (17, "Nat King Cole", "Deck The Halls"),
-            (18, "Bing Crosby", "White Christmas"),
-            (19, "Chuck Berry", "Run Rudolph Run"),
-            (20, "Perry Como", "It's Beginning To Look A Lot Like Christmas"),
-            (21, "Stella Lefty", "Boston"),
-            (22, "Gene Autry", "Here Comes Santa Claus (Right Down Santa Claus Lane)"),
-            (23, "Eartha Kitt", "Santa Baby"),
-            (24, "Gene Autry", "Rudolph The Red-Nosed Reindeer"),
-            (25, "Elvis Presley", "Blue Christmas"),
-            (26, "Tate McRae", "Housewife"),
-            (27, "Paul McCartney", "Wonderful Christmastime"),
-            (28, "Kelly Clarkson", "Santa, Can't You Hear Me"),
-            (29, "Olivia Rodrigo", "Stupid Song"),
-            (30, "Vince Guaraldi Trio", "Christmastime Is Here"),
-            (31, "ADELA", "Nicole Kidman"),
-            (32, "John & Yoko", "Happy Xmas (War Is Over)"),
-            (33, "Justin Bieber", "Mistletoe"),
-            (34, "Ashe", "Stop The Wedding!"),
-            (35, "Karol G", "BbY WOW"),
-            (36, "Eagles", "Please Come Home For Christmas"),
-            (37, "Justice", "Flower In A Hurricane"),
-            (38, "Michael Buble", "Holly Jolly Christmas"),
-            (39, "Morgan Wallen", "Last Thing You Need"),
-            (40, "Don Toliver", "MSG"),
+        // Last Saturday chart of each month. Headliner stops before a feature, a peer list, or an orchestra.
+        let charts: &[(&str, &[(u8, &str, &str)])] = &[
+            ("2026-10-31", &[
+                (1, "Ella Langley", "Choosin' Texas"),
+                (2, "Tate McRae", "Housewife"),
+                (3, "Olivia Rodrigo", "Expectations"),
+                (4, "Zach Bryan", "Lies"),
+                (5, "Taylor Swift", "Patient Zero"),
+                (6, "Stella Lefty", "Boston"),
+                (7, "Morgan Wallen", "Been By Now"),
+                (8, "Tame Impala", "Dracula"),
+                (9, "ADELA", "Nicole Kidman"),
+                (10, "Olivia Rodrigo", "Stupid Song"),
+                (11, "Ariana Grande", "Hate That I Made You Love Me"),
+                (12, "Karol G", "BbY WOW"),
+                (13, "Dominic Fike", "Babydoll"),
+                (14, "Bruno Mars", "I Just Might"),
+                (15, "Zara Larsson", "Midnight Sun"),
+                (16, "Ella Langley", "Loving Life Again"),
+                (17, "Ella Langley", "Be Her"),
+                (18, "Koe Wetzel", "Jaded"),
+                (19, "Bruno Mars", "Risk It All"),
+                (20, "Malcolm Todd", "Earrings"),
+                (21, "Morgan Wallen", "Last Thing You Need"),
+                (22, "Zach Bryan", "Lodi When"),
+                (23, "Ella Langley", "I Can't Love You Anymore"),
+                (24, "Drake", "Janice STFU"),
+                (25, "ADELA", "Ain't In LA"),
+                (26, "Olivia Rodrigo", "The Cure"),
+                (27, "Olivia Rodrigo", "Drop Dead"),
+                (28, "Ashe", "Stop The Wedding!"),
+                (29, "Teddy Swims", "Mr. Know It All"),
+                (30, "KATSEYE", "Animal"),
+                (31, "Drake", "Solar Eclipse"),
+                (32, "Tame Impala", "Loser"),
+                (33, "Luke Combs", "Rethink Some Things"),
+                (34, "Lil Baby", "Dead Fresh"),
+                (35, "Zach Bryan", "Robot Killed The Working Man"),
+                (36, "Noah Kahan", "Orbiter"),
+                (37, "sombr", "My Body Isn't Ready"),
+                (38, "Sienna Spiro", "Great Expectation"),
+                (39, "Drake", "Quebec"),
+                (40, "Ariana Grande", "Petal"),
+                (41, "Zara Larsson", "Lush Life"),
+                (42, "Steve Lacy", "Oh Yeah?"),
+                (43, "Cody Johnson", "Take Me Back (Leave Me There)"),
+                (44, "Jhene Aiko", "So Good"),
+                (45, "Zach Bryan", "Plainsman"),
+                (46, "Belly Gang Kushington", "WTF GOIN"),
+                (47, "Drake", "Cold Shoulder"),
+                (48, "Lainey Wilson", "Phone, Keys, Wallet"),
+                (49, "Taylor Swift", "I Knew It, I Knew You"),
+                (50, "Zach Bryan", "Backwards"),
+                (51, "Zach Bryan", "You'll Get By"),
+                (52, "Riley Green", "Think As You Drunk"),
+                (53, "Zach Bryan", "Dog Days"),
+                (54, "Alyssa Grace", "Bloodstream"),
+                (55, "Stella Lefty", "Something To Lose"),
+                (56, "Dexter", "Freakin' Out"),
+                (57, "Cardi B", "AH HA"),
+                (58, "Temper City", "Self Aware"),
+                (59, "Corey Kent", "Empty Words"),
+                (60, "Zach Bryan", "Is The Blue Tangled In You?"),
+                (61, "Steve Lacy", "The Feeling"),
+                (62, "Justice", "Flower In A Hurricane"),
+                (63, "Steve Lacy", "Nothing"),
+                (64, "Lauren Alaina", "All My Exes"),
+                (65, "Luke Bryan", "Country And She Knows It"),
+                (66, "Zach John King", "Get To Drinkin'"),
+                (67, "Shaboozey", "Cowgirl"),
+                (68, "Miranda Lambert", "Snakeskin Boots"),
+                (69, "Audrey Hobert", "Sue Me"),
+                (70, "Noah Kahan", "Draw You Out"),
+                (71, "Shakira X Burna Boy", "Dai Dai (FIFA World Cup Official Song 2026)"),
+                (72, "Jamie Miller", "Babydoll"),
+                (73, "Harry Styles", "Coming Up Roses"),
+                (74, "Zach Top", "South Of Sanity"),
+                (75, "Hudson Westbrook", "Painted You Pretty"),
+                (76, "BabyChiefDoit", "Ghetto Love Story"),
+                (77, "Dan + Shay", "Say So"),
+                (78, "Kacey Musgraves", "Mexico Honey"),
+                (79, "John Morgan", "Kid Myself"),
+                (80, "boa", "Duvet"),
+                (81, "Dolly Babe", "Pink Blush"),
+                (82, "Olivia Rodrigo", "Honeybee"),
+                (83, "Beyonce", "Morning Dew (Donk)"),
+                (84, "Taylor Swift", "Babylon"),
+                (85, "Olivia Rodrigo", "Maggots For Brains"),
+                (86, "comehelpglo", "onsra"),
+                (87, "Jelly Roll", "Hands Up"),
+                (88, "Karol G", "Ahi"),
+                (89, "Riley Green", "My Way"),
+                (90, "Drake", "Classic"),
+                (91, "Taylor Swift", "Pink Clouding"),
+                (92, "Bailey Zimmerman", "Chevy Silverado"),
+                (93, "Gunna", "Pop It"),
+                (94, "Blake Whiten", "Bet On That"),
+                (95, "Drake", "I'm Spent"),
+                (96, "Elevation Worship", "God I'm Just Grateful"),
+                (97, "Cameron Whitcomb", "Kingdom Of Fear"),
+                (98, "Thekidszn", "Impulsive"),
+                (99, "Olivia Rodrigo", "Cigarette Smoke"),
+                (100, "Megan Moroney", "Medicine"),
+            ]),
+            ("2026-11-28", &[
+                (1, "Ella Langley", "Choosin' Texas"),
+                (2, "Stella Lefty", "Boston"),
+                (3, "Tame Impala", "Dracula"),
+                (4, "Mariah Carey", "All I Want For Christmas Is You"),
+                (5, "Wham!", "Last Christmas"),
+                (6, "Tate McRae", "Housewife"),
+                (7, "Olivia Rodrigo", "Stupid Song"),
+                (8, "Karol G", "BbY WOW"),
+                (9, "Bobby Helms", "Jingle Bell Rock"),
+                (10, "ADELA", "Nicole Kidman"),
+                (11, "Ashe", "Stop The Wedding!"),
+                (12, "Taylor Swift", "Patient Zero"),
+                (13, "Ariana Grande", "Hate That I Made You Love Me"),
+                (14, "Brenda Lee", "Rockin' Around The Christmas Tree"),
+                (15, "Koe Wetzel", "Jaded"),
+                (16, "Dominic Fike", "Babydoll"),
+                (17, "Morgan Wallen", "Last Thing You Need"),
+                (18, "Morgan Wallen", "Been By Now"),
+                (19, "Bruno Mars", "I Just Might"),
+                (20, "Olivia Rodrigo", "Expectations"),
+                (21, "Ella Langley", "Loving Life Again"),
+                (22, "Ella Langley", "Be Her"),
+                (23, "Ariana Grande", "Santa Tell Me"),
+                (24, "Malcolm Todd", "Earrings"),
+                (25, "Zach Bryan", "Lies"),
+                (26, "sombr", "My Body Isn't Ready"),
+                (27, "Andy Williams", "It's The Most Wonderful Time Of The Year"),
+                (28, "Kelly Clarkson", "Underneath The Tree"),
+                (29, "ADELA", "Ain't In LA"),
+                (30, "Jamie Miller", "Babydoll"),
+                (31, "Nat King Cole", "The Christmas Song (Merry Christmas To You)"),
+                (32, "Dean Martin", "Let It Snow! Let It Snow! Let It Snow!"),
+                (33, "The Ronettes", "Sleigh Ride"),
+                (34, "Olivia Rodrigo", "The Cure"),
+                (35, "Noah Kahan", "Orbiter"),
+                (36, "Cody Johnson", "Take Me Back (Leave Me There)"),
+                (37, "Ariana Grande", "Petal"),
+                (38, "KATSEYE", "Animal"),
+                (39, "Michael Buble", "It's Beginning To Look A Lot Like Christmas"),
+                (40, "Darlene Love", "Christmas (Baby Please Come Home)"),
+                (41, "Lil Baby", "Dead Fresh"),
+                (42, "Jose Feliciano", "Feliz Navidad"),
+                (43, "Tame Impala", "Loser"),
+                (44, "Lainey Wilson", "Phone, Keys, Wallet"),
+                (45, "Justice", "Flower In A Hurricane"),
+                (46, "Luke Combs", "Rethink Some Things"),
+                (47, "Burl Ives", "A Holly Jolly Christmas"),
+                (48, "Belly Gang Kushington", "WTF GOIN"),
+                (49, "Jhene Aiko", "So Good"),
+                (50, "Zara Larsson", "Lush Life"),
+                (51, "Don Toliver", "Party With The Boys"),
+                (52, "Sienna Spiro", "Great Expectation"),
+                (53, "Steve Lacy", "Nothing"),
+                (54, "Zach John King", "Get To Drinkin'"),
+                (55, "Corey Kent", "Empty Words"),
+                (56, "Steve Lacy", "Oh Yeah?"),
+                (57, "Riley Green", "Think As You Drunk"),
+                (58, "Stella Lefty", "Something To Lose"),
+                (59, "Temper City", "Self Aware"),
+                (60, "Harry Styles", "Coming Up Roses"),
+                (61, "Steve Lacy", "The Feeling"),
+                (62, "Drake", "Cold Shoulder"),
+                (63, "Drake", "Solar Eclipse"),
+                (64, "Future", "Ya Hit"),
+                (65, "Hudson Westbrook", "Painted You Pretty"),
+                (66, "Alyssa Grace", "Bloodstream"),
+                (67, "Dan + Shay", "Say So"),
+                (68, "Shaboozey", "Cowgirl"),
+                (69, "Dexter", "Freakin' Out"),
+                (70, "Cardi B", "AH HA"),
+                (71, "Noah Kahan", "Draw You Out"),
+                (72, "Olivia Rodrigo", "Take Me Home (4 Christmas)"),
+                (73, "Ella Langley", "Here Then We're Gone"),
+                (74, "Miranda Lambert", "Snakeskin Boots"),
+                (75, "Drake", "Quebec"),
+                (76, "boa", "Duvet"),
+                (77, "Jelly Roll", "Hands Up"),
+                (78, "Olivia Rodrigo", "Cigarette Smoke"),
+                (79, "Kameron Marlowe", "No Need For Leavin'"),
+                (80, "Lil Baby", "From The Back"),
+                (81, "Mack Geiger", "Pouring"),
+                (82, "Mack Geiger", "String By"),
+                (83, "Fuerza Regida", "Suzuki"),
+                (84, "Dolly Babe", "Pink Blush"),
+                (85, "Blake Whiten", "Bet On That"),
+                (86, "Jason Aldean", "Anytime Soon"),
+                (87, "Faouzia", "Unethical"),
+                (88, "Latto", "Okayyy"),
+                (89, "Greylan James", "Water At A Wedding"),
+                (90, "ATEEZ", "UP"),
+                (91, "Russell Dickerson", "Worth Your Wild"),
+                (92, "BabyChiefDoit", "Ghetto Love Story"),
+                (93, "comehelpglo", "onsra"),
+                (94, "Megan Thee Stallion", "Thin Ice"),
+                (95, "John Morgan", "Kid Myself"),
+                (96, "Thekidszn", "Impulsive"),
+                (97, "Megan Moroney", "Medicine"),
+                (98, "Elevation Worship", "God I'm Just Grateful"),
+                (99, "Bruno Mars", "Dance With Me"),
+                (100, "Lil Baby", "Mr. Do Something"),
+            ]),
+            ("2026-12-19", &[
+                (1, "Mariah Carey", "All I Want For Christmas Is You"),
+                (2, "Wham!", "Last Christmas"),
+                (3, "Bobby Helms", "Jingle Bell Rock"),
+                (4, "Brenda Lee", "Rockin' Around The Christmas Tree"),
+                (5, "Andy Williams", "It's The Most Wonderful Time Of The Year"),
+                (6, "Ariana Grande", "Santa Tell Me"),
+                (7, "Kelly Clarkson", "Underneath The Tree"),
+                (8, "The Ronettes", "Sleigh Ride"),
+                (9, "Nat King Cole", "The Christmas Song (Merry Christmas To You)"),
+                (10, "Jose Feliciano", "Feliz Navidad"),
+                (11, "Dean Martin", "Let It Snow! Let It Snow! Let It Snow!"),
+                (12, "Burl Ives", "A Holly Jolly Christmas"),
+                (13, "Darlene Love", "Christmas (Baby Please Come Home)"),
+                (14, "Michael Buble", "It's Beginning To Look A Lot Like Christmas"),
+                (15, "Don Toliver", "Vogue"),
+                (16, "Frank Sinatra", "Jingle Bells"),
+                (17, "Nat King Cole", "Deck The Halls"),
+                (18, "Bing Crosby", "White Christmas"),
+                (19, "Chuck Berry", "Run Rudolph Run"),
+                (20, "Perry Como", "It's Beginning To Look A Lot Like Christmas"),
+                (21, "Stella Lefty", "Boston"),
+                (22, "Gene Autry", "Here Comes Santa Claus (Right Down Santa Claus Lane)"),
+                (23, "Eartha Kitt", "Santa Baby"),
+                (24, "Gene Autry", "Rudolph The Red-Nosed Reindeer"),
+                (25, "Elvis Presley", "Blue Christmas"),
+                (26, "Tate McRae", "Housewife"),
+                (27, "Paul McCartney", "Wonderful Christmastime"),
+                (28, "Kelly Clarkson", "Santa, Can't You Hear Me"),
+                (29, "Olivia Rodrigo", "Stupid Song"),
+                (30, "Vince Guaraldi Trio", "Christmastime Is Here"),
+                (31, "ADELA", "Nicole Kidman"),
+                (32, "John & Yoko", "Happy Xmas (War Is Over)"),
+                (33, "Justin Bieber", "Mistletoe"),
+                (34, "Ashe", "Stop The Wedding!"),
+                (35, "Karol G", "BbY WOW"),
+                (36, "Eagles", "Please Come Home For Christmas"),
+                (37, "Justice", "Flower In A Hurricane"),
+                (38, "Michael Buble", "Holly Jolly Christmas"),
+                (39, "Morgan Wallen", "Last Thing You Need"),
+                (40, "Don Toliver", "MSG"),
+                (41, "Taylor Swift", "Patient Zero"),
+                (42, "Sia", "Snowman"),
+                (43, "The Beach Boys", "Little Saint Nick"),
+                (44, "Thurl Ravenscroft", "You're A Mean One, Mr. Grinch"),
+                (45, "Don Toliver", "Centerstage"),
+                (46, "Andy Williams", "Happy Holiday / The Holiday Season"),
+                (47, "Ed Sheeran", "Merry Christmas"),
+                (48, "Koe Wetzel", "Jaded"),
+                (49, "Darlene Love", "Winter Wonderland"),
+                (50, "Donny Hathaway", "This Christmas"),
+                (51, "Don Toliver", "$100,000,000"),
+                (52, "Jamie Miller", "Babydoll"),
+                (53, "Ella Langley", "Be Her"),
+                (54, "Malcolm Todd", "Earrings"),
+                (55, "ADELA", "Ain't In LA"),
+                (56, "Olivia Rodrigo", "Expectations"),
+                (57, "Don Toliver", "Party With The Boys"),
+                (58, "Don Toliver", "2 Much $"),
+                (59, "Don Toliver", "Donchella"),
+                (60, "Don Toliver", "New Life"),
+                (61, "Morgan Wallen", "Been By Now"),
+                (62, "Noah Kahan", "Orbiter"),
+                (63, "Don Toliver", "Creme Brulee"),
+                (64, "Don Toliver", "Are You In Love?"),
+                (65, "sombr", "My Body Isn't Ready"),
+                (66, "Olivia Rodrigo", "Take Me Home (4 Christmas)"),
+                (67, "Zach Bryan", "Lies"),
+                (68, "Luke Combs", "Rethink Some Things"),
+                (69, "Ariana Grande", "Petal"),
+                (70, "Don Toliver", "Surreal"),
+                (71, "Don Toliver", "War Hero"),
+                (72, "KATSEYE", "Animal"),
+                (73, "Don Toliver", "Company, Pt. 4"),
+                (74, "Don Toliver", "Headache"),
+                (75, "Don Toliver", "Leave This Moment"),
+                (76, "Cody Johnson", "Take Me Back (Leave Me There)"),
+                (77, "Corey Kent", "Empty Words"),
+                (78, "Don Toliver", "Let's Get Back"),
+                (79, "Sienna Spiro", "Great Expectation"),
+                (80, "Jhene Aiko", "So Good"),
+                (81, "Tame Impala", "Loser"),
+                (82, "Steve Lacy", "Nothing"),
+                (83, "Harry Styles", "Coming Up Roses"),
+                (84, "Hudson Westbrook", "Painted You Pretty"),
+                (85, "Travis Scott", "Burn This Shit Down"),
+                (86, "Belly Gang Kushington", "WTF GOIN"),
+                (87, "Noah Kahan", "Draw You Out"),
+                (88, "Temper City", "Self Aware"),
+                (89, "Stella Lefty", "Something To Lose"),
+                (90, "Lainey Wilson", "Phone, Keys, Wallet"),
+                (91, "Drake", "Cold Shoulder"),
+                (92, "Alyssa Grace", "Bloodstream"),
+                (93, "ENHYPEN", "I Want You"),
+                (94, "Elton John", "Step Into Christmas"),
+                (95, "Slayyyter", "Brand New Chanel$"),
+                (96, "Drake", "Solar Eclipse"),
+                (97, "Dan + Shay", "Say So"),
+                (98, "Zach John King", "Get To Drinkin'"),
+                (99, "Steve Lacy", "Oh Yeah?"),
+                (100, "FINNEAS", "My Moon My Man"),
+            ]),
         ];
-        let tube = crate::ytplay::innertube::Innertube::new();
+        // Same files as `just run`: dev/jb2.sqlite and dev/youtube.cookies.
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let store = crate::config::Store::new(root.join("dev").join("jb2.sqlite"))
+            .expect("dev/jb2.sqlite");
+        let app = crate::server::App::new(store, root.join("webroot"));
+        assert!(
+            crate::ytplay::session::snapshot().signed_in,
+            "dev/youtube.cookies is not a signed-in YouTube session"
+        );
+        let allow_videos = app
+            .store
+            .get()
+            .map(|cfg| cfg.allow_videos)
+            .unwrap_or(false);
         let mut misses = Vec::new();
-        for (rank, headliner, title) in CHART {
-            let query = format!("{headliner} {title}");
-            let payload = match tube.search(&query) {
-                Ok(payload) => payload,
-                Err(err) => {
-                    let line = format!("{rank}. {query} — search failed: {err}");
+        for (week, chart) in charts {
+            for (rank, headliner, title) in *chart {
+                let query = format!("{headliner} {title}");
+                let (hit, trace) = match app.typed_search(&query, allow_videos) {
+                    Ok(found) => found,
+                    Err(err) => {
+                        let line = format!("{week} #{rank}. {query} — search failed: {err}");
+                        eprintln!("{line}");
+                        misses.push(line);
+                        continue;
+                    }
+                };
+                let Some((id, lookup)) = hit else {
+                    let line = format!("{week} #{rank}. {query} — no catalog song");
                     eprintln!("{line}");
                     misses.push(line);
                     continue;
+                };
+                let artist_norm = normalize_match_text(&lookup.artist);
+                let artist_words: std::collections::HashSet<&str> =
+                    artist_norm.split_whitespace().collect();
+                let wanted = significant_query_tokens(&normalize_match_text(headliner));
+                let catalog = trace["pass"] == "official";
+                let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
+                if catalog && named {
+                    continue;
                 }
-            };
-            let (hit, trace) = search_decision(&payload, &query, false);
-            let Some((id, lookup)) = hit else {
-                let line = format!("{rank}. {query} — no catalog song");
+                let line = format!(
+                    "{week} #{rank}. {query} — picked {} / {} / {}",
+                    id, lookup.title, lookup.artist
+                );
                 eprintln!("{line}");
                 misses.push(line);
-                continue;
-            };
-            let artist_norm = normalize_match_text(&lookup.artist);
-            let artist_words: std::collections::HashSet<&str> =
-                artist_norm.split_whitespace().collect();
-            let wanted = significant_query_tokens(&normalize_match_text(headliner));
-            let catalog = trace["pass"] == "official";
-            let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
-            if catalog && named {
-                continue;
             }
-            let line = format!(
-                "{rank}. {query} — picked {} / {} / {}",
-                id, lookup.title, lookup.artist
-            );
-            eprintln!("{line}");
-            misses.push(line);
         }
         assert!(
             misses.is_empty(),

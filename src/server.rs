@@ -614,7 +614,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     /// One mixed-page search. Catalog rows are marked on that page, not a second POST.
-    fn typed_search(
+    pub(crate) fn typed_search(
         &self,
         query: &str,
         allow_videos: bool,
