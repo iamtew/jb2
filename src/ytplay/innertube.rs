@@ -35,6 +35,8 @@ enum SessionHdr {
 #[derive(Clone)]
 pub struct Innertube {
     version: Arc<Mutex<Option<String>>>,
+    /// `hl` and `gl` from the Music homepage. Search uses these; the player does not.
+    locale: Arc<Mutex<Option<(String, String)>>>,
     sts: Arc<Mutex<Option<u64>>>,
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
@@ -82,6 +84,7 @@ impl Innertube {
     pub fn new() -> Self {
         Self {
             version: Arc::new(Mutex::new(None)),
+            locale: Arc::new(Mutex::new(None)),
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
             js_gate: Arc::new(Mutex::new(())),
@@ -295,7 +298,8 @@ impl Innertube {
         self.ensure_player_js();
     }
 
-    /// Mixed page: query only, no Songs chip. `gl` stays on the player context.
+    /// Mixed page: query only, no Songs chip. Language and country come from the
+    /// Music homepage for this session. The player context still sends `gl=US`.
     pub fn search(&self, query: &str) -> Result<Value, String> {
         self.search_body(json!({ "query": query }))
     }
@@ -306,10 +310,17 @@ impl Innertube {
     }
 
     fn search_body(&self, extra: Value) -> Result<Value, String> {
-        let mut ctx = self.web_remix();
-        if let Some(client) = ctx.get_mut("client").and_then(Value::as_object_mut) {
-            client.remove("gl");
-        }
+        // The homepage fetch also stores hl/gl. A primed player skips the GET.
+        self.ensure_player_js();
+        let locale = self
+            .locale
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        let ctx = search_context(
+            &self.client_version(),
+            locale.as_ref().map(|(hl, gl)| (hl.as_str(), gl.as_str())),
+        );
         let mut body = json!({ "context": ctx });
         if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
             for (k, v) in extra {
@@ -365,6 +376,11 @@ impl Innertube {
         if let Some(ver) = extract_client_version(&text) {
             if let Ok(mut slot) = self.version.lock() {
                 *slot = Some(ver);
+            }
+        }
+        if let Some(pair) = music_page_locale(&text) {
+            if let Ok(mut slot) = self.locale.lock() {
+                *slot = Some(pair);
             }
         }
         if let Some(js_url) = extract_player_js_url(&text) {
@@ -1282,6 +1298,49 @@ fn extract_player_sts(js: &str) -> Option<u64> {
     n.parse().ok()
 }
 
+/// Language and country from the Music homepage client. Search sends these.
+/// Absent on a login wall: the search then omits `gl` instead of inventing US.
+fn music_page_locale(html: &str) -> Option<(String, String)> {
+    let marker = "\"INNERTUBE_CONTEXT\":";
+    let start = html.find(marker)? + marker.len();
+    let window = html.get(start..start + 180).or_else(|| html.get(start..))?;
+    let hl = quoted_field(window, "hl")?;
+    let gl = quoted_field(window, "gl")?;
+    if !locale_code(&hl) || !locale_code(&gl) {
+        return None;
+    }
+    Some((hl, gl))
+}
+
+fn quoted_field(text: &str, key: &str) -> Option<String> {
+    let pat = format!("\"{key}\":\"");
+    let i = text.find(&pat)?;
+    let rest = &text[i + pat.len()..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn locale_code(s: &str) -> bool {
+    let n = s.len();
+    (2..=8).contains(&n) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Search client. The page's language and country when we have them.
+/// No page: `hl=en` and no `gl`, so a missing homepage does not pretend to be US.
+fn search_context(version: &str, locale: Option<(&str, &str)>) -> Value {
+    let mut client = serde_json::Map::new();
+    client.insert("clientName".into(), json!("WEB_REMIX"));
+    client.insert("clientVersion".into(), json!(version));
+    client.insert(
+        "hl".into(),
+        json!(locale.map(|(hl, _)| hl).unwrap_or("en")),
+    );
+    if let Some((_, gl)) = locale {
+        client.insert("gl".into(), json!(gl));
+    }
+    json!({ "client": client })
+}
+
 fn extract_client_version(text: &str) -> Option<String> {
     for key in ["INNERTUBE_CLIENT_VERSION\":\"", "\"clientVersion\":\""] {
         let Some(start) = text.find(key) else {
@@ -1460,6 +1519,23 @@ fn clear_player_script() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_page_locale_is_the_search_country() {
+        let html = r#"ytcfg.set({"INNERTUBE_CONTEXT":{"client":{"hl":"en","gl":"NL","clientVersion":"1.2"}}})"#;
+        assert_eq!(
+            music_page_locale(html),
+            Some(("en".into(), "NL".into()))
+        );
+        assert!(music_page_locale("<html>login</html>").is_none());
+        let ctx = search_context("1.2", Some(("en", "NL")));
+        assert_eq!(ctx["client"]["hl"], "en");
+        assert_eq!(ctx["client"]["gl"], "NL");
+        assert_eq!(ctx["client"]["clientName"], "WEB_REMIX");
+        let bare = search_context("1.2", None);
+        assert_eq!(bare["client"]["hl"], "en");
+        assert!(bare["client"].get("gl").is_none());
+    }
 
     #[test]
     fn datasync_from_player() {
