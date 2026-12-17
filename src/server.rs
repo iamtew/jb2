@@ -329,11 +329,23 @@ Transfer-Encoding: chunked\r\n\
 
     /// Publish `{rev, items, status}` when the hub list changed.
     /// Callers that already hold `queue_lock` must not lock it again.
+    ///
+    /// Next, move, and the playhead thread publish without that lock. They can
+    /// copy the rows, then a clear publishes empty, then they publish the copy
+    /// with a newer rev. Re-read after the publish and send the list that is
+    /// there now.
     fn read_queue_view(&self) -> Result<Value, String> {
-        let items = self.player.queue_items();
-        let status = if items.is_empty() { "idle" } else { "ok" };
-        let body = json!({"items": items, "status": status});
-        Ok(self.publish_queue_body(&body))
+        // ponytail: loops while edits keep landing in the gap. A person cannot
+        // click that fast; the playhead skip is one extra pass.
+        loop {
+            let items = self.player.queue_items();
+            let status = if items.is_empty() { "idle" } else { "ok" };
+            let body = json!({"items": &items, "status": status});
+            let published = self.publish_queue_body(&body);
+            if self.player.queue_items() == items {
+                return Ok(published);
+            }
+        }
     }
 
     fn publish_queue_body(&self, body: &Value) -> Value {
