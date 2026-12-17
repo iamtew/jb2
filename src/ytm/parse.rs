@@ -3549,7 +3549,7 @@ mod tests {
         assert_eq!(lookup.artist, "The Play");
     }
 
-    /// One Billboard Hot 100 per month, January 2026 through December 2026.
+    /// One Billboard Hot 100 per month, January 2017 through December 2026.
     /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
     /// the same session as `just run`. Not part of `cargo test`. Run with `--ignored`.
     #[ignore]
@@ -3572,7 +3572,7 @@ mod tests {
                 row["title"].as_str().expect("title").to_string(),
             ));
         }
-        assert_eq!(charts.len(), 1_200, "12 months, 100 songs each");
+        assert_eq!(charts.len(), 12_000, "120 months, 100 songs each");
         // Same files as `just run`: dev/jb2.sqlite and dev/youtube.cookies.
         let store = crate::config::Store::new(root.join("dev").join("jb2.sqlite"))
             .expect("dev/jb2.sqlite");
