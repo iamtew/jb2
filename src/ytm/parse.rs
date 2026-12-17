@@ -1589,8 +1589,8 @@ fn artist_token(part: &str) -> Option<String> {
     if candidate.is_empty() || is_result_type_word(candidate) {
         return None;
     }
-    let lower = candidate.to_ascii_lowercase();
-    if lower.contains(" view") || lower.contains(" play") {
+    // "12K plays" and "3.7M views" are counts. "The Play" is a name.
+    if parse_audience_count(candidate).is_some() {
         return None;
     }
     if parse_duration_seconds(candidate) > 0 {
@@ -3299,6 +3299,24 @@ mod tests {
         assert_eq!(rows[0]["videoId"], "cover");
         assert_eq!(rows[0]["plays"], 2_000);
         assert_eq!(rows[1]["plays"], 80_000_000);
+    }
+
+    #[test]
+    fn play_count_is_not_an_artist_name() {
+        let page = json!([{
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Housewife"),
+                    flex("Song • The Play • 12K plays • 3:10")
+                ],
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "band" } }
+            }
+        }]);
+        let (id, lookup) = search_decision(&page, "the play housewife", false)
+            .0
+            .expect("band");
+        assert_eq!(id, "band");
+        assert_eq!(lookup.artist, "The Play");
     }
 
     /// One Billboard Hot 100 per month, January 2026 through December 2026.
