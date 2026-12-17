@@ -1313,7 +1313,7 @@ function traceVerdict(trace) {
   const by = winner.artist ? ` by ${winner.artist}` : '';
   if (step === 'mixed' && winner.official) {
     const next = rows
-      .filter((row) => row.official && row.score != null && !row.picked && row.skip !== 'not the song')
+      .filter((row) => row.official && row.score != null && !row.picked && row.skip !== 'not the song' && row.skip !== 'no duration')
       .sort((a, b) => b.score - a.score)[0];
     const nextBit = next
       ? ` Next catalog song was ${next.artist || next.title} at ${next.score}.`
