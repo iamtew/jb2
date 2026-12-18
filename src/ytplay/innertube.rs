@@ -1845,7 +1845,9 @@ fn json_string_field(html: &str, key: &str) -> Option<String> {
             continue;
         };
         if let Ok(value) = serde_json::from_str::<String>(literal) {
-            return Some(value);
+            if !value.is_empty() {
+                return Some(value);
+            }
         }
     }
     None
@@ -2194,7 +2196,7 @@ mod tests {
             .is_empty());
         assert!(body["suggestStats"]["firstEditTimeMsec"].as_u64().unwrap() >= 1);
         assert_eq!(body["inlineSettingStatus"], "INLINE_SETTING_STATUS_ON");
-        let hash_html = r#"g.Zt("SERIALIZED_COLD_HASH_DATA");g.Zt("SERIALIZED_HOT_HASH_DATA");{"RAW_COLD_CONFIG_GROUP":{"configData":"cold-config"},"SERIALIZED_COLD_HASH_DATA": "cold\/hash","SERIALIZED_HOT_HASH_DATA":"hot\u002dhash"}"#;
+        let hash_html = r#"g.Zt("SERIALIZED_COLD_HASH_DATA");"SERIALIZED_COLD_HASH_DATA":"","SERIALIZED_HOT_HASH_DATA":"";{"RAW_COLD_CONFIG_GROUP":{"configData":"cold-config"},"SERIALIZED_COLD_HASH_DATA": "cold\/hash","SERIALIZED_HOT_HASH_DATA":"hot\u002dhash"}"#;
         let hashes = gcf_hashes(hash_html).expect("hashes");
         assert_eq!(hashes.cold_hash.as_deref(), Some("cold/hash"));
         assert_eq!(hashes.hot_hash.as_deref(), Some("hot-hash"));
