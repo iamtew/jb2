@@ -1789,8 +1789,10 @@ fn homepage_search_context(html: &str) -> Option<Value> {
 /// are the serialized strings beside it. A missing field is left off.
 fn gcf_hashes(html: &str) -> Option<GcfHashes> {
     let cold_config = raw_cold_config_data(html).filter(|s| !s.is_empty());
-    let cold_hash = quoted_field(html, "SERIALIZED_COLD_HASH_DATA").filter(|s| !s.is_empty());
-    let hot_hash = quoted_field(html, "SERIALIZED_HOT_HASH_DATA").filter(|s| !s.is_empty());
+    // JSON strings, not a raw slice. A `\/` or `\uXXXX` in a rotated hash must
+    // be the character the page sends, and the colon may have a space.
+    let cold_hash = json_string_field(html, "SERIALIZED_COLD_HASH_DATA").filter(|s| !s.is_empty());
+    let hot_hash = json_string_field(html, "SERIALIZED_HOT_HASH_DATA").filter(|s| !s.is_empty());
     if cold_config.is_none() && cold_hash.is_none() && hot_hash.is_none() {
         return None;
     }
@@ -1805,6 +1807,38 @@ fn raw_cold_config_data(html: &str) -> Option<String> {
     let raw = json_object_after(html, "\"RAW_COLD_CONFIG_GROUP\":")?;
     let parsed: Value = serde_json::from_str(raw).ok()?;
     parsed.get("configData")?.as_str().map(str::to_string)
+}
+
+/// One JSON string value of `key`. Decodes escapes. Whitespace around `:` is skipped.
+fn json_string_field(html: &str, key: &str) -> Option<String> {
+    let marker = format!("\"{key}\"");
+    let at = html.find(&marker)? + marker.len();
+    let rest = html.get(at..)?.trim_start().strip_prefix(':')?.trim_start();
+    let literal = json_string_literal(rest)?;
+    serde_json::from_str(literal).ok()
+}
+
+/// `text` starts at the opening quote. Returns that quoted literal, including quotes.
+fn json_string_literal(text: &str) -> Option<&str> {
+    if !text.starts_with('"') {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut escape = false;
+    for (i, &b) in bytes.iter().enumerate().skip(1) {
+        if escape {
+            escape = false;
+            continue;
+        }
+        if b == b'\\' {
+            escape = true;
+            continue;
+        }
+        if b == b'"' {
+            return Some(&text[..=i]);
+        }
+    }
+    None
 }
 
 fn innertube_api_key(html: &str) -> Option<String> {
@@ -2127,8 +2161,10 @@ mod tests {
             .is_empty());
         assert!(body["suggestStats"]["firstEditTimeMsec"].as_u64().unwrap() >= 1);
         assert_eq!(body["inlineSettingStatus"], "INLINE_SETTING_STATUS_ON");
-        let hash_html = r#"{"RAW_COLD_CONFIG_GROUP":{"configData":"cold-config"},"SERIALIZED_COLD_HASH_DATA":"cold-hash","SERIALIZED_HOT_HASH_DATA":"hot-hash"}"#;
+        let hash_html = r#"{"RAW_COLD_CONFIG_GROUP":{"configData":"cold-config"},"SERIALIZED_COLD_HASH_DATA": "cold\/hash","SERIALIZED_HOT_HASH_DATA":"hot\u002dhash"}"#;
         let hashes = gcf_hashes(hash_html).expect("hashes");
+        assert_eq!(hashes.cold_hash.as_deref(), Some("cold/hash"));
+        assert_eq!(hashes.hot_hash.as_deref(), Some("hot-hash"));
         assert!(gcf_hashes("<html></html>").is_none());
         let mut with_app = homepage_search_context(html).unwrap();
         with_app["client"]["configInfo"] = json!({ "appInstallData": "app-data" });
@@ -2145,7 +2181,7 @@ mod tests {
         let info = &hashed["context"]["client"]["configInfo"];
         assert_eq!(info["appInstallData"], "app-data");
         assert_eq!(info["coldConfigData"], "cold-config");
-        assert_eq!(info["coldHashData"], "cold-hash");
+        assert_eq!(info["coldHashData"], "cold/hash");
         assert_eq!(info["hotHashData"], "hot-hash");
         assert_eq!(
             hashed["suggestStats"]["availableSuggestions"][0]["type"],
