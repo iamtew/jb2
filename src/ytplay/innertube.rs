@@ -305,10 +305,9 @@ impl Innertube {
         self.ensure_player_js();
     }
 
-    /// Mixed page: query only, no Songs chip. Posts the homepage Innertube
-    /// context (`client`, `user`, `request`) and that page's API key, same
-    /// as the Music web client. No page yet: `hl=en` and no `gl`.
-    /// The player context still sends `gl=US`.
+    /// Mixed page: query only, no Songs chip. Posts the homepage context plus
+    /// the fields the Music page adds when it sends, and that page's API key.
+    /// No page yet: `hl=en` and no `gl`. The player context still sends `gl=US`.
     pub fn search(&self, query: &str) -> Result<Value, String> {
         self.search_body(json!({ "query": query }))
     }
@@ -1363,6 +1362,8 @@ fn search_context(version: &str, locale: Option<(&str, &str)>) -> Value {
 }
 
 /// Search body and URL. `page` is the homepage context when that parse worked.
+/// The Music page then fills screen, clock, `musicAppInfo`, and `adSignalsInfo`,
+/// and a query also sends `suggestStats` and `inlineSettingStatus`.
 fn search_post(
     page: Option<Value>,
     version: &str,
@@ -1371,13 +1372,203 @@ fn search_post(
     extra: Value,
 ) -> (String, Value) {
     let ctx = page.unwrap_or_else(|| search_context(version, locale));
+    (search_url(api_key), finish_search_body(ctx, extra))
+}
+
+/// Homepage context, then the fields the web client adds in the send path
+/// (`aK`, `processContext`, `yg`, `getSearchboxStats`). `clickTracking` is
+/// removed there and is not part of this post.
+fn finish_search_body(mut ctx: Value, extra: Value) -> Value {
+    let desk = desktop();
+    let query = extra
+        .get("query")
+        .and_then(|q| q.as_str())
+        .map(str::to_string);
+    if let Some(obj) = ctx.as_object_mut() {
+        obj.remove("clickTracking");
+        if let Some(client) = obj.get_mut("client").and_then(|c| c.as_object_mut()) {
+            client.insert("screenWidthPoints".into(), json!(desk.width));
+            client.insert("screenHeightPoints".into(), json!(desk.height));
+            client.insert("screenPixelDensity".into(), json!(1));
+            client.insert("screenDensityFloat".into(), json!(1));
+            client.insert("utcOffsetMinutes".into(), json!(desk.offset_min));
+            // `vSa()` on the Music page. Dark unless a theme param overrides it.
+            client.insert(
+                "userInterfaceTheme".into(),
+                json!("USER_INTERFACE_THEME_DARK"),
+            );
+            client.insert("applicationState".into(), json!("ACTIVE"));
+            client.insert("musicAppInfo".into(), music_app_info());
+            if let Some(query) = query.as_deref() {
+                client.insert("originalUrl".into(), json!(search_page_url(query)));
+            }
+        }
+        if let Some(request) = obj.get_mut("request").and_then(|r| r.as_object_mut()) {
+            request
+                .entry("internalExperimentFlags")
+                .or_insert_with(|| json!([]));
+            request
+                .entry("consistencyTokenJars")
+                .or_insert_with(|| json!([]));
+        }
+        obj.insert("adSignalsInfo".into(), ad_signals(&desk));
+    }
     let mut body = json!({ "context": ctx });
-    if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+    if let (Some(map), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
         for (k, v) in extra {
-            body.insert(k.clone(), v.clone());
+            map.insert(k.clone(), v.clone());
+        }
+        if let Some(query) = map.get("query").and_then(|q| q.as_str()).map(str::to_string) {
+            map.insert("suggestStats".into(), suggest_stats(&query));
+            map.insert(
+                "inlineSettingStatus".into(),
+                json!("INLINE_SETTING_STATUS_ON"),
+            );
         }
     }
-    (search_url(api_key), body)
+    body
+}
+
+fn search_page_url(query: &str) -> String {
+    let q: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
+    format!("https://music.youtube.com/search?q={q}")
+}
+
+/// `processContext` on WEB_REMIX. The measured page was an ordinary browser tab.
+fn music_app_info() -> Value {
+    json!({
+        "pwaInstallabilityStatus": "PWA_INSTALLABILITY_STATUS_UNKNOWN",
+        "webDisplayMode": "WEB_DISPLAY_MODE_BROWSER",
+        "storeDigitalGoodsApiSupportStatus": {
+            "playStoreDigitalGoodsApiSupportStatus": "DIGITAL_GOODS_API_SUPPORT_STATUS_UNSUPPORTED"
+        }
+    })
+}
+
+/// `getSearchboxStats("ENTER_KEY", query)` with no suggestion list open.
+fn suggest_stats(query: &str) -> Value {
+    json!({
+        "validationStatus": "VALID",
+        "parameterValidationStatus": "VALID_PARAMETERS",
+        "clientName": "youtube-music",
+        "searchMethod": "ENTER_KEY",
+        "inputMethods": ["KEYBOARD"],
+        "originalQuery": query,
+        "availableSuggestions": [],
+        "zeroPrefixEnabled": true,
+        "firstEditTimeMsec": 0,
+        "lastEditTimeMsec": 0
+    })
+}
+
+/// `yg()` ad signals, `bid` omitted when the page has none. Values are strings,
+/// which is how the page pushes them. `bc` is the Chrome capability bits.
+fn ad_signals(desk: &Desk) -> Value {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let brdim = format!(
+        "0,0,0,0,{},0,{},{},{},{}",
+        desk.avail_width, desk.width, desk.height, desk.width, desk.height
+    );
+    let pairs = [
+        ("dt", now.to_string()),
+        ("flash", "0".to_string()),
+        ("frm", "0".to_string()),
+        ("u_tz", desk.offset_min.to_string()),
+        ("u_his", "1".to_string()),
+        ("u_h", desk.height.to_string()),
+        ("u_w", desk.width.to_string()),
+        ("u_ah", desk.avail_height.to_string()),
+        ("u_aw", desk.avail_width.to_string()),
+        ("u_cd", "32".to_string()),
+        ("bc", "31".to_string()),
+        ("bih", desk.height.to_string()),
+        ("biw", desk.width.to_string()),
+        ("brdim", brdim),
+        ("vis", "1".to_string()),
+        ("wgl", "true".to_string()),
+        ("ca_type", "image".to_string()),
+    ];
+    json!({
+        "params": pairs
+            .into_iter()
+            .map(|(key, value)| json!({ "key": key, "value": value }))
+            .collect::<Vec<_>>()
+    })
+}
+
+struct Desk {
+    width: i32,
+    height: i32,
+    avail_width: i32,
+    avail_height: i32,
+    offset_min: i32,
+}
+
+fn desktop() -> Desk {
+    #[cfg(windows)]
+    {
+        desktop_windows()
+    }
+    #[cfg(not(windows))]
+    {
+        Desk {
+            width: 1920,
+            height: 1080,
+            avail_width: 1920,
+            avail_height: 1040,
+            offset_min: 0,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn desktop_windows() -> Desk {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::System::Time::GetTimeZoneInformation;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SystemParametersInfoW, SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+
+    let width = unsafe { GetSystemMetrics(SM_CXSCREEN) }.max(1);
+    let height = unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1);
+    let mut work = RECT::default();
+    let have_work = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(&mut work as *mut RECT as *mut core::ffi::c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .is_ok();
+    let (avail_width, avail_height) = if have_work && work.right > work.left && work.bottom > work.top
+    {
+        (work.right - work.left, work.bottom - work.top)
+    } else {
+        (width, height)
+    };
+    let offset_min = unsafe {
+        let mut tz = windows::Win32::System::Time::TIME_ZONE_INFORMATION::default();
+        let kind = GetTimeZoneInformation(&mut tz);
+        // 2 is TIME_ZONE_ID_DAYLIGHT. Standard bias otherwise.
+        let extra = if kind == 2 {
+            tz.DaylightBias
+        } else {
+            tz.StandardBias
+        };
+        -(tz.Bias + extra)
+    };
+    Desk {
+        width,
+        height,
+        avail_width,
+        avail_height,
+        offset_min,
+    }
 }
 
 fn search_url(api_key: Option<&str>) -> String {
@@ -1675,17 +1866,44 @@ mod tests {
         );
         assert_eq!(url, format!("{SEARCH_URL}&key=AIzaFAKEKEY000"));
         let ctx = body["context"].as_object().expect("context");
-        assert_eq!(ctx.len(), 3);
         assert!(ctx.contains_key("client"));
         assert!(ctx.contains_key("user"));
         assert!(ctx.contains_key("request"));
+        assert!(ctx.contains_key("adSignalsInfo"));
         assert!(ctx.get("clickTracking").is_none());
         assert_eq!(ctx["client"]["visitorData"], "CgtFAKEVISITOR");
         assert_eq!(ctx["client"]["gl"], "NL");
-        assert_eq!(ctx["client"]["originalUrl"], "https://music.youtube.com/}");
+        assert_eq!(
+            ctx["client"]["originalUrl"],
+            "https://music.youtube.com/search?q=Ed+Sheeran+Barcelona"
+        );
+        assert_eq!(
+            ctx["client"]["musicAppInfo"]["webDisplayMode"],
+            "WEB_DISPLAY_MODE_BROWSER"
+        );
+        assert_eq!(ctx["client"]["applicationState"], "ACTIVE");
         assert_eq!(ctx["user"]["lockedSafetyMode"].as_bool(), Some(false));
         assert_eq!(ctx["request"]["useSsl"].as_bool(), Some(true));
+        assert!(ctx["request"]["internalExperimentFlags"].as_array().unwrap().is_empty());
+        let params = ctx["adSignalsInfo"]["params"].as_array().expect("ad params");
+        assert!(params.iter().any(|p| p["key"] == "flash" && p["value"] == "0"));
+        assert!(params.iter().any(|p| p["key"] == "ca_type" && p["value"] == "image"));
         assert_eq!(body["query"], "Ed Sheeran Barcelona");
+        assert_eq!(body["suggestStats"]["searchMethod"], "ENTER_KEY");
+        assert_eq!(body["suggestStats"]["clientName"], "youtube-music");
+        assert_eq!(body["suggestStats"]["originalQuery"], "Ed Sheeran Barcelona");
+        assert_eq!(body["inlineSettingStatus"], "INLINE_SETTING_STATUS_ON");
+        let (_, cont) = search_post(
+            homepage_search_context(html),
+            "1.2",
+            None,
+            None,
+            json!({ "continuation": "tok" }),
+        );
+        assert_eq!(cont["continuation"], "tok");
+        assert!(cont.get("suggestStats").is_none());
+        assert!(cont.get("inlineSettingStatus").is_none());
+        assert!(cont["context"].get("adSignalsInfo").is_some());
 
         let blank = "<html>login</html>";
         assert!(homepage_search_context(blank).is_none());
