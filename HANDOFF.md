@@ -6,11 +6,63 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
+### Search like the Music page
+
+The 2026-12-18 send is not the page's post. The keys match. The values do not, and `client.configInfo` is missing the cold and hot hashes the page copies on send. A same query string is not the same request. The result page will not match until the body does. This is the open search work. **Logged-in Music search** below is the part that already landed.
+
+**Work means the songs on this account's music.youtube.com mixed search are on JB2's payload, and the picker queues the catalog row.** Not one frozen JSON. Two JB2 posts a few seconds apart already differed, and `dt` in the ad signals changes every call. The client to copy is the signed-in page for this account (the cookies `just run` uses). A signed-out tab is a different client.
+
+Measured 2026-12-18, both video switches off. A 300-song stride through [`tests/hot100-monthly.jsonl`](tests/hot100-monthly.jsonl), on the homepage client before the send-time fill: 118 passed (39.3%), 8 wrong artist, 174 no catalog song, 0 search failed. That matches the 2026-12-17 full run under **Mixed search, then mark catalog** (1492/3870, 38.6%). Do not run either again to confirm the bug.
+
+A signed-out tab (consent wall, then music.youtube.com, `gl=NL`) searching `Dua Lipa Don't Start Now` showed official video `oygrmJFKYZY` at the top of the mixed page. The Songs chip's first row was catalog track `oNWW0D39moU`. That tab is not the target. JB2 signed in, same query, before the send-time fill: neither id was in the payload. The top card was Love Again, `IkL-RjXJLv0`. After the fill, one raw JSON contained `oNWW0D39moU` and not `oygrmJFKYZY`. The next post, seconds later, did not contain `oNWW0D39moU`, and [`typed_search`](src/server.rs) returned no song. Those posts were still not the page's body, so they do not show that an identical body comes back different.
+
+What that signed-out page actually sent, read off the page's own scripts (`aK`, `processContext`, `yg`, `getSearchboxStats`, flag `web_gcf_hashes_innertube`):
+
+- The homepage `ytcfg` `INNERTUBE_CONTEXT` is `client`, `user`, `request`, and `clickTracking`. No `adSignalsInfo`. No cold or hot hashes.
+- On send it clones that object, deletes `clickTracking`, and sets screen width and height, pixel density, `utcOffsetMinutes`, `userInterfaceTheme` (`vSa()`, measured `USER_INTERFACE_THEME_DARK`), `applicationState` `ACTIVE`, and `musicAppInfo` (`webDisplayMode` `WEB_DISPLAY_MODE_BROWSER`, pwa unknown, Play Store digital goods unsupported).
+- The same send copies `yt.gcf.config` `coldConfigData`, `coldHashData`, and `hotHashData` onto `client.configInfo`. Player `base.js` `Hoa()` / `ch()` produce them. They are not in the homepage context [`homepage_search_context`](src/ytplay/innertube.rs) keeps.
+- `yg()` adds `adSignalsInfo.params`. Values are strings. Order: `dt`, `flash` `0`, `frm` `0`, `u_tz`, `u_his`, `u_h`, `u_w`, `u_ah`, `u_aw`, `u_cd`, `bc`, `bih`, `biw`, `brdim`, `vis` `1`, `wgl` `true`, `ca_type` `image`. `bid` is omitted when empty.
+- A query also sends `suggestStats` from `getSearchboxStats("ENTER_KEY")` and `inlineSettingStatus` `INLINE_SETTING_STATUS_ON`. No Songs `params`.
+- The captured `suggestStats`: `clientName` `youtube-music`, `searchMethod` `ENTER_KEY`, `inputMethods` `["KEYBOARD"]`, `originalQuery`, `zeroPrefixEnabled` true, eight `availableSuggestions` of `{index, type: 0}` only (no suggestion text), `firstEditTimeMsec` and `lastEditTimeMsec` from `performance.now()` (tens of millions, not 0). No `assistedQueryInfo`.
+- The body on the wire was gzip. JB2 posts plain JSON through ureq and already gets a body back. Do not add gzip unless the signed-in capture shows the plain post is a different page.
+- That tab's `originalUrl` included `&cbrd=1` because it arrived through the consent redirect. Its `client` had the signed-out visitor, Chrome's user agent, `timeZone`, and `remoteHost`. Do not copy any of that onto the signed-in post.
+
+[`finish_search_body`](src/ytplay/innertube.rs) today: homepage `client` / `user` / `request`, `clickTracking` dropped, screen from this desktop, density 1, clock offset, dark theme, `applicationState` `ACTIVE`, `musicAppInfo`, `originalUrl` `https://music.youtube.com/search?q=` plus the form-urlencoded query, empty `internalExperimentFlags` and `consistencyTokenJars`, and [`ad_signals`](src/ytplay/innertube.rs) with `u_his` `"1"`, `u_cd` `"32"`, `bc` `"31"`, and a synthesized `brdim`. [`suggest_stats`](src/ytplay/innertube.rs) sends `availableSuggestions` `[]` and both edit times `0`. No cold or hot hashes. `bc` `31` was not read off a capture.
+
+**Capture one signed-in search, diff it, and send that body.**
+
+- Use this account. The WebView, or the cookies [`ensure_player_js`](src/ytplay/innertube.rs) already sends. Not a signed-out window. Search `Dua Lipa Don't Start Now` and `Ed Sheeran Barcelona`. Keep the request JSON (after gunzip) and the video ids on the first screen. Diff that JSON against `finish_search_body`. Every field the page sends and JB2 omits or invents is in this unit. The list below is the 2026-12-18 gap. The capture wins where it disagrees.
+- `coldConfigData`, `coldHashData`, and `hotHashData` go on `client.configInfo` the way the page does. Read them from the homepage HTML or the player script that GET already stores. Do not hardcode a captured hash. They rotate. Do not GET the homepage again once `player_js` is cached. Store whatever the hash needs beside the context on that same fetch, or compute it at send from the script already in memory. If the values are JSON on the page, parse that. Do not add a JS dependency for a blob that is already text. Do not log `configInfo`.
+- `suggestStats` is whatever that signed-in Enter search attaches. The empty list and the `0` edit times are not a measured Enter. `!sr` has no suggestion box. If the capture sends the open list (`{index, type}` only) and real edit times, get that list the way the page does. Do not invent suggestion strings. If a fresh Enter on the signed-in page sends an empty list, keep the empty list and write that here. Do not leave the edit times at `0` when the capture has real ones.
+- Replace the assumed ad values (`u_his`, `u_cd`, `bc`, `brdim`) with the capture. `dt` stays the time of the send. `bid` stays off when the page has none. Keep the page's param order.
+- `originalUrl` is the signed-in search URL. Add `&cbrd=1` only when that capture has it.
+- Headers stay: `UA_WEB`, `X-Goog-Api-Format-Version: 2`, cookies, SAPISIDHASH, Music Origin, `X-Goog-Visitor-Id` from `VISITOR_INFO1_LIVE`. That header is not `client.visitorData`. The homepage `client` stays the one [`homepage_search_context`](src/ytplay/innertube.rs) stored, including `visitorData`. Send-time fields fill on top. They do not replace that client with the signed-out tab.
+- Prove those two queries before any Hot 100 run. JB2's raw JSON contains the video ids on the signed-in site's first screen. `Ed Sheeran Barcelona` includes `RCu_OEquSEk` on the row that shows a play count (77 million listens on this account, 2026-12-18). A card that is only `Song • Ed Sheeran • 3:12` is still the wrong page. Both switches off. Do not change [`search_decision`](src/ytm/parse.rs) unless that payload contains the song and the picker drops it. Stop there. The miss is then the picker, and it gets its own item. Do not change the picker in this unit.
+
+**Files:** [`finish_search_body`](src/ytplay/innertube.rs), [`suggest_stats`](src/ytplay/innertube.rs), [`ad_signals`](src/ytplay/innertube.rs), [`ensure_player_js`](src/ytplay/innertube.rs), [`homepage_search_context`](src/ytplay/innertube.rs). The search sentences in [`docs/md/youtube.md`](docs/md/youtube.md), [`docs/md/requests.md`](docs/md/requests.md), [`docs/md/internal-player.md`](docs/md/internal-player.md), and the landed paragraph under **Logged-in Music search**. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`Innertube::web_remix`](src/ytplay/innertube.rs). Not [`App::typed_search`](src/server.rs) or [`App::search`](src/server.rs). Not [`post_innertube_browse`](src/ytm/mod.rs). Not the two video switches. Not a Songs `params`.
+
+**Tests:** `cargo test` warning-clean. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Extend [`homepage_context_is_the_search_body`](src/ytplay/innertube.rs). A fixture that supplies the three hash fields posts them on `client.configInfo`. A fixture without them does not invent hashes. Fake hash strings only. No live GET in the test. Do not log `visitorData`, `rolloutToken`, `deviceExperimentId`, `configInfo`, or the key. Do not start `hot100_mixed_search_picks_the_chart_artist`. If it is run anyway, delete `target/hot100-10y-results.jsonl` first, and do not pass `--exact`.
+
+**Done when:** the test posts the hash fields, `cargo test` is warning-clean, the docs describe this send, and a signed-in check shows JB2's payload contains the site's first-screen ids for both queries, including `RCu_OEquSEk` with a play count. Meat Bag live check, after a restart, both switches off: `!sr Ed Sheeran Barcelona` queues that id from the play-count row.
+
+Rejected. Do not bring these back:
+
+- Copying the signed-out tab's `client`, visitor, user agent, or `&cbrd=1`
+- Hardcoding cold or hot hashes from one capture
+- Calling the post done because the keys match while suggestions are empty, edit times are `0`, and the hashes are absent
+- Gzip, a new header, or a Songs `params` without a capture that shows it changes the page
+- Fetching the homepage again on every search, or when `player_js` is already cached
+- Replacing the signed-in homepage `client` with a rebuilt name, version, `hl`, and `gl`
+- Changing [`search_decision`](src/ytm/parse.rs), the score weights, or the two video switches in this unit
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+- Running the 3870-song test to see if the post worked
+- Logging `visitorData`, `rolloutToken`, `deviceExperimentId`, `configInfo`, or the API key
+
 ### Logged-in Music search
 
-Landed 2026-12-18. Search posts the homepage Innertube context (`client`, `user`, `request`) plus the fields the Music page adds on send (screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`) and its API key, stored on the Music homepage GET. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. Meat Bag live check still owed: restart, both video switches off, `!sr Ed Sheeran Barcelona` queues `RCu_OEquSEk` from the row that shows a play count. A bare `Song • Ed Sheeran • 3:12` card means the POST is still the four-field client.
+Landed 2026-12-18. This is not the finished search. It stored the homepage Innertube context and a partial send-time fill. The values are stand-ins, and the cold and hot hashes are missing. **Search like the Music page** is the rest. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. The live check in that item is still owed.
 
-**The page on screen is the homepage `INNERTUBE_CONTEXT`. Search posts that `client`, `user`, and `request`.**
+**This unit posts the homepage `INNERTUBE_CONTEXT` (`client`, `user`, `request`) plus screen, clock, `musicAppInfo`, `adSignalsInfo`, `suggestStats`, and `inlineSettingStatus`. That fill is not the page's send.**
 
 [`Innertube::search`](src/ytplay/innertube.rs) and [`Innertube::search_continuation`](src/ytplay/innertube.rs) both call [`search_body`](src/ytplay/innertube.rs). That builds [`search_context`](src/ytplay/innertube.rs): `clientName` `WEB_REMIX`, `clientVersion`, `hl`, and `gl` when the homepage had one. [`SEARCH_URL`](src/ytplay/innertube.rs) is `https://music.youtube.com/youtubei/v1/search?prettyPrint=false` with no key. [`post_json`](src/ytplay/innertube.rs) already sends `UA_WEB`, `X-Goog-Api-Format-Version: 2`, and [`attach_cookie`](src/ytplay/innertube.rs) → [`attach_innertube`](src/ytplay/session.rs): cookies, SAPISIDHASH, Music Origin, and `X-Goog-Visitor-Id` from the `VISITOR_INFO1_LIVE` cookie. That header is not `client.visitorData`. Leave those headers.
 
@@ -20,10 +72,10 @@ Landed 2026-12-18. Search posts the homepage Innertube context (`client`, `user`
 
 On this session (2026-12-18) the homepage context client is `hl=en`, `gl=NL`, `clientName` `WEB_REMIX`, `clientVersion` `1.20261213.16.00`, plus `visitorData`, `deviceExperimentId`, `rolloutToken`, `configInfo`, browser, OS, platform, and `originalUrl`. The context also has `user.lockedSafetyMode` and `request.useSsl`. The same HTML has `INNERTUBE_API_KEY`. Those token values stay out of the repo, the tests, and the log. Ed Sheeran, Barcelona, `RCu_OEquSEk`, is the front song on music.youtube.com for this account (77 million listens). A four-field `typed_search` of `Ed Sheeran Barcelona`, both video switches off, returned no catalog song. A later call with that same client returned the id, card text `Song • Ed Sheeran • 3:12`, no play count. [`search_decision`](src/ytm/parse.rs) takes that id when the row is on the payload. The miss is the POST. The same client on the 32 Ed Sheeran Hot 100 rows: 21 pass, 1 wrong artist (Eraser by Calming Cadence), 10 with no catalog song (New Man, Supermarket Flowers, How Would You Feel (Paean), Barcelona, I Don't Care, Beautiful People, Antisocial, Best Part Of Me, Shivers, The Joker And The Queen). Four of the passes are Ed Sheeran acoustics. That is measured. Do not run it again to confirm the bug.
 
-**Store the homepage context on the GET that already runs, and post that `client`, `user`, and `request`.**
+**Landed.** The homepage context is stored on the GET that already runs, and search posts that `client`, `user`, and `request`. Do not redo this list. The send-time values are the stand-ins **Search like the Music page** replaces.
 
 - Parse the first `"INNERTUBE_CONTEXT":` object. Walk braces, skip JSON strings, then `serde_json`. A wider copy of the 180-character locale window is not the object. Keep [`music_page_locale`](src/ytplay/innertube.rs) for the fallback.
-- From that object keep `client`, `user`, and `request`. Send `client` as the page wrote it, including `visitorData`. `clickTracking` stays off. On send, add the fields the Music page adds: screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`.
+- From that object keep `client`, `user`, and `request`. Send `client` as the page wrote it, including `visitorData`. `clickTracking` stays off. The fill that landed adds screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`, with local stand-ins. That is not the page's send.
 - Store it in [`ensure_player_js`](src/ytplay/innertube.rs) next to version and locale, including when the script GET fails. [`Innertube::new`](src/ytplay/innertube.rs) grows that slot. The `player_js` early return stays, so a later search does not GET again.
 - No object, or the parse fails: [`search_context`](src/ytplay/innertube.rs) as it is now. Search still runs.
 - `INNERTUBE_API_KEY` is a quoted string on that same HTML, not a field inside the context. Store it beside the context. Append `&key=` to [`SEARCH_URL`](src/ytplay/innertube.rs) when it is present. Missing or empty: the URL unchanged. [`POT_API_KEY`](src/ytplay/innertube.rs) belongs to `mint_gvs_pot`. It is not this key.
