@@ -3918,14 +3918,60 @@ mod tests {
         assert_eq!(trace["rows"].as_array().expect("rows").len(), 2);
     }
 
+    /// Unset or blank keeps `stored`. `0` and `1` override this run.
+    fn hot100_flag(raw: Option<&str>, stored: bool) -> Result<bool, String> {
+        match raw.map(str::trim).filter(|text| !text.is_empty()) {
+            None => Ok(stored),
+            Some("0") => Ok(false),
+            Some("1") => Ok(true),
+            Some(other) => Err(format!("hot100 flag must be 0 or 1, got {other}")),
+        }
+    }
+
+    /// Unset or blank is one second. Anything else is a whole number of seconds.
+    fn hot100_delay_secs(raw: Option<&str>) -> Result<u64, String> {
+        match raw.map(str::trim).filter(|text| !text.is_empty()) {
+            None => Ok(1),
+            Some(text) => text.parse().map_err(|_| {
+                format!("HOT100_DELAY_SECS must be a whole number of seconds, got {text}")
+            }),
+        }
+    }
+
+    /// A set env path, relative to the repo root unless it is already absolute.
+    fn hot100_env_path(root: &std::path::Path, key: &str, default_rel: &str) -> std::path::PathBuf {
+        match std::env::var(key) {
+            Ok(value) if !value.trim().is_empty() => {
+                let path = std::path::PathBuf::from(value.trim());
+                if path.is_absolute() {
+                    path
+                } else {
+                    root.join(path)
+                }
+            }
+            _ => root.join(default_rel),
+        }
+    }
+
+    #[test]
+    fn hot100_flag_keeps_stored_unless_zero_or_one() {
+        assert_eq!(hot100_flag(None, true).unwrap(), true);
+        assert_eq!(hot100_flag(Some(""), true).unwrap(), true);
+        assert_eq!(hot100_flag(Some("0"), true).unwrap(), false);
+        assert_eq!(hot100_flag(Some("1"), false).unwrap(), true);
+        assert!(hot100_flag(Some("yes"), false).is_err());
+    }
+
     /// Benchmark. Not part of `cargo test`. Source note: `tests/hot100-monthly.md`.
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
     /// Duplicate headliner and title rows are removed. The earliest chart date stays.
-    /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
-    /// the same session as `just run`. Run with `--ignored`.
-    /// Each row is appended to `target/hot100-10y-results.jsonl`. A row already there
-    /// is not searched again. Delete that file to start over. A live search waits one
-    /// second so a full chart run does not trip YouTube's rate limit.
+    /// The list is `tests/hot100-monthly.jsonl` unless `HOT100_LIST` is set.
+    /// Uses `typed_search` and `dev/jb2.sqlite`, the same session as `just run`.
+    /// Run with `just hot100`. Stop that server first. `HOT100_OFFICIAL` and
+    /// `HOT100_USER` are `0` or `1`. Unset keeps the sqlite flags.
+    /// Results append to `target/hot100-10y-results.jsonl` unless `HOT100_RESULTS`
+    /// is set. A row already there is not searched again. A live search waits
+    /// `HOT100_DELAY_SECS` (default 1) so a chart run does not trip YouTube's rate limit.
     #[ignore = "live benchmark, 3870 YouTube searches"]
     #[test]
     fn hot100_mixed_search_picks_the_chart_artist() {
@@ -3959,7 +4005,7 @@ mod tests {
             total
         }
 
-        fn report(by_year: &std::collections::BTreeMap<String, [u32; 4]>) -> String {
+        fn report(by_year: &std::collections::BTreeMap<String, [u32; 4]>, results: &str) -> String {
             let total = totals(by_year);
             let mut lines = vec![format!(
                 "{} songs: {} passed, {} wrong artist, {} no catalog song, {} search failed",
@@ -3972,13 +4018,18 @@ mod tests {
                     row[0], row[1], row[2], row[3]
                 ));
             }
-            lines.push("results: target/hot100-10y-results.jsonl".to_string());
+            lines.push(format!("results: {results}"));
             lines.join("\n")
         }
 
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let list = std::fs::read_to_string(root.join("tests").join("hot100-monthly.jsonl"))
-            .expect("tests/hot100-monthly.jsonl");
+        let list_is_default = std::env::var("HOT100_LIST")
+            .ok()
+            .map(|value| value.trim().is_empty())
+            .unwrap_or(true);
+        let list_path = hot100_env_path(&root, "HOT100_LIST", "tests/hot100-monthly.jsonl");
+        let list = std::fs::read_to_string(&list_path)
+            .unwrap_or_else(|err| panic!("{}: {err}", list_path.display()));
         let mut charts = Vec::new();
         for (n, line) in list.lines().enumerate() {
             if line.is_empty() {
@@ -3993,9 +4044,19 @@ mod tests {
                 row["title"].as_str().expect("title").to_string(),
             ));
         }
-        assert_eq!(charts.len(), 3_870, "one row per headliner and title");
+        if list_is_default {
+            assert_eq!(charts.len(), 3_870, "one row per headliner and title");
+        } else {
+            assert!(!charts.is_empty(), "hot 100 list is empty");
+        }
 
-        let results_path = root.join("target").join("hot100-10y-results.jsonl");
+        let results_path =
+            hot100_env_path(&root, "HOT100_RESULTS", "target/hot100-10y-results.jsonl");
+        let results_label = results_path
+            .strip_prefix(&root)
+            .unwrap_or(results_path.as_path())
+            .to_string_lossy()
+            .replace('\\', "/");
         std::fs::create_dir_all(results_path.parent().expect("target")).expect("target");
         let mut saved: std::collections::HashMap<(String, u8), String> =
             std::collections::HashMap::new();
@@ -4048,16 +4109,26 @@ mod tests {
             crate::ytplay::session::snapshot().signed_in,
             "dev/youtube.cookies is not a signed-in YouTube session"
         );
-        let allow_official_video = app
-            .store
-            .get()
-            .map(|cfg| cfg.allow_official_video)
-            .unwrap_or(false);
-        let allow_user_video = app
-            .store
-            .get()
-            .map(|cfg| cfg.allow_user_video)
-            .unwrap_or(false);
+        let cfg = app.store.get().ok();
+        let official_env = std::env::var("HOT100_OFFICIAL").ok();
+        let user_env = std::env::var("HOT100_USER").ok();
+        let delay_env = std::env::var("HOT100_DELAY_SECS").ok();
+        let allow_official_video = hot100_flag(
+            official_env.as_deref(),
+            cfg.as_ref()
+                .map(|cfg| cfg.allow_official_video)
+                .unwrap_or(false),
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
+        let allow_user_video = hot100_flag(
+            user_env.as_deref(),
+            cfg.as_ref()
+                .map(|cfg| cfg.allow_user_video)
+                .unwrap_or(false),
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
+        let delay_secs =
+            hot100_delay_secs(delay_env.as_deref()).unwrap_or_else(|err| panic!("{err}"));
         let mut by_year: std::collections::BTreeMap<String, [u32; 4]> =
             std::collections::BTreeMap::new();
         let mut last_year = String::new();
@@ -4139,7 +4210,9 @@ mod tests {
                 out.flush().expect("flush result");
                 let owned = kind.to_string();
                 saved.insert(key, owned.clone());
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                if delay_secs > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(delay_secs));
+                }
                 owned
             };
             tally(&mut by_year, year, &kind);
@@ -4154,7 +4227,7 @@ mod tests {
                 );
             }
         }
-        let summary = report(&by_year);
+        let summary = report(&by_year, &results_label);
         eprintln!("{summary}");
         let total = totals(&by_year);
         let missed = total[1] + total[2] + total[3];

@@ -52,6 +52,39 @@ screenshots:
 test:
     cargo test
 
+# Hot 100 search on the dev session. n=0 is the full list
+hot100 *args='':
+    $n = '0'; $official = ''; $user = ''; $seed = '1'; $delay = '1'; $fresh = '0'; \
+    if ('{{args}}' -ne '') { \
+      foreach ($arg in -split '{{args}}') { \
+        if ($arg -match '^(n|official|user|seed|delay|fresh)=(.*)$') { \
+          Set-Variable -Name $Matches[1] -Value $Matches[2] \
+        } else { \
+          Write-Error "unknown hot100 option '$arg'. use n=20 official=0|1 user=0|1 seed=1 delay=1 fresh=0|1"; \
+          exit 1 \
+        } \
+      } \
+    }; \
+    if (-not (Test-Path -LiteralPath 'dev\jb2.sqlite')) { Write-Error 'missing dev/jb2.sqlite. just copy-dev or just run, then stop the server'; exit 1 }; \
+    if (-not (Test-Path -LiteralPath 'dev\youtube.cookies')) { Write-Error 'dev/youtube.cookies is missing. log in with just run, then stop the server'; exit 1 }; \
+    $env:HOT100_DELAY_SECS = $delay; \
+    if ($official -ne '') { $env:HOT100_OFFICIAL = $official } else { Remove-Item Env:HOT100_OFFICIAL -ErrorAction SilentlyContinue }; \
+    if ($user -ne '') { $env:HOT100_USER = $user } else { Remove-Item Env:HOT100_USER -ErrorAction SilentlyContinue }; \
+    if ($n -eq '0') { \
+      Remove-Item Env:HOT100_LIST -ErrorAction SilentlyContinue; \
+      $results = 'target\hot100-10y-results.jsonl' \
+    } else { \
+      & .\scripts\hot100-sample.ps1 -Count $n -Seed $seed; \
+      if (-not $?) { exit 1 }; \
+      $env:HOT100_LIST = 'target\hot100-sample.jsonl'; \
+      $results = 'target\hot100-sample-results.jsonl' \
+    }; \
+    $env:HOT100_RESULTS = $results; \
+    if ($fresh -eq '1' -and (Test-Path -LiteralPath $results)) { Remove-Item -LiteralPath $results -Force }; \
+    Write-Host "hot100 n=$n seed=$seed delay=${delay}s fresh=$fresh official=$official user=$user -> $results"; \
+    cargo test --release hot100_mixed_search_picks_the_chart_artist -- --ignored --nocapture; \
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 # cargo fmt
 fmt:
     cargo fmt
