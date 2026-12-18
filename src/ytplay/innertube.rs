@@ -305,35 +305,17 @@ impl Innertube {
         self.ensure_player_js();
     }
 
-    /// The Music search tab for this signed-in session. Same GET as the
-    /// browser: `https://music.youtube.com/search?q=…`. No Songs chip.
-    /// Continuation still posts the homepage context.
+    /// Mixed page: query only, no Songs chip. Posts the homepage Innertube
+    /// context (`client`, `user`, `request`) and that page's API key, same
+    /// as the Music web client. No page yet: `hl=en` and no `gl`.
+    /// The player context still sends `gl=US`.
     pub fn search(&self, query: &str) -> Result<Value, String> {
-        self.ensure_player_js();
-        if let Some(page) = self.get_search_page(query) {
-            crate::log("search: page");
-            return Ok(page);
-        }
         self.search_body(json!({ "query": query }))
     }
 
-    /// Next page of a mixed search. Same context as [`search`], continuation instead of `query`.
+    /// Next page of a mixed search. Same POST as [`search`], continuation instead of `query`.
     pub fn search_continuation(&self, continuation: &str) -> Result<Value, String> {
         self.search_body(json!({ "continuation": continuation }))
-    }
-
-    fn get_search_page(&self, query: &str) -> Option<Value> {
-        let url = format!("https://music.youtube.com/search?q={}", encode_query(query));
-        let resp = attach_cookie(
-            ureq::get(&url)
-                .set("User-Agent", UA_WEB)
-                .set("Accept-Language", "en")
-                .timeout(Duration::from_secs(15)),
-        )
-        .call()
-        .ok()?;
-        let text = resp.into_string().ok()?;
-        search_html_payload(&text)
     }
 
     fn search_body(&self, extra: Value) -> Result<Value, String> {
@@ -1413,82 +1395,6 @@ fn hide_api_key(err: String, api_key: Option<&str>) -> String {
     err.replace(&format!("key={api_key}"), "key=")
 }
 
-/// Space as `+`, same as the Music search URL the browser loads.
-fn encode_query(query: &str) -> String {
-    let mut out = String::new();
-    for b in query.as_bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(*b as char);
-            }
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
-
-/// The `initialData.push` blob for `path: '/search'`. That is the tab.
-fn search_html_payload(html: &str) -> Option<Value> {
-    let at = html
-        .find(r"path: '\/search'")
-        .or_else(|| html.find("path: '/search'"))?;
-    let data_at = html[at..].find("data: '")?;
-    let rest = &html[at + data_at + "data: ".len()..];
-    let raw = js_single_quoted(rest)?;
-    serde_json::from_str(&raw).ok()
-}
-
-/// JS single-quoted string. Music escapes the JSON as `\x7b` / `\x22`.
-/// Those `\x` bytes are UTF-8, not Latin-1.
-fn js_single_quoted(s: &str) -> Option<String> {
-    let rest = s.strip_prefix('\'')?;
-    let bytes = rest.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\'' => return String::from_utf8(out).ok(),
-            b'\\' => {
-                let next = bytes.get(i + 1)?;
-                match next {
-                    b'x' => {
-                        let hex = rest.get(i + 2..i + 4)?;
-                        out.push(u8::from_str_radix(hex, 16).ok()?);
-                        i += 4;
-                    }
-                    b'u' => {
-                        let hex = rest.get(i + 2..i + 6)?;
-                        let n = u32::from_str_radix(hex, 16).ok()?;
-                        let ch = char::from_u32(n)?;
-                        let mut buf = [0u8; 4];
-                        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-                        i += 6;
-                    }
-                    b'n' => {
-                        out.push(b'\n');
-                        i += 2;
-                    }
-                    b't' => {
-                        out.push(b'\t');
-                        i += 2;
-                    }
-                    b'\\' | b'\'' | b'"' | b'/' => {
-                        out.push(*next);
-                        i += 2;
-                    }
-                    _ => return None,
-                }
-            }
-            b => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    None
-}
-
 /// First `"INNERTUBE_CONTEXT":` object. Keeps `client`, `user`, and `request`.
 /// A wider copy of the 180-character locale window is not this object.
 fn homepage_search_context(html: &str) -> Option<Value> {
@@ -1798,31 +1704,6 @@ mod tests {
             format!("{SEARCH_URL}&key=: status code 403")
         );
         assert_eq!(hide_api_key("plain miss".into(), None), "plain miss");
-    }
-
-    #[test]
-    fn search_html_payload_is_the_tab() {
-        let json = json!({"videoId":"K0WAS1pyocY"}).to_string();
-        let mut html = String::from(r"path: '\/search', data: '");
-        for b in json.as_bytes() {
-            html.push_str(&format!("\\x{b:02x}"));
-        }
-        html.push_str("',");
-        let page = search_html_payload(&html).expect("blob");
-        assert_eq!(page["videoId"], "K0WAS1pyocY");
-        assert!(search_html_payload("<html></html>").is_none());
-        assert_eq!(encode_query("Ed Sheeran Galway Girl"), "Ed+Sheeran+Galway+Girl");
-        // `•` is UTF-8 `\xe2\x80\xa2`. Latin-1 would turn it into three chars.
-        let bullet = json!({"byline": "Song • Ed Sheeran"}).to_string();
-        let mut html = String::from(r"path: '\/search', data: '");
-        for b in bullet.as_bytes() {
-            html.push_str(&format!("\\x{b:02x}"));
-        }
-        html.push_str("',");
-        assert_eq!(
-            search_html_payload(&html).expect("bullet")["byline"],
-            "Song • Ed Sheeran"
-        );
     }
 
     #[test]
