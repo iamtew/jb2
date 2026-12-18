@@ -1440,46 +1440,48 @@ fn search_html_payload(html: &str) -> Option<Value> {
 }
 
 /// JS single-quoted string. Music escapes the JSON as `\x7b` / `\x22`.
+/// Those `\x` bytes are UTF-8, not Latin-1.
 fn js_single_quoted(s: &str) -> Option<String> {
     let rest = s.strip_prefix('\'')?;
     let bytes = rest.as_bytes();
-    let mut out = String::new();
+    let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'\'' => return Some(out),
+            b'\'' => return String::from_utf8(out).ok(),
             b'\\' => {
                 let next = bytes.get(i + 1)?;
                 match next {
                     b'x' => {
                         let hex = rest.get(i + 2..i + 4)?;
-                        let n = u8::from_str_radix(hex, 16).ok()?;
-                        out.push(n as char);
+                        out.push(u8::from_str_radix(hex, 16).ok()?);
                         i += 4;
                     }
                     b'u' => {
                         let hex = rest.get(i + 2..i + 6)?;
                         let n = u32::from_str_radix(hex, 16).ok()?;
-                        out.push(char::from_u32(n)?);
+                        let ch = char::from_u32(n)?;
+                        let mut buf = [0u8; 4];
+                        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
                         i += 6;
                     }
                     b'n' => {
-                        out.push('\n');
+                        out.push(b'\n');
                         i += 2;
                     }
                     b't' => {
-                        out.push('\t');
+                        out.push(b'\t');
                         i += 2;
                     }
                     b'\\' | b'\'' | b'"' | b'/' => {
-                        out.push(*next as char);
+                        out.push(*next);
                         i += 2;
                     }
                     _ => return None,
                 }
             }
             b => {
-                out.push(b as char);
+                out.push(b);
                 i += 1;
             }
         }
@@ -1810,6 +1812,17 @@ mod tests {
         assert_eq!(page["videoId"], "K0WAS1pyocY");
         assert!(search_html_payload("<html></html>").is_none());
         assert_eq!(encode_query("Ed Sheeran Galway Girl"), "Ed+Sheeran+Galway+Girl");
+        // `•` is UTF-8 `\xe2\x80\xa2`. Latin-1 would turn it into three chars.
+        let bullet = json!({"byline": "Song • Ed Sheeran"}).to_string();
+        let mut html = String::from(r"path: '\/search', data: '");
+        for b in bullet.as_bytes() {
+            html.push_str(&format!("\\x{b:02x}"));
+        }
+        html.push_str("',");
+        assert_eq!(
+            search_html_payload(&html).expect("bullet")["byline"],
+            "Song • Ed Sheeran"
+        );
     }
 
     #[test]
