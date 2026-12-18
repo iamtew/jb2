@@ -1249,7 +1249,22 @@ fn song_title_text(title: &str) -> String {
     out
 }
 
-/// The cleaned title is words the person typed. Words left over have to be the artist.
+fn without_parens(title: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for ch in title.chars() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Words outside parentheses are the song. A subtitle in parentheses is not a
+/// different song. Words that are the title itself still have to be in the query.
 fn is_this_song(query: &str, title: &str, artist: &str) -> bool {
     let title_norm = normalize_match_text(title);
     let artist_norm = normalize_match_text(artist);
@@ -1261,7 +1276,13 @@ fn is_this_song(query: &str, title: &str, artist: &str) -> bool {
         return false;
     }
     let query_tokens = significant_query_tokens(&normalize_match_text(query));
-    let title_tokens = significant_query_tokens(&cleaned);
+    let core = normalize_match_text(&without_parens(strip_live_suffix(title)));
+    let core_tokens = significant_query_tokens(&core);
+    let title_tokens = if core_tokens.is_empty() {
+        significant_query_tokens(&cleaned)
+    } else {
+        core_tokens
+    };
     let query_words: HashSet<&str> = query_tokens.iter().map(String::as_str).collect();
     if title_tokens
         .iter()
@@ -3811,6 +3832,37 @@ mod tests {
     }
 
     #[test]
+    fn soundtrack_subtitle_is_still_the_song() {
+        let soundtrack = song_row(
+            "vegas",
+            "Vegas (From the Original Motion Picture Soundtrack ELVIS)",
+            "Doja Cat",
+        );
+        let page = json!([
+            soundtrack.clone(),
+            song_row("other", "Agora Hills", "Doja Cat"),
+            song_row("tango", "I Ain't Worried (Tango 32)", "DJ Zavodnov"),
+            song_row("real", "I Ain't Worried", "OneRepublic"),
+        ]);
+        let (id, lookup) = search_decision(&page, "doja cat vegas", false, false)
+            .0
+            .expect("vegas");
+        assert_eq!(id, "vegas");
+        assert_eq!(lookup.artist, "Doja Cat");
+        assert!(!needs_another_page("doja cat vegas", &json!([soundtrack])));
+
+        let (id, lookup) = search_decision(&page, "onerepublic i ain't worried", false, false)
+            .0
+            .expect("one republic");
+        assert_eq!(id, "real");
+        assert_eq!(lookup.artist, "OneRepublic");
+        let tango_only = json!([song_row("tango", "I Ain't Worried (Tango 32)", "DJ Zavodnov")]);
+        assert!(search_decision(&tango_only, "onerepublic i ain't worried", false, false)
+            .0
+            .is_none());
+    }
+
+    #[test]
     fn title_only_hit_does_not_ask_for_another_page() {
         let aqua = song_row("za3gK5IqW1w", "Barbie Girl", "Aqua");
         assert!(!needs_another_page("barbie girl", &json!([aqua])));
@@ -3866,14 +3918,15 @@ mod tests {
         assert_eq!(trace["rows"].as_array().expect("rows").len(), 2);
     }
 
+    /// Benchmark. Not part of `cargo test`. Source note: `tests/hot100-monthly.md`.
     /// One Billboard Hot 100 per month, January 2017 through December 2026.
     /// Duplicate headliner and title rows are removed. The earliest chart date stays.
     /// The list is `tests/hot100-monthly.jsonl`. Uses `typed_search` and `dev/jb2.sqlite`,
-    /// the same session as `just run`. Not part of `cargo test`. Run with `--ignored`.
+    /// the same session as `just run`. Run with `--ignored`.
     /// Each row is appended to `target/hot100-10y-results.jsonl`. A row already there
     /// is not searched again. Delete that file to start over. A live search waits one
     /// second so a full chart run does not trip YouTube's rate limit.
-    #[ignore]
+    #[ignore = "live benchmark, 3870 YouTube searches"]
     #[test]
     fn hot100_mixed_search_picks_the_chart_artist() {
         use std::io::Write;
