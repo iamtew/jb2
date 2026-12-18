@@ -1424,11 +1424,15 @@ fn innertube_api_key(html: &str) -> Option<String> {
     if key.is_empty() { None } else { Some(key.to_string()) }
 }
 
-/// Object that starts at the first `{` after `marker`. Skips braces inside JSON strings.
+/// Object that is the value of `marker`. A later `{` is not this value.
+/// Skips braces inside JSON strings.
 fn json_object_after<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
     let at = html.find(marker)? + marker.len();
     let rest = html.get(at..)?;
     let open = rest.find('{')?;
+    if !rest[..open].trim().is_empty() {
+        return None;
+    }
     let bytes = rest.as_bytes();
     let mut depth = 0i32;
     let mut in_str = false;
@@ -1684,6 +1688,8 @@ mod tests {
 
         let blank = "<html>login</html>";
         assert!(homepage_search_context(blank).is_none());
+        let later = r#""INNERTUBE_CONTEXT":null,{"client":{"visitorData":"CgtNOTTHIS"},"user":{},"request":{}}"#;
+        assert!(homepage_search_context(later).is_none());
         assert!(innertube_api_key(blank).is_none());
         let (url, body) = search_post(None, "1.2", None, None, json!({ "query": "x" }));
         assert_eq!(url.as_str(), SEARCH_URL);
