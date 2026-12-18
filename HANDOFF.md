@@ -6,6 +6,49 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
+### Logged-in Music search
+
+Not built. Spec for a side chat. Read this section and implement it. The miss is already pinned down here. One concern, then commit. Do not push.
+
+**Search posts a four-field client. The page on screen is the homepage `INNERTUBE_CONTEXT` for this signed-in session.**
+
+[`Innertube::search`](src/ytplay/innertube.rs) and [`Innertube::search_continuation`](src/ytplay/innertube.rs) both call [`search_body`](src/ytplay/innertube.rs). That builds [`search_context`](src/ytplay/innertube.rs): `clientName` `WEB_REMIX`, `clientVersion`, `hl`, and `gl` when the homepage had one. [`SEARCH_URL`](src/ytplay/innertube.rs) is `https://music.youtube.com/youtubei/v1/search?prettyPrint=false` with no key. [`post_json`](src/ytplay/innertube.rs) already sends `UA_WEB`, `X-Goog-Api-Format-Version: 2`, and [`attach_cookie`](src/ytplay/innertube.rs) → [`attach_innertube`](src/ytplay/session.rs): cookies, SAPISIDHASH, Music Origin, and `X-Goog-Visitor-Id` from the `VISITOR_INFO1_LIVE` cookie. That header is not `client.visitorData`. Leave those headers.
+
+[`ensure_player_js`](src/ytplay/innertube.rs) GETs `https://music.youtube.com/` with those cookies (`Accept-Language: en`, 15s). On that HTML it stores [`extract_client_version`](src/ytplay/innertube.rs) and [`music_page_locale`](src/ytplay/innertube.rs), then fetches the player script. Version and locale are stored before that script GET, and they stay when it fails. Once `player_js` is set, the next call returns there and does not GET the homepage again. [`music_page_locale`](src/ytplay/innertube.rs) only reads 180 characters after `"INNERTUBE_CONTEXT":` and keeps `hl` and `gl`. The rest of the object is dropped. Fallback today, and still the fallback when the page has no context: `hl=en` and no `gl`. [`CLIENT_VER`](src/ytplay/innertube.rs) `1.20250409.01.00` is the version when the page has none. [`Innertube::web_remix`](src/ytplay/innertube.rs) stays `gl=US` for the player. [`post_innertube_browse`](src/ytm/mod.rs) stays `gl=US` for album, playlist, and artist pages. [`refresh_account`](src/ytplay/session.rs) stays the short client.
+
+`search_body` is the only search POST. [`Hub::search`](src/ytplay/mod.rs) and [`Hub::search_continuation`](src/ytplay/mod.rs) call it. [`App::typed_search`](src/server.rs) is chat `!sr`, the dock field, and a Spotify link, including the one continuation page. [`App::search`](src/server.rs) (`GET /cmd/jb/search`) lists the same first page. Both follow this change. Do not edit either function.
+
+On this session (2026-12-18) the homepage context client is `hl=en`, `gl=NL`, `clientName` `WEB_REMIX`, `clientVersion` `1.20261213.16.00`, plus `visitorData`, `deviceExperimentId`, `rolloutToken`, `configInfo`, browser, OS, platform, and `originalUrl`. The context also has `user.lockedSafetyMode` and `request.useSsl`. The same HTML has `INNERTUBE_API_KEY`. Those token values stay out of the repo, the tests, and the log. Ed Sheeran, Barcelona, `RCu_OEquSEk`, is the front song on music.youtube.com for this account (77 million listens). A four-field `typed_search` of `Ed Sheeran Barcelona`, both video switches off, returned no catalog song. A later call with that same client returned the id, card text `Song • Ed Sheeran • 3:12`, no play count. [`search_decision`](src/ytm/parse.rs) takes that id when the row is on the payload. The miss is the POST. The same client on the 32 Ed Sheeran Hot 100 rows: 21 pass, 1 wrong artist (Eraser by Calming Cadence), 10 with no catalog song (New Man, Supermarket Flowers, How Would You Feel (Paean), Barcelona, I Don't Care, Beautiful People, Antisocial, Best Part Of Me, Shivers, The Joker And The Queen). Four of the passes are Ed Sheeran acoustics. That is measured. Do not run it again to confirm the bug.
+
+**Store the homepage context on the GET that already runs, and post that `client`, `user`, and `request`.**
+
+- Parse the first `"INNERTUBE_CONTEXT":` object. Walk braces, skip JSON strings, then `serde_json`. A wider copy of the 180-character locale window is not the object. Keep [`music_page_locale`](src/ytplay/innertube.rs) for the fallback.
+- From that object keep `client`, `user`, and `request`. Send `client` as the page wrote it, including `visitorData`. Drop any other key on the context.
+- Store it in [`ensure_player_js`](src/ytplay/innertube.rs) next to version and locale, including when the script GET fails. [`Innertube::new`](src/ytplay/innertube.rs) grows that slot. The `player_js` early return stays, so a later search does not GET again.
+- No object, or the parse fails: [`search_context`](src/ytplay/innertube.rs) as it is now. Search still runs.
+- `INNERTUBE_API_KEY` is a quoted string on that same HTML, not a field inside the context. Store it beside the context. Append `&key=` to [`SEARCH_URL`](src/ytplay/innertube.rs) when it is present. Missing or empty: the URL unchanged. [`POT_API_KEY`](src/ytplay/innertube.rs) belongs to `mint_gvs_pot`. It is not this key.
+- Continuation uses `search_body`, so it posts the same context and key. The **Next search page** lines that say the body drops `gl` describe the four-field client. Correct those sentences in this file when this lands. The next-page rules stay.
+- No Songs `params`. The player still sends `gl=US`. Browse and account refresh stay as they are. A log line that a homepage context was stored is enough. Do not log `visitorData`, `rolloutToken`, `deviceExperimentId`, `configInfo`, or the key.
+- Docs in the same unit: the search sentence in [`docs/md/youtube.md`](docs/md/youtube.md), [`docs/md/requests.md`](docs/md/requests.md), and [`docs/md/internal-player.md`](docs/md/internal-player.md). It says search uses the homepage language and country. It should say search posts that page's Innertube context (`client`, `user`, `request`) and its API key. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`.
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`ensure_player_js`, `search_body`, `search_context`, `SEARCH_URL`, `Innertube::new`). The three doc sentences above. The two `gl` sentences in **Next search page**. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`Innertube::web_remix`](src/ytplay/innertube.rs). Not [`search_decision`](src/ytm/parse.rs). Not [`App::typed_search`](src/server.rs) or [`App::search`](src/server.rs). Not [`post_innertube_browse`](src/ytm/mod.rs). Not the two video switches. Not `internalMusicOnly`.
+
+**Tests:** `cargo test` warning-clean. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Add `homepage_context_is_the_search_body` beside [`music_page_locale_is_the_search_country`](src/ytplay/innertube.rs). A fixture context with `client.visitorData`, `user`, `request`, and an extra key posts those three and not the extra key, and the URL gains `&key=` from that fixture's `INNERTUBE_API_KEY`. Use a fake visitor token and a fake key. A fixture with no context still omits `gl`. The locale test stays. No live GET in the test. Do not start `hot100_mixed_search_picks_the_chart_artist`. If it is run anyway, delete `target/hot100-10y-results.jsonl` first, and do not pass `--exact`.
+
+**Done when:** the new test and `cargo test` are warning-clean, and the three docs name the homepage context. Meat Bag live check, after a restart, both video switches off: `!sr Ed Sheeran Barcelona` queues `RCu_OEquSEk` from the row that shows a play count. The bare `Song • Ed Sheeran • 3:12` card means the POST is still the four-field client.
+
+Rejected. Do not bring these back:
+
+- Fetching the homepage again on every search, or when `player_js` is already cached
+- Treating the `VISITOR_INFO1_LIVE` header as the logged-in search
+- Rebuilding `client` from name, version, `hl`, and `gl`
+- Using [`POT_API_KEY`](src/ytplay/innertube.rs) as the search key
+- A Songs `params` value as the search
+- Putting `gl=US` on the search client, or this context on the player, browse, or account refresh
+- Logging the visitor token or the API key
+- Changing [`search_decision`](src/ytm/parse.rs), the score weights, or the two video switches
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
 ### Mixed search, then mark catalog
 
 Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search ([`Hub::search`](src/ytplay/mod.rs), no Songs `params`). [`search_decision`](src/ytm/parse.rs) marks catalog rows on that page. Trace `step` is `mixed`. Search sends the Music homepage's language and country for this session, and that page's client version. No homepage yet: `hl=en` and no `gl`. The player context still sends `gl=US`. `hot100_mixed_search_picks_the_chart_artist` is ignored. It calls `typed_search` with `dev/jb2.sqlite`, the same session as `just run`. Songs are [`tests/hot100-monthly.jsonl`](tests/hot100-monthly.jsonl): one Hot 100 a month, January 2017 through December 2026, read from `https://www.billboard.com/charts/hot-100/YYYY-MM-DD/`. Each month is the last Saturday, except December 2026, which is 2026-12-19 because 2026-12-26 was not published. Duplicate headliner and title rows are removed, and the earliest chart date is kept: 3,870 songs. Where the rows came from, and that this run stays out of `cargo test`, is [`tests/hot100-monthly.md`](tests/hot100-monthly.md). Full run 2026-12-17, both video switches off, 3,870 songs in 2549 seconds: 1492 passed (38.6%), 104 wrong artist, 2274 no catalog song, 0 search failed. By year, passed out of that year's songs: 2017 132/407, 2018 134/385, 2019 126/341, 2020 149/383, 2021 154/403, 2022 172/413, 2023 155/386, 2024 154/406, 2025 143/363, 2026 173/383. The song pass is ATV plus OFFICIAL_SOURCE_MUSIC. An official video was not counted, because that switch was off. A cover whose title contains the artist can still win, such as Believer by Blanks. Run it with `--ignored` when the picker changes. 2026-12-17 run on that session, all 1,200, before the tighter gate: 732 passed, 468 missed, in 613 seconds. A karaoke, tribute, cover, remix, or other stand-in cannot win now, so a stand-in with a length no longer throws out the real song. A parenthetical subtitle on the catalog title, such as a soundtrack credit, is still that song. Words that are the title itself still have to be in the query, so `never gonna` is not Never Gonna Give You Up. Among rows still in the running, a shown play count ranks higher. A row with a length beats a counted row that has none. 238 misses queued a different row (karaoke, tribute, remix). 230 returned no catalog song. By month: Jan 50, Feb 54, Mar 39, Apr 40, May 44, Jun 43, Jul 42, Aug 40, Sep 39, Oct 27, Nov 24, Dec 26. A pass is a catalog row whose artist contains every significant word of the headliner. The misses are karaoke and covers that the catalog mark accepted (Sing2Guitar, karaoke SESH, Vox Freaks, Glee, Straight No Chaser, and the same shape), or no catalog row (Sue Me, Painted You Pretty, Ahi, Classic, I'm Spent, Anytime Soon, Okayyy, Thin Ice, Medicine, Mr. Do Something, Merry Christmas, 2 Much $, Dai Dai). The panic text is the year summary. Each row is appended to `target/hot100-10y-results.jsonl`, and a row already in that file is not searched again. The +15/+5/−20 weights were not changed. Live check still owed: restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`.
@@ -662,35 +705,4 @@ Rejected. Do not bring these back:
 - Queuing the page-1 row when the next page request fails
 - Changing the score math so a cover beats the catalog song that is on the pages
 - Treating a labeled cover, karaoke, or remix as the song
-- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
-
-## Logged-in Music search
-
-Decided. Not built.
-
-Search is signed in and still not the page the operator is looking at. [`Innertube::search`](src/ytplay/innertube.rs) posts [`search_context`](src/ytplay/innertube.rs): `clientName` `WEB_REMIX`, `clientVersion`, `hl`, and `gl`. [`ensure_player_js`](src/ytplay/innertube.rs) already GETs `https://music.youtube.com/` with the session cookies and throws the rest of that page's `INNERTUBE_CONTEXT` away. [`attach_innertube`](src/ytplay/session.rs) sends `X-Goog-Visitor-Id` from the `VISITOR_INFO1_LIVE` cookie. That header is not `client.visitorData`. The player client stays `gl=US` in [`Innertube::web_remix`](src/ytplay/innertube.rs). Leave the player there.
-
-On this session (2026-12-18) the homepage context client is `hl=en`, `gl=NL`, `clientVersion` `1.20261213.16.00`, plus `visitorData`, `deviceExperimentId`, `rolloutToken`, `configInfo`, browser, OS, platform, and `originalUrl`. The context also has `user.lockedSafetyMode` and `request.useSsl`. The page has `INNERTUBE_API_KEY`. [`SEARCH_URL`](src/ytplay/innertube.rs) does not send that key.
-
-Ed Sheeran, Barcelona, `RCu_OEquSEk`, is the front song on music.youtube.com for this account (77 million listens). A `typed_search` of `Ed Sheeran Barcelona` with both video switches off returned no catalog song. A later call with the same four-field client returned that id, and the card text was `Song • Ed Sheeran • 3:12` with no play count. Same query, not the page on screen. The picker takes that id when the row is on the page it received. The miss is the request.
-
-**Search posts the logged-in Music homepage's own `INNERTUBE_CONTEXT`, the one that page embedded for this session.**
-
-- The operator is signed in, the same cookies as play. A search, and its continuation, must be that user's Music search, not a client rebuilt from language, country, and version.
-- Store the context on the homepage GET that already runs in `ensure_player_js`, next to version and locale. A cached player script with an empty context slot still needs that GET once.
-- Send that `client`, plus the context's `user` and `request`. If the page's search URL includes `INNERTUBE_API_KEY`, use the key from that same HTML. Do not invent a second key.
-- No homepage yet: `hl=en` and no `gl`, as `search_context` does now.
-- The continuation uses this same context. The Next search page line that says the context drops `gl` describes the old four-field client.
-- No Songs `params`. The player still sends `gl=US`. Do not put this context on the player.
-
-**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`ensure_player_js`, `search_context`, `search_body`, `SEARCH_URL`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`Innertube::web_remix`](src/ytplay/innertube.rs). Not [`search_decision`](src/ytm/parse.rs). Not the two video switches. Not [`App::search`](src/server.rs).
-
-**Tests:** `cargo test` warning-clean. Extend [`music_page_locale_is_the_search_country`](src/ytplay/innertube.rs): a homepage context that includes `visitorData` is what search sends, and a missing page still omits `gl`. Do not start `hot100_mixed_search_picks_the_chart_artist` unless asked. If it is run, delete `target/hot100-10y-results.jsonl` first, call `C:\Users\Mikael\.cargo\bin\cargo.exe`, and do not pass `--exact`.
-
-Rejected. Do not bring these back:
-
-- Treating the `VISITOR_INFO1_LIVE` header as the logged-in search
-- A Songs `params` value as the search
-- Putting `gl=US` on the search client
-- Changing the player client to this context
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
