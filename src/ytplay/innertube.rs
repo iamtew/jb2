@@ -333,6 +333,7 @@ impl Innertube {
             extra,
         );
         post_json(&url, body, Some(UA_WEB), SessionHdr::Music)
+            .map_err(|err| hide_api_key(err, key.as_deref()))
     }
 
     fn remember_client(&self, tag: &'static str) {
@@ -1385,6 +1386,14 @@ fn search_url(api_key: Option<&str>) -> String {
     }
 }
 
+/// ureq's error text includes the request URL. The homepage key must not reach chat.
+fn hide_api_key(err: String, api_key: Option<&str>) -> String {
+    let Some(api_key) = api_key.filter(|key| !key.is_empty()) else {
+        return err;
+    };
+    err.replace(&format!("key={api_key}"), "key=")
+}
+
 /// First `"INNERTUBE_CONTEXT":` object. Keeps `client`, `user`, and `request`.
 /// A wider copy of the 180-character locale window is not this object.
 fn homepage_search_context(html: &str) -> Option<Value> {
@@ -1682,6 +1691,12 @@ mod tests {
         assert!(body["context"]["client"].get("gl").is_none());
         assert_eq!(search_url(None).as_str(), SEARCH_URL);
         assert_eq!(search_url(Some("")).as_str(), SEARCH_URL);
+        let leaked = format!("{SEARCH_URL}&key=AIzaFAKEKEY000: status code 403");
+        assert_eq!(
+            hide_api_key(leaked, Some("AIzaFAKEKEY000")),
+            format!("{SEARCH_URL}&key=: status code 403")
+        );
+        assert_eq!(hide_api_key("plain miss".into(), None), "plain miss");
     }
 
     #[test]
