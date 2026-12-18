@@ -663,3 +663,34 @@ Rejected. Do not bring these back:
 - Changing the score math so a cover beats the catalog song that is on the pages
 - Treating a labeled cover, karaoke, or remix as the song
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
+## Logged-in Music search
+
+Decided. Not built.
+
+Search is signed in and still not the page the operator is looking at. [`Innertube::search`](src/ytplay/innertube.rs) posts [`search_context`](src/ytplay/innertube.rs): `clientName` `WEB_REMIX`, `clientVersion`, `hl`, and `gl`. [`ensure_player_js`](src/ytplay/innertube.rs) already GETs `https://music.youtube.com/` with the session cookies and throws the rest of that page's `INNERTUBE_CONTEXT` away. [`attach_innertube`](src/ytplay/session.rs) sends `X-Goog-Visitor-Id` from the `VISITOR_INFO1_LIVE` cookie. That header is not `client.visitorData`. The player client stays `gl=US` in [`Innertube::web_remix`](src/ytplay/innertube.rs). Leave the player there.
+
+On this session (2026-12-18) the homepage context client is `hl=en`, `gl=NL`, `clientVersion` `1.20261213.16.00`, plus `visitorData`, `deviceExperimentId`, `rolloutToken`, `configInfo`, browser, OS, platform, and `originalUrl`. The context also has `user.lockedSafetyMode` and `request.useSsl`. The page has `INNERTUBE_API_KEY`. [`SEARCH_URL`](src/ytplay/innertube.rs) does not send that key.
+
+Ed Sheeran, Barcelona, `RCu_OEquSEk`, is the front song on music.youtube.com for this account (77 million listens). A `typed_search` of `Ed Sheeran Barcelona` with both video switches off returned no catalog song. A later call with the same four-field client returned that id, and the card text was `Song • Ed Sheeran • 3:12` with no play count. Same query, not the page on screen. The picker takes that id when the row is on the page it received. The miss is the request.
+
+**Search posts the logged-in Music homepage's own `INNERTUBE_CONTEXT`, the one that page embedded for this session.**
+
+- The operator is signed in, the same cookies as play. A search, and its continuation, must be that user's Music search, not a client rebuilt from language, country, and version.
+- Store the context on the homepage GET that already runs in `ensure_player_js`, next to version and locale. A cached player script with an empty context slot still needs that GET once.
+- Send that `client`, plus the context's `user` and `request`. If the page's search URL includes `INNERTUBE_API_KEY`, use the key from that same HTML. Do not invent a second key.
+- No homepage yet: `hl=en` and no `gl`, as `search_context` does now.
+- The continuation uses this same context. The Next search page line that says the context drops `gl` describes the old four-field client.
+- No Songs `params`. The player still sends `gl=US`. Do not put this context on the player.
+
+**Files:** [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`ensure_player_js`, `search_context`, `search_body`, `SEARCH_URL`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`Innertube::web_remix`](src/ytplay/innertube.rs). Not [`search_decision`](src/ytm/parse.rs). Not the two video switches. Not [`App::search`](src/server.rs).
+
+**Tests:** `cargo test` warning-clean. Extend [`music_page_locale_is_the_search_country`](src/ytplay/innertube.rs): a homepage context that includes `visitorData` is what search sends, and a missing page still omits `gl`. Do not start `hot100_mixed_search_picks_the_chart_artist` unless asked. If it is run, delete `target/hot100-10y-results.jsonl` first, call `C:\Users\Mikael\.cargo\bin\cargo.exe`, and do not pass `--exact`.
+
+Rejected. Do not bring these back:
+
+- Treating the `VISITOR_INFO1_LIVE` header as the logged-in search
+- A Songs `params` value as the search
+- Putting `gl=US` on the search client
+- Changing the player client to this context
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
