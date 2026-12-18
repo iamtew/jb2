@@ -60,7 +60,7 @@ Announce now playing is a setting, not a command. It stays off until Settings tu
 
 This is Control Panel → Commands: cooldowns, and the log of commands accepted since JB2 started.
 
-They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart.
+They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why.
 
 ## Streamer.bot
 

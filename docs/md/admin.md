@@ -20,7 +20,7 @@ The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommand
 
 ## Player
 
-Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track and keeps moving while the song plays. Pause holds it. A drag stays put until the player catches up. The folded dock keeps previous, play/pause, and next. Like, shuffle, and fullscreen on the API page are unused. The volume pill opens a vertical slider (100 at the top) with Mute under it (`POST /cmd/ytmd/toggle-mute`). A queue row someone asked for shows a user glyph and their name before the song. A seed row shows the plant glyph. Add / Play now show the dashboard glyph and no name. A request with no name shows the song only.
+Previous, back 10 seconds, play, pause, forward 10 seconds, and next. The seek bar scrubs the current track and keeps moving while the song plays. Pause holds it. Next, previous, and playing a queue row keep that song audible until the new one is ready. The queue and the overlay move as soon as that row is claimed. A drag stays put until the player catches up. The folded dock keeps previous, play/pause, and next. Like, dislike, shuffle, repeat, and fullscreen on the API page stay unused. The volume pill opens a vertical slider (100 at the top) with Mute under it (`POST /cmd/ytmd/toggle-mute`). A queue row someone asked for shows a user glyph and their name before the song. A seed row shows the plant glyph. Add / Play now show the dashboard glyph and no name. A request with no name shows the song only.
 
 The dock field is **Request song…**. **Add** and **Play now** are icon buttons on each suggestion row (the dock popup and the Search page), not buttons beside the field. **Play now** is `now=1` on the song-request call. The field suggests YouTube Music hits, including album, artist, and playlist browses. Matching rules are in [Requests](requests.md).
 
@@ -52,7 +52,7 @@ Control Panel → Chat is the live Twitch chat window. The page calls that conne
 
 ![Commands](../img/admin-commands.png)
 
-Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
+Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
 
 Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Save writes them to the settings file, `jb2.sqlite`, next to the program. The global on/off switch is the same one as the dock pill.
 
