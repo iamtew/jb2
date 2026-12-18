@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use super::sig;
 
 const SEARCH_URL: &str = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
+const SUGGEST_URL: &str =
+    "https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false";
 const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
 const PLAYER_URL_WWW: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const ORIGIN: &str = "https://music.youtube.com";
@@ -40,6 +42,9 @@ pub struct Innertube {
     locale: Arc<Mutex<Option<(String, String)>>>,
     /// Homepage `client`, `user`, and `request`. Search posts this.
     page_ctx: Arc<Mutex<Option<Value>>>,
+    /// `coldConfigData`, `coldHashData`, and `hotHashData` from that same HTML.
+    /// Merged onto `client.configInfo` at send. Not logged.
+    gcf: Arc<Mutex<Option<GcfHashes>>>,
     /// `INNERTUBE_API_KEY` from that same page. Search URL only. Not the pot key.
     search_key: Arc<Mutex<Option<String>>>,
     sts: Arc<Mutex<Option<u64>>>,
@@ -91,6 +96,7 @@ impl Innertube {
             version: Arc::new(Mutex::new(None)),
             locale: Arc::new(Mutex::new(None)),
             page_ctx: Arc::new(Mutex::new(None)),
+            gcf: Arc::new(Mutex::new(None)),
             search_key: Arc::new(Mutex::new(None)),
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
@@ -104,7 +110,11 @@ impl Innertube {
         self.player_js.lock().ok().and_then(|s| s.clone())
     }
 
-    pub fn audio_urls(&self, video_id: &str, ceiling: AudioCeiling) -> Result<Vec<PickedAudio>, String> {
+    pub fn audio_urls(
+        &self,
+        video_id: &str,
+        ceiling: AudioCeiling,
+    ) -> Result<Vec<PickedAudio>, String> {
         self.ensure_player_js();
         // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
         // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
@@ -136,14 +146,14 @@ impl Innertube {
             ),
         ];
         if signed_in {
-            attempts.push((
-                PLAYER_URL_WWW,
-                self.tvhtml5(),
-                Some(UA_TV),
-                SessionHdr::Www,
-            ));
+            attempts.push((PLAYER_URL_WWW, self.tvhtml5(), Some(UA_TV), SessionHdr::Www));
         }
-        attempts.push((PLAYER_URL, self.web_remix(), Some(UA_WEB), SessionHdr::Music));
+        attempts.push((
+            PLAYER_URL,
+            self.web_remix(),
+            Some(UA_WEB),
+            SessionHdr::Music,
+        ));
         // One player call when the last winner still works. A miss keeps the same list.
         // WEB/TV need a session. Signed out, leave them in place so mobile stays first.
         if let Some(tag) = self.last_client.lock().ok().and_then(|slot| *slot) {
@@ -229,9 +239,7 @@ impl Innertube {
         }
         apply_ceiling(&mut ranked, ceiling);
         let web_141 = ceiling == AudioCeiling::High
-            && ranked
-                .iter()
-                .any(|(s, ua)| s.itag == 141 && web_cdn(ua));
+            && ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
         let pot = if signed_in && web_141 {
             // GVS pot= is bound to the video id. datasyncId is a session token and 403s the CDN.
             match mint_gvs_pot(video_id, video_id) {
@@ -305,9 +313,9 @@ impl Innertube {
         self.ensure_player_js();
     }
 
-    /// Mixed page: query only, no Songs chip. Posts the homepage context plus
-    /// the fields the Music page adds when it sends, and that page's API key.
-    /// No page yet: `hl=en` and no `gl`. The player context still sends `gl=US`.
+    /// Mixed page: query only, no Songs chip. Posts the homepage context, the
+    /// cold and hot hashes from that page, and the fields the Music page adds
+    /// when it sends. No page yet: `hl=en` and no `gl`. The player still sends `gl=US`.
     pub fn search(&self, query: &str) -> Result<Value, String> {
         self.search_body(json!({ "query": query }))
     }
@@ -323,13 +331,31 @@ impl Innertube {
         let page = self.page_ctx.lock().ok().and_then(|slot| slot.clone());
         let locale = self.locale.lock().ok().and_then(|slot| slot.clone());
         let key = self.search_key.lock().ok().and_then(|slot| slot.clone());
+        let hashes = self.gcf.lock().ok().and_then(|slot| slot.clone());
+        let locale_pair = locale.as_ref().map(|(hl, gl)| (hl.as_str(), gl.as_str()));
+        let query = extra
+            .get("query")
+            .and_then(|q| q.as_str())
+            .map(str::to_string);
+        // The open list is whatever the search box already fetched. `!sr` has no
+        // box, so this is that call. A miss keeps the list empty and search still runs.
+        let suggestions = if let Some(query) = query.as_deref() {
+            let ctx = fill_context(
+                page.clone()
+                    .unwrap_or_else(|| search_context(&self.client_version(), locale_pair)),
+                hashes.as_ref(),
+            );
+            open_suggestions(query, &ctx, key.as_deref())
+        } else {
+            Vec::new()
+        };
         let (url, body) = search_post(
             page,
             &self.client_version(),
-            locale
-                .as_ref()
-                .map(|(hl, gl)| (hl.as_str(), gl.as_str())),
+            locale_pair,
             key.as_deref(),
+            hashes.as_ref(),
+            &suggestions,
             extra,
         );
         post_json(&url, body, Some(UA_WEB), SessionHdr::Music)
@@ -357,14 +383,19 @@ impl Innertube {
         if cached {
             return;
         }
-        let waiting = self.js_retry.lock().ok().is_some_and(|slot| {
-            reject_waits(slot.n, slot.at.map(|at| at.elapsed()))
-        });
+        let waiting = self
+            .js_retry
+            .lock()
+            .ok()
+            .is_some_and(|slot| reject_waits(slot.n, slot.at.map(|at| at.elapsed())));
         if waiting {
             return;
         }
         // Drop marks a reject at the moment of failure, including every early return.
-        let mut retry = JsRetry { tube: self, keep: false };
+        let mut retry = JsRetry {
+            tube: self,
+            keep: false,
+        };
         crate::log("player js: fetch");
         let Ok(resp) = attach_cookie(
             ureq::get("https://music.youtube.com/")
@@ -399,6 +430,12 @@ impl Innertube {
         if let Some(key) = innertube_api_key(&text) {
             if let Ok(mut slot) = self.search_key.lock() {
                 *slot = Some(key);
+            }
+        }
+        // Same HTML as the context. A later search does not GET again. Do not log these.
+        if let Some(hashes) = gcf_hashes(&text) {
+            if let Ok(mut slot) = self.gcf.lock() {
+                *slot = Some(hashes);
             }
         }
         if let Some(js_url) = extract_player_js_url(&text) {
@@ -707,22 +744,25 @@ fn jnn_post(url: &str, body: &str) -> Result<String, String> {
 
 fn strip_xssi(raw: &str) -> &str {
     let raw = raw.trim();
-    raw.strip_prefix(")]}'")
-        .map(str::trim_start)
-        .unwrap_or(raw)
+    raw.strip_prefix(")]}'").map(str::trim_start).unwrap_or(raw)
 }
 
 fn parse_challenge_data(raw: &str) -> Result<Value, String> {
     let raw = strip_xssi(raw);
     let scrambled: Value = serde_json::from_str(raw).map_err(|e| {
-        format!("pot create: {e} ({})", raw.chars().take(160).collect::<String>())
+        format!(
+            "pot create: {e} ({})",
+            raw.chars().take(160).collect::<String>()
+        )
     })?;
     let arr = scrambled.as_array().ok_or("pot create: not array")?;
     let challenge = if let Some(scr) = arr.get(1).and_then(Value::as_str) {
         let text = descramble_challenge(scr)?;
         serde_json::from_str::<Value>(&text).map_err(|e| format!("pot descramble: {e}"))?
     } else {
-        arr.first().cloned().ok_or_else(|| "pot create: empty".to_string())?
+        arr.first()
+            .cloned()
+            .ok_or_else(|| "pot create: empty".to_string())?
     };
     let c = challenge.as_array().ok_or("pot challenge: not array")?;
     let script = c
@@ -819,7 +859,9 @@ fn yt_b64(s: &str) -> Result<Vec<u8>, String> {
 }
 
 fn attach_www(req: ureq::Request) -> ureq::Request {
-    let mut req = req.set("Origin", WWW_ORIGIN).set("Referer", "https://www.youtube.com/");
+    let mut req = req
+        .set("Origin", WWW_ORIGIN)
+        .set("Referer", "https://www.youtube.com/");
     let Some(c) = super::session::cookie_header() else {
         return req;
     };
@@ -1351,39 +1393,51 @@ fn search_context(version: &str, locale: Option<(&str, &str)>) -> Value {
     let mut client = serde_json::Map::new();
     client.insert("clientName".into(), json!("WEB_REMIX"));
     client.insert("clientVersion".into(), json!(version));
-    client.insert(
-        "hl".into(),
-        json!(locale.map(|(hl, _)| hl).unwrap_or("en")),
-    );
+    client.insert("hl".into(), json!(locale.map(|(hl, _)| hl).unwrap_or("en")));
     if let Some((_, gl)) = locale {
         client.insert("gl".into(), json!(gl));
     }
     json!({ "client": client })
 }
 
+/// Cold and hot hashes the Music page copies onto `client.configInfo` at send.
+/// Text from the homepage HTML. They rotate, so they are not a captured constant.
+#[derive(Clone)]
+struct GcfHashes {
+    cold_config: Option<String>,
+    cold_hash: Option<String>,
+    hot_hash: Option<String>,
+}
+
 /// Search body and URL. `page` is the homepage context when that parse worked.
 /// The Music page then fills screen, clock, `musicAppInfo`, and `adSignalsInfo`,
-/// and a query also sends `suggestStats` and `inlineSettingStatus`.
+/// copies the cold and hot hashes onto `client.configInfo`, and a query also
+/// sends `suggestStats` and `inlineSettingStatus`.
 fn search_post(
     page: Option<Value>,
     version: &str,
     locale: Option<(&str, &str)>,
     api_key: Option<&str>,
+    hashes: Option<&GcfHashes>,
+    suggestions: &[Value],
     extra: Value,
 ) -> (String, Value) {
-    let ctx = page.unwrap_or_else(|| search_context(version, locale));
-    (search_url(api_key), finish_search_body(ctx, extra))
+    let ctx = fill_context(
+        page.unwrap_or_else(|| search_context(version, locale)),
+        hashes,
+    );
+    (
+        with_key(SEARCH_URL, api_key),
+        search_envelope(ctx, suggestions, extra),
+    )
 }
 
 /// Homepage context, then the fields the web client adds in the send path
-/// (`aK`, `processContext`, `yg`, `getSearchboxStats`). `clickTracking` is
-/// removed there and is not part of this post.
-fn finish_search_body(mut ctx: Value, extra: Value) -> Value {
+/// (`aK`, `processContext`, `yg`). `clickTracking` is removed there.
+/// `originalUrl` stays the page the search started on. A fresh Enter from
+/// the homepage sends `https://music.youtube.com/`, not the search URL.
+fn fill_context(mut ctx: Value, hashes: Option<&GcfHashes>) -> Value {
     let desk = desktop();
-    let query = extra
-        .get("query")
-        .and_then(|q| q.as_str())
-        .map(str::to_string);
     if let Some(obj) = ctx.as_object_mut() {
         obj.remove("clickTracking");
         if let Some(client) = obj.get_mut("client").and_then(|c| c.as_object_mut()) {
@@ -1399,8 +1453,22 @@ fn finish_search_body(mut ctx: Value, extra: Value) -> Value {
             );
             client.insert("applicationState".into(), json!("ACTIVE"));
             client.insert("musicAppInfo".into(), music_app_info());
-            if let Some(query) = query.as_deref() {
-                client.insert("originalUrl".into(), json!(search_page_url(query)));
+            client
+                .entry("originalUrl")
+                .or_insert_with(|| json!("https://music.youtube.com/"));
+            if let Some(hashes) = hashes {
+                let info = client.entry("configInfo").or_insert_with(|| json!({}));
+                if let Some(map) = info.as_object_mut() {
+                    if let Some(value) = &hashes.cold_config {
+                        map.insert("coldConfigData".into(), json!(value));
+                    }
+                    if let Some(value) = &hashes.cold_hash {
+                        map.insert("coldHashData".into(), json!(value));
+                    }
+                    if let Some(value) = &hashes.hot_hash {
+                        map.insert("hotHashData".into(), json!(value));
+                    }
+                }
             }
         }
         if let Some(request) = obj.get_mut("request").and_then(|r| r.as_object_mut()) {
@@ -1413,13 +1481,21 @@ fn finish_search_body(mut ctx: Value, extra: Value) -> Value {
         }
         obj.insert("adSignalsInfo".into(), ad_signals(&desk));
     }
+    ctx
+}
+
+fn search_envelope(ctx: Value, suggestions: &[Value], extra: Value) -> Value {
     let mut body = json!({ "context": ctx });
     if let (Some(map), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
         for (k, v) in extra {
             map.insert(k.clone(), v.clone());
         }
-        if let Some(query) = map.get("query").and_then(|q| q.as_str()).map(str::to_string) {
-            map.insert("suggestStats".into(), suggest_stats(&query));
+        if let Some(query) = map
+            .get("query")
+            .and_then(|q| q.as_str())
+            .map(str::to_string)
+        {
+            map.insert("suggestStats".into(), suggest_stats(&query, suggestions));
             map.insert(
                 "inlineSettingStatus".into(),
                 json!("INLINE_SETTING_STATUS_ON"),
@@ -1429,15 +1505,10 @@ fn finish_search_body(mut ctx: Value, extra: Value) -> Value {
     body
 }
 
-fn search_page_url(query: &str) -> String {
-    let q: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
-    format!("https://music.youtube.com/search?q={q}")
-}
-
-/// `processContext` on WEB_REMIX. The measured page was an ordinary browser tab.
+/// `processContext` on WEB_REMIX. The signed-in page reported the app can be installed.
 fn music_app_info() -> Value {
     json!({
-        "pwaInstallabilityStatus": "PWA_INSTALLABILITY_STATUS_UNKNOWN",
+        "pwaInstallabilityStatus": "PWA_INSTALLABILITY_STATUS_CAN_BE_INSTALLED",
         "webDisplayMode": "WEB_DISPLAY_MODE_BROWSER",
         "storeDigitalGoodsApiSupportStatus": {
             "playStoreDigitalGoodsApiSupportStatus": "DIGITAL_GOODS_API_SUPPORT_STATUS_UNSUPPORTED"
@@ -1445,8 +1516,10 @@ fn music_app_info() -> Value {
     })
 }
 
-/// `getSearchboxStats("ENTER_KEY", query)` with no suggestion list open.
-fn suggest_stats(query: &str) -> Value {
+/// `getSearchboxStats("ENTER_KEY")`. Rows are `{index, type}` only.
+/// Edit times are `performance.now()`: milliseconds since this process started, not 0.
+fn suggest_stats(query: &str, suggestions: &[Value]) -> Value {
+    let edit = page_millis();
     json!({
         "validationStatus": "VALID",
         "parameterValidationStatus": "VALID_PARAMETERS",
@@ -1454,38 +1527,119 @@ fn suggest_stats(query: &str) -> Value {
         "searchMethod": "ENTER_KEY",
         "inputMethods": ["KEYBOARD"],
         "originalQuery": query,
-        "availableSuggestions": [],
+        "availableSuggestions": suggestions,
         "zeroPrefixEnabled": true,
-        "firstEditTimeMsec": 0,
-        "lastEditTimeMsec": 0
+        "firstEditTimeMsec": edit,
+        "lastEditTimeMsec": edit
     })
 }
 
+/// Milliseconds since process start. Same clock shape as `performance.now()`.
+fn page_millis() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let start = START.get_or_init(Instant::now);
+    start.elapsed().as_millis().max(1) as u64
+}
+
+/// Suggestion dropdown for this query. The Enter search attaches `{index, type}`
+/// and no suggestion text. A failed call leaves the list empty.
+fn open_suggestions(query: &str, ctx: &Value, api_key: Option<&str>) -> Vec<Value> {
+    let body = json!({ "context": ctx, "input": query });
+    match post_json(
+        &with_key(SUGGEST_URL, api_key),
+        body,
+        Some(UA_WEB),
+        SessionHdr::Music,
+    ) {
+        Ok(resp) => suggestion_entries(&resp),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// `initializeSuggestionTypes`. History is 25, a shelf row is 46, a text suggestion is 0.
+fn suggestion_entries(resp: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    let Some(contents) = resp.get("contents").and_then(Value::as_array) else {
+        return out;
+    };
+    for section in contents {
+        if let Some(items) = section
+            .pointer("/searchSuggestionsSectionRenderer/contents")
+            .and_then(Value::as_array)
+        {
+            for item in items {
+                push_suggestion(&mut out, item);
+            }
+        }
+        if let Some(shelves) = section
+            .pointer("/sectionListRenderer/contents")
+            .and_then(Value::as_array)
+        {
+            for shelf in shelves {
+                if let Some(items) = shelf
+                    .pointer("/musicShelfRenderer/contents")
+                    .and_then(Value::as_array)
+                {
+                    for item in items {
+                        push_suggestion(&mut out, item);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn push_suggestion(out: &mut Vec<Value>, item: &Value) {
+    let kind = if item.get("historySuggestionRenderer").is_some() {
+        25
+    } else if item.get("musicResponsiveListItemRenderer").is_some() {
+        46
+    } else if item.get("searchSuggestionRenderer").is_some() {
+        0
+    } else {
+        return;
+    };
+    out.push(json!({ "index": out.len(), "type": kind }));
+}
+
 /// `yg()` ad signals, `bid` omitted when the page has none. Values are strings,
-/// which is how the page pushes them. `bc` is the Chrome capability bits.
+/// which is how the page pushes them. `dt` is the time of this send.
+/// `bc` 31 is the five capability bits all set (SVG, both iframe sandbox flags,
+/// `crypto.subtle`, TextEncoder). The signed-in page sent 31.
 fn ad_signals(desk: &Desk) -> Value {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
+    // screenLeft, screenTop, screenX, screenY, availWidth, availTop,
+    // outerWidth, outerHeight, innerWidth, innerHeight.
+    // JB2 has no browser window: origin, the screen as the outer size,
+    // and the work area as the viewport.
     let brdim = format!(
-        "0,0,0,0,{},0,{},{},{},{}",
-        desk.avail_width, desk.width, desk.height, desk.width, desk.height
+        "0,0,0,0,{},{},{},{},{},{}",
+        desk.avail_width,
+        desk.avail_top,
+        desk.width,
+        desk.height,
+        desk.avail_width,
+        desk.avail_height
     );
     let pairs = [
         ("dt", now.to_string()),
         ("flash", "0".to_string()),
         ("frm", "0".to_string()),
         ("u_tz", desk.offset_min.to_string()),
+        // `history.length` on a first Music document. A long-lived tab is higher.
         ("u_his", "1".to_string()),
         ("u_h", desk.height.to_string()),
         ("u_w", desk.width.to_string()),
         ("u_ah", desk.avail_height.to_string()),
         ("u_aw", desk.avail_width.to_string()),
-        ("u_cd", "32".to_string()),
+        ("u_cd", desk.color_depth.to_string()),
         ("bc", "31".to_string()),
-        ("bih", desk.height.to_string()),
-        ("biw", desk.width.to_string()),
+        ("bih", desk.avail_height.to_string()),
+        ("biw", desk.avail_width.to_string()),
         ("brdim", brdim),
         ("vis", "1".to_string()),
         ("wgl", "true".to_string()),
@@ -1504,6 +1658,8 @@ struct Desk {
     height: i32,
     avail_width: i32,
     avail_height: i32,
+    avail_top: i32,
+    color_depth: i32,
     offset_min: i32,
 }
 
@@ -1519,6 +1675,8 @@ fn desktop() -> Desk {
             height: 1080,
             avail_width: 1920,
             avail_height: 1040,
+            avail_top: 0,
+            color_depth: 24,
             offset_min: 0,
         }
     }
@@ -1545,12 +1703,12 @@ fn desktop_windows() -> Desk {
         )
     }
     .is_ok();
-    let (avail_width, avail_height) = if have_work && work.right > work.left && work.bottom > work.top
-    {
-        (work.right - work.left, work.bottom - work.top)
-    } else {
-        (width, height)
-    };
+    let (avail_width, avail_height, avail_top) =
+        if have_work && work.right > work.left && work.bottom > work.top {
+            (work.right - work.left, work.bottom - work.top, work.top)
+        } else {
+            (width, height, 0)
+        };
     let offset_min = unsafe {
         let mut tz = windows::Win32::System::Time::TIME_ZONE_INFORMATION::default();
         let kind = GetTimeZoneInformation(&mut tz);
@@ -1567,14 +1725,34 @@ fn desktop_windows() -> Desk {
         height,
         avail_width,
         avail_height,
+        avail_top,
+        color_depth: screen_color_depth(),
         offset_min,
     }
 }
 
-fn search_url(api_key: Option<&str>) -> String {
+#[cfg(windows)]
+fn screen_color_depth() -> i32 {
+    use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, ReleaseDC, BITSPIXEL};
+    unsafe {
+        let dc = GetDC(None);
+        if dc.is_invalid() {
+            return 24;
+        }
+        let depth = GetDeviceCaps(dc, BITSPIXEL);
+        let _ = ReleaseDC(None, dc);
+        if depth > 0 {
+            depth
+        } else {
+            24
+        }
+    }
+}
+
+fn with_key(base: &str, api_key: Option<&str>) -> String {
     match api_key {
-        Some(key) if !key.is_empty() => format!("{SEARCH_URL}&key={key}"),
-        _ => SEARCH_URL.to_string(),
+        Some(key) if !key.is_empty() => format!("{base}&key={key}"),
+        _ => base.to_string(),
     }
 }
 
@@ -1606,6 +1784,29 @@ fn homepage_search_context(html: &str) -> Option<Value> {
 }
 
 /// Quoted `INNERTUBE_API_KEY` on the Music homepage. Not a field of the context.
+/// `yt.gcf.config` strings the page copies onto `client.configInfo`.
+/// `coldConfigData` is `RAW_COLD_CONFIG_GROUP.configData`. The two hash fields
+/// are the serialized strings beside it. A missing field is left off.
+fn gcf_hashes(html: &str) -> Option<GcfHashes> {
+    let cold_config = raw_cold_config_data(html).filter(|s| !s.is_empty());
+    let cold_hash = quoted_field(html, "SERIALIZED_COLD_HASH_DATA").filter(|s| !s.is_empty());
+    let hot_hash = quoted_field(html, "SERIALIZED_HOT_HASH_DATA").filter(|s| !s.is_empty());
+    if cold_config.is_none() && cold_hash.is_none() && hot_hash.is_none() {
+        return None;
+    }
+    Some(GcfHashes {
+        cold_config,
+        cold_hash,
+        hot_hash,
+    })
+}
+
+fn raw_cold_config_data(html: &str) -> Option<String> {
+    let raw = json_object_after(html, "\"RAW_COLD_CONFIG_GROUP\":")?;
+    let parsed: Value = serde_json::from_str(raw).ok()?;
+    parsed.get("configData")?.as_str().map(str::to_string)
+}
+
 fn innertube_api_key(html: &str) -> Option<String> {
     let marker = "\"INNERTUBE_API_KEY\"";
     let at = html.find(marker)? + marker.len();
@@ -1613,7 +1814,11 @@ fn innertube_api_key(html: &str) -> Option<String> {
     let rest = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
     let end = rest.find('"')?;
     let key = &rest[..end];
-    if key.is_empty() { None } else { Some(key.to_string()) }
+    if key.is_empty() {
+        None
+    } else {
+        Some(key.to_string())
+    }
 }
 
 /// Object that is the value of `marker`. A later `{` is not this value.
@@ -1837,10 +2042,7 @@ mod tests {
     #[test]
     fn music_page_locale_is_the_search_country() {
         let html = r#"ytcfg.set({"INNERTUBE_CONTEXT":{"client":{"hl":"en","gl":"NL","clientVersion":"1.2"}}})"#;
-        assert_eq!(
-            music_page_locale(html),
-            Some(("en".into(), "NL".into()))
-        );
+        assert_eq!(music_page_locale(html), Some(("en".into(), "NL".into())));
         assert!(music_page_locale("<html>login</html>").is_none());
         let ctx = search_context("1.2", Some(("en", "NL")));
         assert_eq!(ctx["client"]["hl"], "en");
@@ -1862,6 +2064,8 @@ mod tests {
             "1.2",
             None,
             key.as_deref(),
+            None,
+            &[],
             json!({ "query": "Ed Sheeran Barcelona" }),
         );
         assert_eq!(url, format!("{SEARCH_URL}&key=AIzaFAKEKEY000"));
@@ -1873,31 +2077,106 @@ mod tests {
         assert!(ctx.get("clickTracking").is_none());
         assert_eq!(ctx["client"]["visitorData"], "CgtFAKEVISITOR");
         assert_eq!(ctx["client"]["gl"], "NL");
-        assert_eq!(
-            ctx["client"]["originalUrl"],
-            "https://music.youtube.com/search?q=Ed+Sheeran+Barcelona"
-        );
+        assert_eq!(ctx["client"]["originalUrl"], "https://music.youtube.com/}");
+        assert!(ctx["client"]
+            .get("configInfo")
+            .and_then(|c| c.get("coldConfigData"))
+            .is_none());
+        assert!(ctx["client"]
+            .get("configInfo")
+            .and_then(|c| c.get("coldHashData"))
+            .is_none());
+        assert!(ctx["client"]
+            .get("configInfo")
+            .and_then(|c| c.get("hotHashData"))
+            .is_none());
         assert_eq!(
             ctx["client"]["musicAppInfo"]["webDisplayMode"],
             "WEB_DISPLAY_MODE_BROWSER"
         );
+        assert_eq!(
+            ctx["client"]["musicAppInfo"]["pwaInstallabilityStatus"],
+            "PWA_INSTALLABILITY_STATUS_CAN_BE_INSTALLED"
+        );
         assert_eq!(ctx["client"]["applicationState"], "ACTIVE");
         assert_eq!(ctx["user"]["lockedSafetyMode"].as_bool(), Some(false));
         assert_eq!(ctx["request"]["useSsl"].as_bool(), Some(true));
-        assert!(ctx["request"]["internalExperimentFlags"].as_array().unwrap().is_empty());
-        let params = ctx["adSignalsInfo"]["params"].as_array().expect("ad params");
-        assert!(params.iter().any(|p| p["key"] == "flash" && p["value"] == "0"));
-        assert!(params.iter().any(|p| p["key"] == "ca_type" && p["value"] == "image"));
+        assert!(ctx["request"]["internalExperimentFlags"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        let params = ctx["adSignalsInfo"]["params"]
+            .as_array()
+            .expect("ad params");
+        assert!(params
+            .iter()
+            .any(|p| p["key"] == "flash" && p["value"] == "0"));
+        assert!(params
+            .iter()
+            .any(|p| p["key"] == "ca_type" && p["value"] == "image"));
         assert_eq!(body["query"], "Ed Sheeran Barcelona");
         assert_eq!(body["suggestStats"]["searchMethod"], "ENTER_KEY");
         assert_eq!(body["suggestStats"]["clientName"], "youtube-music");
-        assert_eq!(body["suggestStats"]["originalQuery"], "Ed Sheeran Barcelona");
+        assert_eq!(
+            body["suggestStats"]["originalQuery"],
+            "Ed Sheeran Barcelona"
+        );
+        assert!(body["suggestStats"]["availableSuggestions"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert!(body["suggestStats"]["firstEditTimeMsec"].as_u64().unwrap() >= 1);
         assert_eq!(body["inlineSettingStatus"], "INLINE_SETTING_STATUS_ON");
+        let hash_html = r#"{"RAW_COLD_CONFIG_GROUP":{"configData":"cold-config"},"SERIALIZED_COLD_HASH_DATA":"cold-hash","SERIALIZED_HOT_HASH_DATA":"hot-hash"}"#;
+        let hashes = gcf_hashes(hash_html).expect("hashes");
+        assert!(gcf_hashes("<html></html>").is_none());
+        let mut with_app = homepage_search_context(html).unwrap();
+        with_app["client"]["configInfo"] = json!({ "appInstallData": "app-data" });
+        let sug = vec![json!({ "index": 0, "type": 25 })];
+        let (_, hashed) = search_post(
+            Some(with_app),
+            "1.2",
+            None,
+            None,
+            Some(&hashes),
+            &sug,
+            json!({ "query": "q" }),
+        );
+        let info = &hashed["context"]["client"]["configInfo"];
+        assert_eq!(info["appInstallData"], "app-data");
+        assert_eq!(info["coldConfigData"], "cold-config");
+        assert_eq!(info["coldHashData"], "cold-hash");
+        assert_eq!(info["hotHashData"], "hot-hash");
+        assert_eq!(
+            hashed["suggestStats"]["availableSuggestions"][0]["type"],
+            25
+        );
+        let listed = suggestion_entries(&json!({
+            "contents": [
+                {"searchSuggestionsSectionRenderer": {"contents": [
+                    {"historySuggestionRenderer": {"suggestion": {"runs": [{"text": "hidden"}]}}},
+                    {"searchSuggestionRenderer": {}},
+                    {"unknownRenderer": {}}
+                ]}},
+                {"sectionListRenderer": {"contents": [
+                    {"musicShelfRenderer": {"contents": [
+                        {"musicResponsiveListItemRenderer": {}}
+                    ]}}
+                ]}}
+            ]
+        }));
+        assert_eq!(listed[0]["type"], 25);
+        assert_eq!(listed[1]["index"], 1);
+        assert_eq!(listed[1]["type"], 0);
+        assert_eq!(listed[2]["type"], 46);
+        assert_eq!(listed.len(), 3);
         let (_, cont) = search_post(
             homepage_search_context(html),
             "1.2",
             None,
             None,
+            None,
+            &[],
             json!({ "continuation": "tok" }),
         );
         assert_eq!(cont["continuation"], "tok");
@@ -1910,12 +2189,17 @@ mod tests {
         let later = r#""INNERTUBE_CONTEXT":null,{"client":{"visitorData":"CgtNOTTHIS"},"user":{},"request":{}}"#;
         assert!(homepage_search_context(later).is_none());
         assert!(innertube_api_key(blank).is_none());
-        let (url, body) = search_post(None, "1.2", None, None, json!({ "query": "x" }));
+        let (url, body) = search_post(None, "1.2", None, None, None, &[], json!({ "query": "x" }));
         assert_eq!(url.as_str(), SEARCH_URL);
         assert_eq!(body["context"]["client"]["hl"], "en");
         assert!(body["context"]["client"].get("gl").is_none());
-        assert_eq!(search_url(None).as_str(), SEARCH_URL);
-        assert_eq!(search_url(Some("")).as_str(), SEARCH_URL);
+        assert_eq!(
+            body["context"]["client"]["originalUrl"],
+            "https://music.youtube.com/"
+        );
+        assert!(body["context"]["client"].get("configInfo").is_none());
+        assert_eq!(with_key(SEARCH_URL, None).as_str(), SEARCH_URL);
+        assert_eq!(with_key(SEARCH_URL, Some("")).as_str(), SEARCH_URL);
         let leaked = format!("{SEARCH_URL}&key=AIzaFAKEKEY000: status code 403");
         assert_eq!(
             hide_api_key(leaked, Some("AIzaFAKEKEY000")),
@@ -2173,9 +2457,7 @@ mod tests {
                 ("ANDROID", plain("android2", 141)),
             ],
         );
-        let picks = tube
-            .audio_urls("vid", AudioCeiling::High)
-            .expect("again");
+        let picks = tube.audio_urls("vid", AudioCeiling::High).expect("again");
         assert_eq!(picks[0].itag, 141);
         assert_eq!(take_player_calls(), ["ANDROID"]);
     }
