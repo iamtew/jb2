@@ -35,8 +35,13 @@ enum SessionHdr {
 #[derive(Clone)]
 pub struct Innertube {
     version: Arc<Mutex<Option<String>>>,
-    /// `hl` and `gl` from the Music homepage. Search uses these; the player does not.
+    /// `hl` and `gl` from the Music homepage. Fallback when the page context
+    /// did not parse. The player does not use this.
     locale: Arc<Mutex<Option<(String, String)>>>,
+    /// Homepage `client`, `user`, and `request`. Search posts this.
+    page_ctx: Arc<Mutex<Option<Value>>>,
+    /// `INNERTUBE_API_KEY` from that same page. Search URL only. Not the pot key.
+    search_key: Arc<Mutex<Option<String>>>,
     sts: Arc<Mutex<Option<u64>>>,
     player_js: Arc<Mutex<Option<String>>>,
     /// Held across the Music-page download so boot, play, and the cipher poll share one fetch.
@@ -85,6 +90,8 @@ impl Innertube {
         Self {
             version: Arc::new(Mutex::new(None)),
             locale: Arc::new(Mutex::new(None)),
+            page_ctx: Arc::new(Mutex::new(None)),
+            search_key: Arc::new(Mutex::new(None)),
             sts: Arc::new(Mutex::new(None)),
             player_js: Arc::new(Mutex::new(None)),
             js_gate: Arc::new(Mutex::new(())),
@@ -298,8 +305,9 @@ impl Innertube {
         self.ensure_player_js();
     }
 
-    /// Mixed page: query only, no Songs chip. Language and country come from the
-    /// Music homepage for this session. The player context still sends `gl=US`.
+    /// Mixed page: query only, no Songs chip. Posts the homepage Innertube
+    /// context (`client`, `user`, `request`) and that page's API key.
+    /// No page yet: `hl=en` and no `gl`. The player context still sends `gl=US`.
     pub fn search(&self, query: &str) -> Result<Value, String> {
         self.search_body(json!({ "query": query }))
     }
@@ -310,24 +318,21 @@ impl Innertube {
     }
 
     fn search_body(&self, extra: Value) -> Result<Value, String> {
-        // The homepage fetch also stores hl/gl. A primed player skips the GET.
+        // The homepage fetch also stores the search context. A primed player skips the GET.
         self.ensure_player_js();
-        let locale = self
-            .locale
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        let ctx = search_context(
+        let page = self.page_ctx.lock().ok().and_then(|slot| slot.clone());
+        let locale = self.locale.lock().ok().and_then(|slot| slot.clone());
+        let key = self.search_key.lock().ok().and_then(|slot| slot.clone());
+        let (url, body) = search_post(
+            page,
             &self.client_version(),
-            locale.as_ref().map(|(hl, gl)| (hl.as_str(), gl.as_str())),
+            locale
+                .as_ref()
+                .map(|(hl, gl)| (hl.as_str(), gl.as_str())),
+            key.as_deref(),
+            extra,
         );
-        let mut body = json!({ "context": ctx });
-        if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
-            for (k, v) in extra {
-                body.insert(k.clone(), v.clone());
-            }
-        }
-        post_json(SEARCH_URL, body, Some(UA_WEB), SessionHdr::Music)
+        post_json(&url, body, Some(UA_WEB), SessionHdr::Music)
     }
 
     fn remember_client(&self, tag: &'static str) {
@@ -381,6 +386,18 @@ impl Innertube {
         if let Some(pair) = music_page_locale(&text) {
             if let Ok(mut slot) = self.locale.lock() {
                 *slot = Some(pair);
+            }
+        }
+        // Search posts this even when the script GET fails. Do not log the token or the key.
+        if let Some(ctx) = homepage_search_context(&text) {
+            if let Ok(mut slot) = self.page_ctx.lock() {
+                *slot = Some(ctx);
+                crate::log("search: homepage context");
+            }
+        }
+        if let Some(key) = innertube_api_key(&text) {
+            if let Ok(mut slot) = self.search_key.lock() {
+                *slot = Some(key);
             }
         }
         if let Some(js_url) = extract_player_js_url(&text) {
@@ -1298,8 +1315,9 @@ fn extract_player_sts(js: &str) -> Option<u64> {
     n.parse().ok()
 }
 
-/// Language and country from the Music homepage client. Search sends these.
-/// Absent on a login wall: the search then omits `gl` instead of inventing US.
+/// Language and country from the Music homepage client. Fallback when the
+/// homepage context did not parse. Absent on a login wall: the search then
+/// omits `gl` instead of inventing US.
 fn music_page_locale(html: &str) -> Option<(String, String)> {
     let marker = "\"INNERTUBE_CONTEXT\":";
     let start = html.find(marker)? + marker.len();
@@ -1325,7 +1343,8 @@ fn locale_code(s: &str) -> bool {
     (2..=8).contains(&n) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-/// Search client. The page's language and country when we have them.
+/// Fallback search client when the homepage context did not parse.
+/// The page's language and country when we have them.
 /// No page: `hl=en` and no `gl`, so a missing homepage does not pretend to be US.
 fn search_context(version: &str, locale: Option<(&str, &str)>) -> Value {
     let mut client = serde_json::Map::new();
@@ -1339,6 +1358,96 @@ fn search_context(version: &str, locale: Option<(&str, &str)>) -> Value {
         client.insert("gl".into(), json!(gl));
     }
     json!({ "client": client })
+}
+
+/// Search body and URL. `page` is the homepage context when that parse worked.
+fn search_post(
+    page: Option<Value>,
+    version: &str,
+    locale: Option<(&str, &str)>,
+    api_key: Option<&str>,
+    extra: Value,
+) -> (String, Value) {
+    let ctx = page.unwrap_or_else(|| search_context(version, locale));
+    let mut body = json!({ "context": ctx });
+    if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+        for (k, v) in extra {
+            body.insert(k.clone(), v.clone());
+        }
+    }
+    (search_url(api_key), body)
+}
+
+fn search_url(api_key: Option<&str>) -> String {
+    match api_key {
+        Some(key) if !key.is_empty() => format!("{SEARCH_URL}&key={key}"),
+        _ => SEARCH_URL.to_string(),
+    }
+}
+
+/// First `"INNERTUBE_CONTEXT":` object. Keeps `client`, `user`, and `request`.
+/// A wider copy of the 180-character locale window is not this object.
+fn homepage_search_context(html: &str) -> Option<Value> {
+    let raw = json_object_after(html, "\"INNERTUBE_CONTEXT\":")?;
+    let parsed: Value = serde_json::from_str(raw).ok()?;
+    let obj = parsed.as_object()?;
+    let mut kept = serde_json::Map::new();
+    for key in ["client", "user", "request"] {
+        if let Some(value) = obj.get(key) {
+            kept.insert(key.to_string(), value.clone());
+        }
+    }
+    // No client: the four-field fallback still has one. An empty context does not.
+    if !kept.contains_key("client") {
+        return None;
+    }
+    Some(Value::Object(kept))
+}
+
+/// Quoted `INNERTUBE_API_KEY` on the Music homepage. Not a field of the context.
+fn innertube_api_key(html: &str) -> Option<String> {
+    let marker = "\"INNERTUBE_API_KEY\"";
+    let at = html.find(marker)? + marker.len();
+    let rest = html.get(at..)?.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let key = &rest[..end];
+    if key.is_empty() { None } else { Some(key.to_string()) }
+}
+
+/// Object that starts at the first `{` after `marker`. Skips braces inside JSON strings.
+fn json_object_after<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
+    let at = html.find(marker)? + marker.len();
+    let rest = html.get(at..)?;
+    let open = rest.find('{')?;
+    let bytes = rest.as_bytes();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut escape = false;
+    for (i, &b) in bytes.iter().enumerate().skip(open) {
+        if in_str {
+            if escape {
+                escape = false;
+            } else if b == b'\\' {
+                escape = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&rest[open..=i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn extract_client_version(text: &str) -> Option<String> {
@@ -1535,6 +1644,44 @@ mod tests {
         let bare = search_context("1.2", None);
         assert_eq!(bare["client"]["hl"], "en");
         assert!(bare["client"].get("gl").is_none());
+    }
+
+    #[test]
+    fn homepage_context_is_the_search_body() {
+        // `}` inside a string. A brace count that does not skip strings ends early.
+        let html = r#"<html><script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{"hl":"en","gl":"NL","clientName":"WEB_REMIX","clientVersion":"1.20261213.16.00","visitorData":"CgtFAKEVISITOR","originalUrl":"https://music.youtube.com/}"},"user":{"lockedSafetyMode":false},"request":{"useSsl":true},"clickTracking":{"clickTrackingParams":"drop-me"}},"INNERTUBE_API_KEY":"AIzaFAKEKEY000"});</script></html>"#;
+        let page = homepage_search_context(html);
+        let key = innertube_api_key(html);
+        let (url, body) = search_post(
+            page,
+            "1.2",
+            None,
+            key.as_deref(),
+            json!({ "query": "Ed Sheeran Barcelona" }),
+        );
+        assert_eq!(url, format!("{SEARCH_URL}&key=AIzaFAKEKEY000"));
+        let ctx = body["context"].as_object().expect("context");
+        assert_eq!(ctx.len(), 3);
+        assert!(ctx.contains_key("client"));
+        assert!(ctx.contains_key("user"));
+        assert!(ctx.contains_key("request"));
+        assert!(ctx.get("clickTracking").is_none());
+        assert_eq!(ctx["client"]["visitorData"], "CgtFAKEVISITOR");
+        assert_eq!(ctx["client"]["gl"], "NL");
+        assert_eq!(ctx["client"]["originalUrl"], "https://music.youtube.com/}");
+        assert_eq!(ctx["user"]["lockedSafetyMode"].as_bool(), Some(false));
+        assert_eq!(ctx["request"]["useSsl"].as_bool(), Some(true));
+        assert_eq!(body["query"], "Ed Sheeran Barcelona");
+
+        let blank = "<html>login</html>";
+        assert!(homepage_search_context(blank).is_none());
+        assert!(innertube_api_key(blank).is_none());
+        let (url, body) = search_post(None, "1.2", None, None, json!({ "query": "x" }));
+        assert_eq!(url.as_str(), SEARCH_URL);
+        assert_eq!(body["context"]["client"]["hl"], "en");
+        assert!(body["context"]["client"].get("gl").is_none());
+        assert_eq!(search_url(None).as_str(), SEARCH_URL);
+        assert_eq!(search_url(Some("")).as_str(), SEARCH_URL);
     }
 
     #[test]
