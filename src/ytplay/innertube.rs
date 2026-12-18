@@ -895,11 +895,21 @@ fn post_json(
     ua: Option<&str>,
     session: SessionHdr,
 ) -> Result<Value, String> {
+    post_json_timeout(url, body, ua, session, Duration::from_secs(15))
+}
+
+fn post_json_timeout(
+    url: &str,
+    body: Value,
+    ua: Option<&str>,
+    session: SessionHdr,
+    timeout: Duration,
+) -> Result<Value, String> {
     let mut req = ureq::post(url)
         .set("Content-Type", "application/json")
         .set("User-Agent", ua.unwrap_or(UA_WEB))
         .set("X-Goog-Api-Format-Version", "2")
-        .timeout(Duration::from_secs(15));
+        .timeout(timeout);
     req = match session {
         SessionHdr::Music => attach_cookie(req),
         SessionHdr::Www => attach_www(req),
@@ -1542,14 +1552,21 @@ fn page_millis() -> u64 {
 }
 
 /// Suggestion dropdown for this query. The Enter search attaches `{index, type}`
-/// and no suggestion text. A failed call leaves the list empty.
+/// and no suggestion text. No homepage key: the page has nothing to copy, so
+/// the list stays empty and search is not asked to wait. A failed or slow call
+/// also leaves the list empty. The song request is blocked on this, so the
+/// wait is shorter than the player post.
 fn open_suggestions(query: &str, ctx: &Value, api_key: Option<&str>) -> Vec<Value> {
+    let Some(api_key) = api_key.filter(|key| !key.is_empty()) else {
+        return Vec::new();
+    };
     let body = json!({ "context": ctx, "input": query });
-    match post_json(
-        &with_key(SUGGEST_URL, api_key),
+    match post_json_timeout(
+        &with_key(SUGGEST_URL, Some(api_key)),
         body,
         Some(UA_WEB),
         SessionHdr::Music,
+        Duration::from_secs(5),
     ) {
         Ok(resp) => suggestion_entries(&resp),
         Err(_) => Vec::new(),
@@ -2166,6 +2183,8 @@ mod tests {
         assert_eq!(hashes.cold_hash.as_deref(), Some("cold/hash"));
         assert_eq!(hashes.hot_hash.as_deref(), Some("hot-hash"));
         assert!(gcf_hashes("<html></html>").is_none());
+        assert!(open_suggestions("q", &json!({}), None).is_empty());
+        assert!(open_suggestions("q", &json!({}), Some("")).is_empty());
         let mut with_app = homepage_search_context(html).unwrap();
         with_app["client"]["configInfo"] = json!({ "appInstallData": "app-data" });
         let sug = vec![json!({ "index": 0, "type": 25 })];
