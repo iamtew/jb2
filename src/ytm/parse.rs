@@ -553,11 +553,9 @@ fn catalog_audio(renderer: &Value, byline: &str) -> bool {
 }
 
 fn topic_channel(byline: &str) -> bool {
-    byline.split('•').any(|part| {
-        part.trim()
-            .to_ascii_lowercase()
-            .ends_with(" - topic")
-    })
+    byline
+        .split('•')
+        .any(|part| part.trim().to_ascii_lowercase().ends_with(" - topic"))
 }
 
 fn music_video_type(value: &Value) -> String {
@@ -3073,14 +3071,12 @@ mod tests {
         assert!(query_relevance_score("TEW020 game boy", "Game Boy", "Someone Else").is_none());
         assert!(query_relevance_score("TEW020 game boy", "Game Boy", "TEW020").is_some());
         assert!(query_relevance_score("boy", "boyfriend", "x").is_none());
-        assert!(
-            query_relevance_score(
-                "lok hur manga grisar ar vi nu",
-                "Hur många grisar är vi nu",
-                "LOK",
-            )
-            .is_some()
-        );
+        assert!(query_relevance_score(
+            "lok hur manga grisar ar vi nu",
+            "Hur många grisar är vi nu",
+            "LOK",
+        )
+        .is_some());
         assert!(query_relevance_score("cafe", "Café", "").is_some());
         // ß and æ are not decomposed by NFKD. The leftover map spells them.
         assert!(query_relevance_score("strasse", "Straße", "").is_some());
@@ -3105,12 +3101,8 @@ mod tests {
             query_relevance_score("never gonna", "Never Gonna Give You Up", "Rick Astley")
                 .is_some()
         );
-        let official = query_relevance_score(
-            "beastie boys sabotage",
-            "Sabotage",
-            "Beastie Boys",
-        )
-        .expect("official song");
+        let official = query_relevance_score("beastie boys sabotage", "Sabotage", "Beastie Boys")
+            .expect("official song");
         let upload = query_relevance_score(
             "beastie boys sabotage",
             "SunnyMedowz - Beastie Boys - SABOTAGE (Live, awesome!!)",
@@ -3119,12 +3111,8 @@ mod tests {
         .expect("upload title");
         assert!(official > upload);
         // Both are negative. A floor at 1 would tie them and the earlier row would win.
-        let tight = query_relevance_score(
-            "sabotage",
-            "Sabotage",
-            "one two three four five six",
-        )
-        .expect("tight");
+        let tight = query_relevance_score("sabotage", "Sabotage", "one two three four five six")
+            .expect("tight");
         let loose = query_relevance_score(
             "sabotage",
             "Sabotage one two three four five six seven eight nine ten",
@@ -3156,10 +3144,7 @@ mod tests {
         });
         let (_, lookup) =
             lookup_from_search_payload(&payload, "get lucky", false, false).expect("song");
-        assert_eq!(
-            lookup.artist,
-            "Daft Punk, Pharrell Williams & Nile Rodgers"
-        );
+        assert_eq!(lookup.artist, "Daft Punk, Pharrell Williams & Nile Rodgers");
         assert_eq!(lookup.duration, 370);
     }
 
@@ -3205,8 +3190,9 @@ mod tests {
         let miss = lookup_from_search_payload(&video_only, "beastie boys sabotage", false, false)
             .expect_err("video only");
         assert!(miss.contains("no close enough match"));
-        let miss_live = lookup_from_search_payload(&video_only, "beastie boys sabotage", true, false)
-            .expect_err("live upload is not the song");
+        let miss_live =
+            lookup_from_search_payload(&video_only, "beastie boys sabotage", true, false)
+                .expect_err("live upload is not the song");
         assert!(miss_live.contains("no close enough match"));
 
         let both = json!([
@@ -3275,8 +3261,9 @@ mod tests {
                 }]
             }
         });
-        let (id, _) = lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false, false)
-            .expect("song inside the card");
+        let (id, _) =
+            lookup_from_search_payload(&card_hides_song, "beastie boys sabotage", false, false)
+                .expect("song inside the card");
         assert_eq!(id, "official");
     }
 
@@ -3306,7 +3293,8 @@ mod tests {
         let (id, _) = hit.expect("song");
         assert_eq!(id, "official");
         let (lookup_id, _) =
-            lookup_from_search_payload(&both, "beastie boys sabotage", false, false).expect("same pick");
+            lookup_from_search_payload(&both, "beastie boys sabotage", false, false)
+                .expect("same pick");
         assert_eq!(lookup_id, id);
         assert_eq!(trace["pass"], "official");
         assert_eq!(trace["picked"], "official");
@@ -3401,7 +3389,9 @@ mod tests {
                 "overlay": play_button("AWFQx0gGXjs", "MUSIC_VIDEO_TYPE_UGC")
             }
         }]);
-        assert!(search_decision(&video_only, "barbie girl", false, false).0.is_none());
+        assert!(search_decision(&video_only, "barbie girl", false, false)
+            .0
+            .is_none());
         let (id, _) = search_decision(&video_only, "barbie girl", false, true)
             .0
             .expect("upload");
@@ -3416,7 +3406,9 @@ mod tests {
                 "overlay": play_button("omv", "MUSIC_VIDEO_TYPE_OMV")
             }
         }]);
-        assert!(search_decision(&omv_only, "barbie girl", false, false).0.is_none());
+        assert!(search_decision(&omv_only, "barbie girl", false, false)
+            .0
+            .is_none());
         let (id, _) = search_decision(&omv_only, "barbie girl", true, false)
             .0
             .expect("official video");
@@ -3526,9 +3518,11 @@ mod tests {
         assert_eq!(rows[1]["picked"], true);
 
         let karaoke_only = json!([page[0].clone()]);
-        assert!(search_decision(&karaoke_only, "tate mcrae housewife", false, false)
-            .0
-            .is_none());
+        assert!(
+            search_decision(&karaoke_only, "tate mcrae housewife", false, false)
+                .0
+                .is_none()
+        );
     }
 
     #[test]
@@ -3553,10 +3547,14 @@ mod tests {
                 }
             }
         ]);
-        let (id, lookup) =
-            search_decision(&page, "paul mccartney wonderful christmastime", false, false)
-                .0
-                .expect("real song");
+        let (id, lookup) = search_decision(
+            &page,
+            "paul mccartney wonderful christmastime",
+            false,
+            false,
+        )
+        .0
+        .expect("real song");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Paul McCartney");
     }
@@ -3714,7 +3712,9 @@ mod tests {
                 }
             }
         ]);
-        let (id, lookup) = search_decision(&page, "housewife", false, false).0.expect("tate");
+        let (id, lookup) = search_decision(&page, "housewife", false, false)
+            .0
+            .expect("tate");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Tate McRae");
     }
@@ -3819,16 +3819,15 @@ mod tests {
         assert!(needs_another_page(query, &json!([blanks.clone()])));
         assert!(continuation_token(&json!([blanks.clone()])).is_none());
 
-        let (hit, _) = search_decision_pages(
-            &[&json!([blanks]), &json!([real])],
-            query,
-            false,
-            false,
-        );
+        let (hit, _) =
+            search_decision_pages(&[&json!([blanks]), &json!([real])], query, false, false);
         let (id, lookup) = hit.expect("dragons");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "Imagine Dragons");
-        assert!(!needs_another_page(query, &json!([song_row("real", "Believer", "Imagine Dragons")])));
+        assert!(!needs_another_page(
+            query,
+            &json!([song_row("real", "Believer", "Imagine Dragons")])
+        ));
     }
 
     #[test]
@@ -3856,10 +3855,16 @@ mod tests {
             .expect("one republic");
         assert_eq!(id, "real");
         assert_eq!(lookup.artist, "OneRepublic");
-        let tango_only = json!([song_row("tango", "I Ain't Worried (Tango 32)", "DJ Zavodnov")]);
-        assert!(search_decision(&tango_only, "onerepublic i ain't worried", false, false)
-            .0
-            .is_none());
+        let tango_only = json!([song_row(
+            "tango",
+            "I Ain't Worried (Tango 32)",
+            "DJ Zavodnov"
+        )]);
+        assert!(
+            search_decision(&tango_only, "onerepublic i ain't worried", false, false)
+                .0
+                .is_none()
+        );
     }
 
     #[test]
@@ -3894,7 +3899,8 @@ mod tests {
         assert_eq!(continuation_token(&both).as_deref(), Some("page-2"));
         assert!(continuation_token(&json!({
             "nextContinuationData": { "continuation": "   " }
-        })).is_none());
+        }))
+        .is_none());
     }
 
     #[test]
@@ -4010,7 +4016,10 @@ mod tests {
             let mut lines = vec![format!(
                 "{} songs: {} passed, {} wrong artist, {} no catalog song, {} search failed",
                 total.iter().sum::<u32>(),
-                total[0], total[1], total[2], total[3]
+                total[0],
+                total[1],
+                total[2],
+                total[3]
             )];
             for (year, row) in by_year {
                 lines.push(format!(
@@ -4073,8 +4082,7 @@ mod tests {
                 match serde_json::from_str::<Value>(body) {
                     Ok(row) => {
                         let date = row["date"].as_str().expect("date").to_string();
-                        let rank =
-                            u8::try_from(row["rank"].as_u64().expect("rank")).expect("rank");
+                        let rank = u8::try_from(row["rank"].as_u64().expect("rank")).expect("rank");
                         let kind = row["result"].as_str().expect("result").to_string();
                         saved.insert((date, rank), kind);
                         keep += line.len();
@@ -4102,8 +4110,8 @@ mod tests {
             .expect("append results");
 
         // Same files as `just run`: dev/jb2.sqlite and dev/youtube.cookies.
-        let store = crate::config::Store::new(root.join("dev").join("jb2.sqlite"))
-            .expect("dev/jb2.sqlite");
+        let store =
+            crate::config::Store::new(root.join("dev").join("jb2.sqlite")).expect("dev/jb2.sqlite");
         let app = crate::server::App::new(store, root.join("webroot"));
         assert!(
             crate::ytplay::session::snapshot().signed_in,
@@ -4143,69 +4151,68 @@ mod tests {
                 kind.clone()
             } else {
                 let query = format!("{headliner} {title}");
-                let (kind, row) = match app.typed_search(
-                    &query,
-                    allow_official_video,
-                    allow_user_video,
-                ) {
-                    Err(err) => {
-                        eprintln!("{week} #{rank}. {query} — search failed: {err}");
-                        let row = json!({
-                            "date": week,
-                            "rank": rank,
-                            "headliner": headliner,
-                            "title": title,
-                            "result": "fail",
-                            "error": err,
-                        });
-                        ("fail", row)
-                    }
-                    Ok((None, _)) => {
-                        eprintln!("{week} #{rank}. {query} — no catalog song");
-                        let row = json!({
-                            "date": week,
-                            "rank": rank,
-                            "headliner": headliner,
-                            "title": title,
-                            "result": "none",
-                        });
-                        ("none", row)
-                    }
-                    Ok((Some((id, lookup)), trace)) => {
-                        let artist_norm = normalize_match_text(&lookup.artist);
-                        let artist_words: std::collections::HashSet<&str> =
-                            artist_norm.split_whitespace().collect();
-                        let wanted = significant_query_tokens(&normalize_match_text(headliner));
-                        let catalog = trace["pass"] == "official";
-                        let named = wanted.iter().all(|word| artist_words.contains(word.as_str()));
-                        if catalog && named {
+                let (kind, row) =
+                    match app.typed_search(&query, allow_official_video, allow_user_video) {
+                        Err(err) => {
+                            eprintln!("{week} #{rank}. {query} — search failed: {err}");
                             let row = json!({
                                 "date": week,
                                 "rank": rank,
                                 "headliner": headliner,
                                 "title": title,
-                                "result": "pass",
+                                "result": "fail",
+                                "error": err,
                             });
-                            ("pass", row)
-                        } else {
-                            eprintln!(
-                                "{week} #{rank}. {query} — picked {} / {} / {}",
-                                id, lookup.title, lookup.artist
-                            );
-                            let row = json!({
-                                "date": week,
-                                "rank": rank,
-                                "headliner": headliner,
-                                "title": title,
-                                "result": "picked",
-                                "videoId": id,
-                                "pickedTitle": lookup.title,
-                                "pickedArtist": lookup.artist,
-                            });
-                            ("picked", row)
+                            ("fail", row)
                         }
-                    }
-                };
+                        Ok((None, _)) => {
+                            eprintln!("{week} #{rank}. {query} — no catalog song");
+                            let row = json!({
+                                "date": week,
+                                "rank": rank,
+                                "headliner": headliner,
+                                "title": title,
+                                "result": "none",
+                            });
+                            ("none", row)
+                        }
+                        Ok((Some((id, lookup)), trace)) => {
+                            let artist_norm = normalize_match_text(&lookup.artist);
+                            let artist_words: std::collections::HashSet<&str> =
+                                artist_norm.split_whitespace().collect();
+                            let wanted = significant_query_tokens(&normalize_match_text(headliner));
+                            let catalog = trace["pass"] == "official";
+                            let named = wanted
+                                .iter()
+                                .all(|word| artist_words.contains(word.as_str()));
+                            if catalog && named {
+                                let row = json!({
+                                    "date": week,
+                                    "rank": rank,
+                                    "headliner": headliner,
+                                    "title": title,
+                                    "result": "pass",
+                                });
+                                ("pass", row)
+                            } else {
+                                eprintln!(
+                                    "{week} #{rank}. {query} — picked {} / {} / {}",
+                                    id, lookup.title, lookup.artist
+                                );
+                                let row = json!({
+                                    "date": week,
+                                    "rank": rank,
+                                    "headliner": headliner,
+                                    "title": title,
+                                    "result": "picked",
+                                    "videoId": id,
+                                    "pickedTitle": lookup.title,
+                                    "pickedArtist": lookup.artist,
+                                });
+                                ("picked", row)
+                            }
+                        }
+                    };
                 writeln!(out, "{row}").expect("write result");
                 out.flush().expect("flush result");
                 let owned = kind.to_string();
@@ -4264,7 +4271,8 @@ mod tests {
             }
         ]);
         let (id, lookup) =
-            lookup_from_search_payload(&payload, "beastie boys sabotage", false, false).expect("atv");
+            lookup_from_search_payload(&payload, "beastie boys sabotage", false, false)
+                .expect("atv");
         assert_eq!(id, "B8CD2Rco8cQ");
         assert_eq!(lookup.title, "Sabotage");
         assert_eq!(lookup.artist, "Beastie Boys");
@@ -4279,7 +4287,8 @@ mod tests {
             }
         }]);
         let (id, _) =
-            lookup_from_search_payload(&topic_only, "beastie boys sabotage", false, false).expect("topic");
+            lookup_from_search_payload(&topic_only, "beastie boys sabotage", false, false)
+                .expect("topic");
         assert_eq!(id, "topic");
     }
 
@@ -4341,7 +4350,8 @@ mod tests {
                 }
             }
         ]);
-        let (id, _) = lookup_from_search_payload(&payload, "everlong", false, false).expect("studio");
+        let (id, _) =
+            lookup_from_search_payload(&payload, "everlong", false, false).expect("studio");
         assert_eq!(id, "studio");
     }
 
