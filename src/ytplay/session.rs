@@ -124,14 +124,18 @@ fn attach_innertube_at(req: ureq::Request, ts: i64) -> ureq::Request {
 }
 
 pub fn sapisidhash(cookie: &str, origin: &str, ts: i64) -> Option<String> {
-    let sapisid = cookie_value(cookie, "SAPISID")
-        .or_else(|| cookie_value(cookie, "__Secure-3PAPISID"))?;
+    let sapisid =
+        cookie_value(cookie, "SAPISID").or_else(|| cookie_value(cookie, "__Secure-3PAPISID"))?;
     if sapisid.is_empty() {
         return None;
     }
     let mut hasher = Sha1::new();
     hasher.update(format!("{ts} {sapisid} {origin}").as_bytes());
-    let hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let hex: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     Some(format!("SAPISIDHASH {ts}_{hex}"))
 }
 
@@ -603,10 +607,7 @@ mod tests {
     #[test]
     fn sapisidhash_known_vector() {
         let h = sapisidhash("SAPISID=sapisid; SID=x", MUSIC_ORIGIN, 0).expect("hash");
-        assert_eq!(
-            h,
-            "SAPISIDHASH 0_58b21a55408c4cb4552049cd08a46dbc39cd0771"
-        );
+        assert_eq!(h, "SAPISIDHASH 0_58b21a55408c4cb4552049cd08a46dbc39cd0771");
     }
 
     #[test]

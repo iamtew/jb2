@@ -18,7 +18,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 struct Job {
     payload: String,
-    reply: Sender<Result<(Option<String>, Option<String>, Option<String>, Option<String>), String>>,
+    reply: Sender<
+        Result<
+            (
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            ),
+            String,
+        >,
+    >,
 }
 
 static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
@@ -102,13 +112,22 @@ pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, Strin
     })
     .to_string();
     let (_, _, _, pot) = run_job(&payload, 20)?;
-    pot.filter(|s| !s.is_empty()).ok_or_else(|| "pot: empty token".to_string())
+    pot.filter(|s| !s.is_empty())
+        .ok_or_else(|| "pot: empty token".to_string())
 }
 
 fn run_job(
     payload: &str,
     timeout_secs: u64,
-) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+> {
     let tx = JOBS
         .get()
         .ok_or_else(|| "cipher unwrap: WebView2 not started".to_string())?;
@@ -196,8 +215,7 @@ fn hidden_parent() -> Result<HWND, String> {
 fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     use webview2_com::{
         CreateCoreWebView2ControllerCompletedHandler,
-        CreateCoreWebView2EnvironmentCompletedHandler,
-        Microsoft::Web::WebView2::Win32::*,
+        CreateCoreWebView2EnvironmentCompletedHandler, Microsoft::Web::WebView2::Win32::*,
     };
     use windows::Win32::Foundation::E_POINTER;
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
@@ -330,16 +348,17 @@ fn seed_session_cookies(
     webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
 ) -> Result<(), String> {
     use webview2_com::CoTaskMemPWSTR;
-    use windows::core::Interface;
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    use windows::core::Interface;
 
     let Some(header) = super::session::cookie_header() else {
         return Ok(());
     };
-    let wv2: ICoreWebView2_2 = webview
-        .cast()
-        .map_err(|e| format!("cookie iface: {e}"))?;
-    let mgr = unsafe { wv2.CookieManager().map_err(|e| format!("cookie mgr: {e}"))? };
+    let wv2: ICoreWebView2_2 = webview.cast().map_err(|e| format!("cookie iface: {e}"))?;
+    let mgr = unsafe {
+        wv2.CookieManager()
+            .map_err(|e| format!("cookie mgr: {e}"))?
+    };
     let mut n = 0u32;
     for part in header.split(';') {
         let Some((name, value)) = part.trim().split_once('=') else {
@@ -387,7 +406,15 @@ fn payload_op(payload: &str) -> &str {
 fn run_loadvm(
     webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
     payload: &str,
-) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+> {
     let v: serde_json::Value =
         serde_json::from_str(payload).map_err(|e| format!("loadvm json: {e}"))?;
     let script = v
@@ -395,7 +422,11 @@ fn run_loadvm(
         .and_then(|s| s.as_str())
         .ok_or_else(|| "loadvm: no script".to_string())?;
     let global = v.get("globalName").and_then(|s| s.as_str()).unwrap_or("");
-    if let Some(page) = v.get("page").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) {
+    if let Some(page) = v
+        .get("page")
+        .and_then(|s| s.as_str())
+        .filter(|s| !s.is_empty())
+    {
         navigate_wait(webview, page)?;
     }
     let _ = exec_js(webview, POT_JS, 10, false);
@@ -416,7 +447,15 @@ fn run_page_poll(
     payload: &str,
     timeout_secs: u64,
     entry: &str,
-) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+> {
     let _ = exec_js(webview, POT_JS, 10, false);
     let arg = js_json_parse_arg(payload);
     let entry_js = serde_json::to_string(entry).unwrap_or_else(|_| "\"\"".into());
@@ -454,7 +493,15 @@ fn exec_js(
     script: &str,
     timeout_secs: u64,
     log_raw: bool,
-) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+> {
     let raw = exec_raw(webview, script, timeout_secs)?;
     if log_raw {
         crate::log(format!(
@@ -471,9 +518,7 @@ fn exec_raw(
     script: &str,
     timeout_secs: u64,
 ) -> Result<String, String> {
-    use webview2_com::{
-        CoTaskMemPWSTR, ExecuteScriptCompletedHandler,
-    };
+    use webview2_com::{CoTaskMemPWSTR, ExecuteScriptCompletedHandler};
     let (done_tx, done_rx) = mpsc::channel();
     let js = script.to_string();
     let wv = webview.clone();
@@ -552,7 +597,15 @@ fn pump() {
 
 fn parse_unwrap(
     raw: &str,
-) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), String> {
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+> {
     let parsed: JobOut = job_out_from_exec(raw)?;
     if let Some(err) = parsed.error.filter(|e| !e.is_empty()) {
         return Err(err);
@@ -580,7 +633,10 @@ fn job_out_from_exec(raw: &str) -> Result<JobOut, String> {
             other => Err(format!("sig json: {other}")),
         }
     } else {
-        let unescaped = raw.trim_matches('"').replace("\\\"", "\"").replace("\\\\", "\\");
+        let unescaped = raw
+            .trim_matches('"')
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\");
         serde_json::from_str(&unescaped).map_err(|e| {
             format!(
                 "sig json: {e} {}",

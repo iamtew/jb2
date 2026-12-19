@@ -480,8 +480,8 @@ impl Hub {
 
     pub fn status_json(&self, cfg: &Config) -> Value {
         let s = self.inner.lock().expect("twitch");
-        let signed_in = !cfg.twitch_oauth.trim().is_empty()
-            || !cfg.twitch_refresh_token.trim().is_empty();
+        let signed_in =
+            !cfg.twitch_oauth.trim().is_empty() || !cfg.twitch_refresh_token.trim().is_empty();
         let login = if s.profile_login.is_empty() {
             cfg.twitch_nick.trim().to_lowercase()
         } else {
@@ -1851,7 +1851,10 @@ mod tests {
         assert!(entries[1].get("preview").is_none());
         assert_eq!(entries[1]["trace"]["pass"], "official");
         assert!(entries[0].get("trace").is_none());
-        assert!(!entries[1]["reply"].as_str().unwrap().contains("searchTrace"));
+        assert!(!entries[1]["reply"]
+            .as_str()
+            .unwrap()
+            .contains("searchTrace"));
     }
 
     #[test]

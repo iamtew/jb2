@@ -804,20 +804,11 @@ Transfer-Encoding: chunked\r\n\
             } else if url_like {
                 return Dispatch::Json(200, Envelope::fail("unsupported or invalid YouTube URL"));
             } else {
-                match self.typed_search(
-                    input,
-                    cfg.allow_official_video,
-                    cfg.allow_user_video,
-                ) {
+                match self.typed_search(input, cfg.allow_official_video, cfg.allow_user_video) {
                     Ok((hit, trace)) => {
                         if !self.upload_is_playable(&hit, &trace) {
                             return finish_request(
-                                fail_link(
-                                    BAD_VIDEO_MSG,
-                                    &link_thumb,
-                                    &link_title,
-                                    &link_artist,
-                                ),
+                                fail_link(BAD_VIDEO_MSG, &link_thumb, &link_title, &link_artist),
                                 Some(trace),
                             );
                         }
@@ -864,8 +855,9 @@ Transfer-Encoding: chunked\r\n\
                 search_trace,
             );
         }
-        let mut track = ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
-            .requested_by(requester);
+        let mut track =
+            ytplay::Track::from_ids(&video_id, &lookup.title, &lookup.artist, lookup.duration)
+                .requested_by(requester);
         if panel {
             track = track.from_panel();
         }
@@ -886,7 +878,8 @@ Transfer-Encoding: chunked\r\n\
                     search_trace,
                 );
             }
-            if let Some(msg) = queue_cap_message(&cfg, requester, self.player.waiting_counts(requester))
+            if let Some(msg) =
+                queue_cap_message(&cfg, requester, self.player.waiting_counts(requester))
             {
                 return finish_request(Dispatch::Json(200, Envelope::fail(msg)), search_trace);
             }
@@ -899,8 +892,10 @@ Transfer-Encoding: chunked\r\n\
                     self.emit_queue();
                     let items = self.player.queue_items();
                     let now = self.player.now();
-                    self.seed
-                        .sync_from_queue(&json!({"items": items.clone()}), &self.player.current_video_id());
+                    self.seed.sync_from_queue(
+                        &json!({"items": items.clone()}),
+                        &self.player.current_video_id(),
+                    );
                     let mut env =
                         ytm::build_song_request_response(&video_id, &json!({}), &lookup, None);
                     if let Some(place) = request_place_sentence(&items, &now, &video_id) {
@@ -972,7 +967,10 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn overlay_json(&self) -> Value {
-        overlay_json_with_seq(&self.overlay_live(), self.overlay_seq.load(Ordering::SeqCst))
+        overlay_json_with_seq(
+            &self.overlay_live(),
+            self.overlay_seq.load(Ordering::SeqCst),
+        )
     }
 
     fn commit_overlay(&self, layout: OverlayLayout) -> (OverlayLayout, Value) {
@@ -1091,7 +1089,7 @@ Transfer-Encoding: chunked\r\n\
                     let stored = self.store.get().map(|c| c.internal_volume).unwrap_or(100);
                     self.player.set_volume(stored);
                 }
-                return Dispatch::Json(200, Envelope::fail(format!("failed to save config: {e}")))
+                return Dispatch::Json(200, Envelope::fail(format!("failed to save config: {e}")));
             }
         };
         if config::touches_twitch(&parsed) {
@@ -2281,9 +2279,10 @@ fn when_sentence(nick: &str, items: &[Value], now: &Value) -> String {
     let cur = items
         .iter()
         .position(|row| row.get("kind").and_then(|k| k.as_str()) == Some("current"));
-    let later = items.iter().enumerate().find(|(i, row)| {
-        cur.map(|c| *i > c).unwrap_or(true) && is_mine(row)
-    });
+    let later = items
+        .iter()
+        .enumerate()
+        .find(|(i, row)| cur.map(|c| *i > c).unwrap_or(true) && is_mine(row));
     if let Some((_, row)) = later {
         let id = row.get("videoId").and_then(|v| v.as_str()).unwrap_or("");
         let place = request_place_sentence(items, now, id)
@@ -2433,7 +2432,9 @@ fn query_or_body_number(query: &[(String, String)], body: &[u8], keys: &[&str]) 
     }
     let v = serde_json::from_slice::<Value>(body).ok()?;
     for k in keys {
-        let n = v.get(*k).and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|i| i as f64)));
+        let n = v
+            .get(*k)
+            .and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|i| i as f64)));
         if let Some(n) = n {
             return Some(n);
         }
@@ -2674,8 +2675,7 @@ mod tests {
         dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
         patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
-        volume_save_skipped, when_sentence,
-        QueueFeed,
+        volume_save_skipped, when_sentence, QueueFeed,
     };
     use serde_json::json;
 

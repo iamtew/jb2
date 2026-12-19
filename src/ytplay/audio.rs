@@ -532,9 +532,10 @@ impl NativeAudio {
         // sink end. The playhead thread waits on this instead of polling.
         let (tx, rx) = mpsc::channel();
         self.end_rx = Some(rx);
-        self.sink.append(rodio::source::EmptyCallback::new(Box::new(move || {
-            let _ = tx.send(());
-        })));
+        self.sink
+            .append(rodio::source::EmptyCallback::new(Box::new(move || {
+                let _ = tx.send(());
+            })));
         self.arm_clock(0.0, true);
         self.loaded = true;
         self.sink.play();

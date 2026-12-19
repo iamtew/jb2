@@ -252,16 +252,23 @@ impl Hub {
 
     pub fn now(&self) -> Value {
         let g = self.inner.lock().expect("player");
-        let (title, artist, video_id, duration, requester) = match g.index.and_then(|i| g.queue.get(i)) {
-            Some(t) => (
-                t.title.clone(),
-                t.artist.clone(),
-                t.video_id.clone(),
-                t.duration as f64,
-                t.requester.clone(),
-            ),
-            None => (String::new(), String::new(), String::new(), 0.0, String::new()),
-        };
+        let (title, artist, video_id, duration, requester) =
+            match g.index.and_then(|i| g.queue.get(i)) {
+                Some(t) => (
+                    t.title.clone(),
+                    t.artist.clone(),
+                    t.video_id.clone(),
+                    t.duration as f64,
+                    t.requester.clone(),
+                ),
+                None => (
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    0.0,
+                    String::new(),
+                ),
+            };
         let open = !video_id.is_empty();
         // The sink can still be the previous song. Report the claimed row.
         let pos = if !open {
@@ -663,7 +670,11 @@ impl Hub {
             .ok_or_else(|| "queue snapshot has no items".to_string())?;
         let mut queue = Vec::new();
         for row in arr {
-            let id = row.get("videoId").and_then(|x| x.as_str()).unwrap_or("").trim();
+            let id = row
+                .get("videoId")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim();
             if id.is_empty() {
                 continue;
             }
@@ -771,7 +782,12 @@ impl Hub {
     }
 
     /// Chat request: optional drop of upcoming seed, then insert.
-    pub fn enqueue_request(&self, track: Track, now: bool, clear_seed: bool) -> Result<usize, String> {
+    pub fn enqueue_request(
+        &self,
+        track: Track,
+        now: bool,
+        clear_seed: bool,
+    ) -> Result<usize, String> {
         self.push_track(track, now, clear_seed)
     }
 
@@ -1043,10 +1059,9 @@ impl Hub {
 
     fn tube_and_ceiling(&self) -> (Innertube, innertube::AudioCeiling) {
         let g = self.inner.lock().expect("player");
-        let ceiling = innertube::AudioCeiling::from_effective(crate::config::effective_audio_quality(
-            &g.audio_quality,
-            session::snapshot().premium,
-        ));
+        let ceiling = innertube::AudioCeiling::from_effective(
+            crate::config::effective_audio_quality(&g.audio_quality, session::snapshot().premium),
+        );
         (g.innertube.clone(), ceiling)
     }
 
@@ -1547,7 +1562,11 @@ fn clear_upcoming_seed(g: &mut Inner) {
     }
 }
 
-fn waiting_request_counts(queue: &[Track], index: Option<usize>, requester: &str) -> (usize, usize) {
+fn waiting_request_counts(
+    queue: &[Track],
+    index: Option<usize>,
+    requester: &str,
+) -> (usize, usize) {
     let start = index.map(|i| i + 1).unwrap_or(0);
     let who = requester.trim();
     let mut total = 0;
@@ -1665,7 +1684,10 @@ mod tests {
         };
         clear_upcoming_seed(&mut g);
         assert_eq!(
-            g.queue.iter().map(|t| t.video_id.as_str()).collect::<Vec<_>>(),
+            g.queue
+                .iter()
+                .map(|t| t.video_id.as_str())
+                .collect::<Vec<_>>(),
             ["p", "r"]
         );
     }
@@ -1774,9 +1796,11 @@ mod tests {
         let hub = Hub::new(EventBus::new());
         {
             let mut g = hub.inner.lock().expect("player");
-            g.queue.push(Track::from_ids("same", "A", "", 1).requested_by("Ann"));
+            g.queue
+                .push(Track::from_ids("same", "A", "", 1).requested_by("Ann"));
             g.queue.push(Track::from_ids("same", "B", "", 1).as_seed());
-            g.queue.push(Track::from_ids("panel", "P", "", 1).from_panel());
+            g.queue
+                .push(Track::from_ids("panel", "P", "", 1).from_panel());
             g.index = Some(1);
         }
         let items = hub.queue_items();
@@ -1914,12 +1938,21 @@ mod tests {
     #[test]
     fn take_latest_unplayed_keeps_the_playing_row() {
         let hub = Hub::new(EventBus::new());
-        hub.enqueue(Track::from_ids("a", "A", "AA", 10).requested_by("Ann"), false)
-            .unwrap();
-        hub.enqueue(Track::from_ids("b", "B", "BB", 10).requested_by("Bob"), false)
-            .unwrap();
-        hub.enqueue(Track::from_ids("c", "C", "CC", 10).requested_by("Ann"), false)
-            .unwrap();
+        hub.enqueue(
+            Track::from_ids("a", "A", "AA", 10).requested_by("Ann"),
+            false,
+        )
+        .unwrap();
+        hub.enqueue(
+            Track::from_ids("b", "B", "BB", 10).requested_by("Bob"),
+            false,
+        )
+        .unwrap();
+        hub.enqueue(
+            Track::from_ids("c", "C", "CC", 10).requested_by("Ann"),
+            false,
+        )
+        .unwrap();
         {
             let mut g = hub.inner.lock().expect("player");
             g.index = Some(0);
@@ -1933,8 +1966,11 @@ mod tests {
     #[test]
     fn queue_snapshot_roundtrip_stays_paused() {
         let hub = Hub::new(EventBus::new());
-        hub.enqueue(Track::from_ids("a", "Title", "Artist", 30).requested_by("Ann"), false)
-            .unwrap();
+        hub.enqueue(
+            Track::from_ids("a", "Title", "Artist", 30).requested_by("Ann"),
+            false,
+        )
+        .unwrap();
         hub.enqueue(Track::from_ids("b", "Seed", "S", 20).as_seed(), false)
             .unwrap();
         hub.enqueue(Track::from_ids("c", "Panel", "P", 10).from_panel(), false)
@@ -2084,11 +2120,7 @@ mod tests {
             bump.prep_cv.notify_all();
         });
         let started = std::time::Instant::now();
-        let result = hub.finish_play((
-            Track::from_ids("abc", "A", "", 1),
-            1,
-            Innertube::new(),
-        ));
+        let result = hub.finish_play((Track::from_ids("abc", "A", "", 1), 1, Innertube::new()));
         assert!(result.is_ok());
         assert!(hub.inner.lock().expect("player").last_error.is_empty());
         assert!(
@@ -2332,7 +2364,10 @@ mod tests {
         let err = rx
             .recv_timeout(std::time::Duration::from_millis(450))
             .unwrap_err();
-        assert!(matches!(err, std::sync::mpsc::RecvTimeoutError::Timeout), "{err}");
+        assert!(
+            matches!(err, std::sync::mpsc::RecvTimeoutError::Timeout),
+            "{err}"
+        );
         assert_eq!(hub.inner.lock().expect("player").index, Some(0));
         assert!(!hub.inner.lock().expect("player").paused);
     }

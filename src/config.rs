@@ -1112,8 +1112,8 @@ fn config_from_stored(data: &str) -> Result<Config, String> {
 
 fn config_from_value(parsed: Value) -> Result<Config, String> {
     let legacy_videos = parsed.get("allowVideos").and_then(|v| v.as_bool()) == Some(true);
-    let has_new = parsed.get("allowOfficialVideo").is_some()
-        || parsed.get("allowUserVideo").is_some();
+    let has_new =
+        parsed.get("allowOfficialVideo").is_some() || parsed.get("allowUserVideo").is_some();
     let mut cfg: Config = serde_json::from_value(parsed).map_err(|e| e.to_string())?;
     if legacy_videos && !has_new {
         cfg.allow_official_video = true;
@@ -1466,8 +1466,7 @@ impl Store {
 
     pub fn save_queue_snapshot(&self, raw: &str) -> Result<(), String> {
         let guard = self.inner.lock().expect("config lock");
-        kv_set(&guard.conn, KV_QUEUE, raw)
-            .map_err(|e| format!("{}: {e}", self.path.display()))
+        kv_set(&guard.conn, KV_QUEUE, raw).map_err(|e| format!("{}: {e}", self.path.display()))
     }
 }
 
@@ -1990,7 +1989,10 @@ mod tests {
         let cfg = normalize(cfg);
         assert_eq!(cfg.max_queue, 200);
         assert_eq!(cfg.max_per_user, 0);
-        assert_eq!(cfg.banned_video_ids, vec!["AbC".to_string(), "DqW".to_string()]);
+        assert_eq!(
+            cfg.banned_video_ids,
+            vec!["AbC".to_string(), "DqW".to_string()]
+        );
         assert!(cfg.announce_now_playing);
     }
 }
