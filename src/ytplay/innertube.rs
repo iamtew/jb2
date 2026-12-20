@@ -253,15 +253,16 @@ impl Innertube {
         };
         let mut out = Vec::new();
         for (stream, ua) in ranked {
+            // WEB used to keep only itag 141. Audio itags stay so Normal/Low
+            // can fall through to WEB. Skip video before unwrap: a High WEB
+            // reply still ranks muxed itags, and each unwrap can take the page.
+            if web_cdn(ua) && !stream.audio {
+                continue;
+            }
             match resolve_cached(&mut resolved, &stream) {
                 Ok(url) => {
                     let label = format_audio_stream(stream.itag, stream.bitrate, &stream.quality);
                     if web_cdn(ua) {
-                        // WEB used to keep only itag 141. Audio itags stay so
-                        // Normal/Low can fall through to WEB. Video stays out.
-                        if !stream.audio {
-                            continue;
-                        }
                         // Open with pot= first. Bare URL stays as the fallback
                         // if that token is rejected.
                         let bare = drop_query(&drop_query(&url, "pot"), "potc");
