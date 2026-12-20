@@ -240,7 +240,7 @@ impl Innertube {
         apply_ceiling(&mut ranked, ceiling);
         // One mint per open. Bind to the video id: datasyncId 403s the CDN.
         // Unsigned and Normal can land on WEB if the mobile clients miss.
-        let pot = if ranked.iter().any(|(_, ua)| web_cdn(ua)) {
+        let pot = if ranked.iter().any(|(s, ua)| s.audio && web_cdn(ua)) {
             match mint_gvs_pot(video_id, video_id) {
                 Ok(p) => Some(p),
                 Err(e) => {
@@ -257,6 +257,11 @@ impl Innertube {
                 Ok(url) => {
                     let label = format_audio_stream(stream.itag, stream.bitrate, &stream.quality);
                     if web_cdn(ua) {
+                        // WEB used to keep only itag 141. Audio itags stay so
+                        // Normal/Low can fall through to WEB. Video stays out.
+                        if !stream.audio {
+                            continue;
+                        }
                         // Open with pot= first. Bare URL stays as the fallback
                         // if that token is rejected.
                         let bare = drop_query(&drop_query(&url, "pot"), "potc");
@@ -2659,7 +2664,7 @@ mod tests {
                 ("ANDROID", plain("android", 140)),
                 ("VISIONOS", plain("vision", 140)),
                 ("TVHTML5", plain("tv", 140)),
-                ("WEB_REMIX", plain("web", 141)),
+                ("WEB_REMIX", web_high()),
             ],
         );
         let picks = Innertube::new()
@@ -2669,6 +2674,35 @@ mod tests {
         assert_eq!(web_141.len(), 2);
         assert!(web_141[0].url.contains("pot=test-pot"));
         assert!(!web_141[1].url.contains("pot="));
+        assert!(picks.iter().all(|p| p.itag == 141 || p.itag == 140));
         assert_eq!(take_player_calls().last().copied(), Some("WEB_REMIX"));
+    }
+
+    fn web_high() -> Result<Value, String> {
+        Ok(json!({
+            "playabilityStatus": { "status": "OK" },
+            "streamingData": {
+                "adaptiveFormats": [
+                    {
+                        "itag": 141,
+                        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                        "bitrate": 256_000,
+                        "url": "http://web/141"
+                    },
+                    {
+                        "itag": 140,
+                        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                        "bitrate": 128_000,
+                        "url": "http://web/140"
+                    },
+                    {
+                        "itag": 137,
+                        "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+                        "bitrate": 400_000,
+                        "url": "http://web/137"
+                    }
+                ]
+            }
+        }))
     }
 }
