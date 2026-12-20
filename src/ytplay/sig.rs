@@ -32,6 +32,16 @@ struct Job {
 }
 
 static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+// One hidden page. Mint is loadvm, botguard, HTTP, then pot. Cipher unwrap
+// navigates that page to sig.html and drops the VM. Hold this across a whole
+// mint and across unwrap so play and preload cannot interleave those jobs.
+static PAGE: Mutex<()> = Mutex::new(());
+
+/// Exclusive use of the hidden WebView page. Mint holds this from loadvm
+/// through pot. Unwrap holds it for the cipher job.
+pub fn page_guard() -> std::sync::MutexGuard<'static, ()> {
+    PAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Deserialize)]
 struct JobOut {
@@ -50,6 +60,7 @@ pub fn unwrap(
         return Ok((None, None));
     }
     let payload = serde_json::json!({ "s": s, "n": n }).to_string();
+    let _page = page_guard();
     let (sig, nsig, _, _) = run_job(&payload, 20)?;
     Ok((sig, nsig))
 }
@@ -670,5 +681,29 @@ mod tests {
     fn parse_exec_error() {
         let err = parse_unwrap(r#"{"error":"botguard: empty snapshot"}"#).unwrap_err();
         assert!(err.contains("empty snapshot"));
+    }
+
+    #[test]
+    fn page_guard_serializes_holders() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let live = Arc::new(AtomicUsize::new(0));
+        let max = Arc::new(AtomicUsize::new(0));
+        let mut joins = Vec::new();
+        for _ in 0..4 {
+            let live = live.clone();
+            let max = max.clone();
+            joins.push(std::thread::spawn(move || {
+                let _page = page_guard();
+                let n = live.fetch_add(1, Ordering::SeqCst) + 1;
+                max.fetch_max(n, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(20));
+                live.fetch_sub(1, Ordering::SeqCst);
+            }));
+        }
+        for join in joins {
+            join.join().expect("holder");
+        }
+        assert_eq!(max.load(Ordering::SeqCst), 1);
     }
 }
