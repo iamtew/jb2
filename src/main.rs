@@ -1,4 +1,9 @@
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Release jb2.exe is a windowed app. cargo test --release still needs a console,
+// or --nocapture on the ignored Hot 100 benchmark prints nothing.
+#![cfg_attr(
+    all(windows, not(debug_assertions), not(test)),
+    windows_subsystem = "windows"
+)]
 
 mod audio;
 mod config;
