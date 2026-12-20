@@ -122,7 +122,7 @@ window.jb2PotJob = async function (payload) {
         "botguard: empty snapshot host=" +
           location.hostname +
           " vm=" +
-          typeof window[(payload.challenge && payload.challenge.globalName) || ""]
+          typeof window[payload.globalName || ""]
       );
     }
     return {
