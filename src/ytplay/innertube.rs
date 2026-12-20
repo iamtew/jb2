@@ -116,8 +116,8 @@ impl Innertube {
         ceiling: AudioCeiling,
     ) -> Result<Vec<PickedAudio>, String> {
         self.ensure_player_js();
-        // WEB googlevideo 403s without a GVS poToken. Mobile plaintext is 140.
-        // Signed-in: TVHTML5 + cookies, then WEB_REMIX 141 with pot=.
+        // WEB googlevideo wants a GVS poToken. Mobile plaintext is 140.
+        // Signed-in: TVHTML5 + cookies, then WEB_REMIX.
         let signed_in = signed_in_now();
         let mut attempts: Vec<(&str, Value, Option<&str>, SessionHdr)> = vec![
             (
@@ -238,10 +238,9 @@ impl Innertube {
             }
         }
         apply_ceiling(&mut ranked, ceiling);
-        let web_141 = ceiling == AudioCeiling::High
-            && ranked.iter().any(|(s, ua)| s.itag == 141 && web_cdn(ua));
-        let pot = if signed_in && web_141 {
-            // GVS pot= is bound to the video id. datasyncId is a session token and 403s the CDN.
+        // One mint per open. Bind to the video id: datasyncId 403s the CDN.
+        // Unsigned and Normal can land on WEB if the mobile clients miss.
+        let pot = if ranked.iter().any(|(_, ua)| web_cdn(ua)) {
             match mint_gvs_pot(video_id, video_id) {
                 Ok(p) => Some(p),
                 Err(e) => {
@@ -258,30 +257,28 @@ impl Innertube {
                 Ok(url) => {
                     let label = format_audio_stream(stream.itag, stream.bitrate, &stream.quality);
                     if web_cdn(ua) {
-                        if stream.itag != 141 {
-                            continue;
-                        }
-                        // Premium GVS does not require pot. Try the player URL, then the minted pot.
+                        // Open with pot= first. Bare URL stays as the fallback
+                        // if that token is rejected.
                         let bare = drop_query(&drop_query(&url, "pot"), "potc");
-                        crate::log(format!(
-                            "web 141 keys {}",
-                            query_pairs(bare.split_once('?').map(|(_, q)| q).unwrap_or(""))
-                                .into_iter()
-                                .map(|(k, _)| k)
-                                .collect::<Vec<_>>()
-                                .join(",")
-                        ));
-                        if signed_in || pot.is_some() {
-                            out.push(picked(bare, ua, &stream, label.clone()));
+                        if stream.itag == 141 {
+                            crate::log(format!(
+                                "web 141 keys {}",
+                                query_pairs(bare.split_once('?').map(|(_, q)| q).unwrap_or(""))
+                                    .into_iter()
+                                    .map(|(k, _)| k)
+                                    .collect::<Vec<_>>()
+                                    .join(",")
+                            ));
                         }
                         if let Some(p) = pot.as_deref() {
                             out.push(picked(
-                                set_query(&set_query(&url, "pot", p), "potc", "1"),
+                                set_query(&set_query(&bare, "pot", p), "potc", "1"),
                                 ua,
                                 &stream,
-                                label,
+                                label.clone(),
                             ));
                         }
+                        out.push(picked(bare, ua, &stream, label));
                     } else {
                         out.push(picked(url, ua, &stream, label));
                     }
@@ -674,6 +671,11 @@ const POT_REQUEST_KEY: &str = "O43z0dpjhgX20SCx4KAo";
 const POT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 fn mint_gvs_pot(video_id: &str, binding: &str) -> Result<String, String> {
+    #[cfg(test)]
+    if player_script_on() {
+        // Walk tests must not open YouTube or BotGuard.
+        return Ok("test-pot".into());
+    }
     let create = jnn_post(
         "https://www.youtube.com/api/jnn/v1/Create",
         &format!("[ \"{POT_REQUEST_KEY}\" ]"),
@@ -2644,5 +2646,29 @@ mod tests {
             .expect("unsigned");
         assert_eq!(picks[0].itag, 140);
         assert_eq!(take_player_calls(), ["IOS_PRODUCER"]);
+    }
+
+    #[test]
+    fn web_141_pick_leads_with_pot() {
+        let _guard = ScriptGuard;
+        set_player_script(
+            true,
+            vec![
+                ("IOS_PRODUCER", plain("ios", 140)),
+                ("ANDROID_VR", plain("vr", 140)),
+                ("ANDROID", plain("android", 140)),
+                ("VISIONOS", plain("vision", 140)),
+                ("TVHTML5", plain("tv", 140)),
+                ("WEB_REMIX", plain("web", 141)),
+            ],
+        );
+        let picks = Innertube::new()
+            .audio_urls("vid", AudioCeiling::High)
+            .expect("picks");
+        let web_141: Vec<_> = picks.iter().filter(|p| p.itag == 141).collect();
+        assert_eq!(web_141.len(), 2);
+        assert!(web_141[0].url.contains("pot=test-pot"));
+        assert!(!web_141[1].url.contains("pot="));
+        assert_eq!(take_player_calls().last().copied(), Some("WEB_REMIX"));
     }
 }
