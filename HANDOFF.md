@@ -171,7 +171,7 @@ Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in
 
 Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
 
-`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap, opened URL with no `pot`. That played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 the n-helper constructor was `g.Xo`, not `g.op`, so the cipher page dropped 141 until `playerHooks` stopped pinning the name. See **Itag 141 (fixed 2026-12-14)** above.
+`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap. WEB googlevideo opens with the minted `pot`; the same URL with no `pot` is the fallback if that token is rejected. That 141 path played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 the n-helper constructor was `g.Xo`, not `g.op`, so the cipher page dropped 141 until `playerHooks` stopped pinning the name. See **Itag 141 (fixed 2026-12-14)** above.
 
 ## Session
 
