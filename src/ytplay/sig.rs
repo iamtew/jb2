@@ -32,12 +32,12 @@ struct Job {
 }
 
 static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
-// One hidden page. Mint is loadvm, botguard, HTTP, then pot. Cipher unwrap
-// navigates that page to sig.html and drops the VM. Hold this across a whole
-// mint and across unwrap so play and preload cannot interleave those jobs.
+// One hidden page. Mint is Create, loadvm, botguard, GenerateIT, then pot.
+// Cipher unwrap navigates that page to sig.html and drops the VM. Hold this
+// across a whole mint and across unwrap so play and preload cannot interleave.
 static PAGE: Mutex<()> = Mutex::new(());
 
-/// Exclusive use of the hidden WebView page. Mint holds this from loadvm
+/// Exclusive use of the hidden WebView page. Mint holds this from Create
 /// through pot. Unwrap holds it for the cipher job.
 pub fn page_guard() -> std::sync::MutexGuard<'static, ()> {
     PAGE.lock().unwrap_or_else(|e| e.into_inner())

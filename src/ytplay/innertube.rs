@@ -681,6 +681,9 @@ fn mint_gvs_pot(video_id: &str, binding: &str) -> Result<String, String> {
         // Walk tests must not open YouTube or BotGuard.
         return Ok("test-pot".into());
     }
+    // Take the page before Create. A waiter that already holds a challenge
+    // can sit through the other mint and then load a stale VM.
+    let _page = sig::page_guard();
     let create = jnn_post(
         "https://www.youtube.com/api/jnn/v1/Create",
         &format!("[ \"{POT_REQUEST_KEY}\" ]"),
@@ -708,9 +711,6 @@ fn mint_gvs_pot(video_id: &str, binding: &str) -> Result<String, String> {
         binding.len(),
         binding.contains("||")
     ));
-    // Hold the page across loadvm, botguard, GenerateIT, and pot. Create
-    // above is HTTP only. Play and preload both mint.
-    let _page = sig::page_guard();
     let botguard = sig::botguard_run(&challenge, video_id, binding)?;
     let gen = jnn_post(
         "https://www.youtube.com/api/jnn/v1/GenerateIT",
