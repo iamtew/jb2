@@ -8,6 +8,12 @@ use std::time::{Duration, Instant};
 const POT_JS: &str = include_str!("../../webroot/pot.js");
 // HTML on www.youtube.com. /about/ redirects to about.youtube (wrong origin).
 const YT_ORIGIN_PAGE: &str = "https://www.youtube.com/t/terms";
+// Caller wait covers a navigate (15s) plus the page work. Mint leaves the
+// hidden view on YouTube, so the next unwrap navigates back to sig.html first.
+// loadvm can navigate twice: terms for origin, then the watch page.
+const UNWRAP_WAIT_SECS: u64 = 45;
+const LOADVM_WAIT_SECS: u64 = 60;
+const POT_WAIT_SECS: u64 = 30;
 
 #[cfg(windows)]
 use windows::Win32::Foundation::HWND;
@@ -61,7 +67,7 @@ pub fn unwrap(
     }
     let payload = serde_json::json!({ "s": s, "n": n }).to_string();
     let _page = page_guard();
-    let (sig, nsig, _, _) = run_job(&payload, 20)?;
+    let (sig, nsig, _, _) = run_job(&payload, UNWRAP_WAIT_SECS)?;
     Ok((sig, nsig))
 }
 
@@ -98,7 +104,7 @@ pub fn botguard_run(
             "page": format!("https://music.youtube.com/watch?v={video_id}")
         })
         .to_string(),
-        20,
+        LOADVM_WAIT_SECS,
     )?;
     let (_, _, botguard, _) = run_job(
         &serde_json::json!({
@@ -108,7 +114,7 @@ pub fn botguard_run(
             "videoId": binding
         })
         .to_string(),
-        25,
+        POT_WAIT_SECS,
     )?;
     botguard
         .filter(|s| !s.is_empty() && s != "\"\"")
@@ -122,7 +128,7 @@ pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, Strin
         "integrityBytes": integrity
     })
     .to_string();
-    let (_, _, _, pot) = run_job(&payload, 20)?;
+    let (_, _, _, pot) = run_job(&payload, POT_WAIT_SECS)?;
     pot.filter(|s| !s.is_empty())
         .ok_or_else(|| "pot: empty token".to_string())
 }
