@@ -2676,7 +2676,16 @@ mod tests {
         let web_141: Vec<_> = picks.iter().filter(|p| p.itag == 141).collect();
         assert_eq!(web_141.len(), 2);
         assert!(web_141[0].url.contains("pot=test-pot"));
+        assert!(web_141[0].url.contains("potc=1"));
         assert!(!web_141[1].url.contains("pot="));
+        // High keeps WEB 140 as the fallback after 141. That URL needs pot too.
+        let web_140: Vec<_> = picks
+            .iter()
+            .filter(|p| p.url.contains("://web/140"))
+            .collect();
+        assert_eq!(web_140.len(), 2);
+        assert!(web_140[0].url.contains("pot=test-pot"));
+        assert!(!web_140[1].url.contains("pot="));
         assert!(picks.iter().all(|p| p.itag == 141 || p.itag == 140));
         assert_eq!(take_player_calls().last().copied(), Some("WEB_REMIX"));
     }
