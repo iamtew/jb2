@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261221i" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261221j" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -262,6 +262,15 @@
 
       </header>
 
+      <div id="settingsSaveScrim" class="settings-save-scrim" hidden></div>
+      <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
+        <p id="settingsSaveText">You have unsaved changes.</p>
+        <div class="settings-save-bar__actions">
+          <button id="settingsReset" type="button">Reset</button>
+          <button id="settingsSave" type="button">Save</button>
+        </div>
+      </div>
+
       <section id="page-queue" class="page active">
         <div class="panel">
           <div class="queue-toolbar page-head">
@@ -368,14 +377,11 @@
               </thead>
               <tbody id="cmdCooldownRows"></tbody>
             </table>
-            <div class="url-row">
-              <button id="saveCmdCooldowns" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save cooldowns</button>
-            </div>
             <p id="cmdFeedback" class="muted"></p>
           </details>
           <details class="settings-block cmd-fold">
             <summary>Chat replies</summary>
-            <p class="muted">These are the lines the bot speaks. Reset puts one field back to the shipped default. Save replies writes them.</p>
+            <p class="muted">These are the lines the bot speaks. Reset puts one field back to the shipped default. Save on the unsaved-changes bar writes them.</p>
             <p class="muted">Placeholders. A token with no value on that line fills as empty. Unknown <code>{…}</code> stays as typed.</p>
             <ul class="chat-placeholder-list muted">
               <li><code>{user}</code> — Twitch display name (<code>Alice</code>)</li>
@@ -395,9 +401,6 @@
               <li><code>{error}</code> — the underlying failure text</li>
             </ul>
             <div id="chatReplyGroups"></div>
-            <div class="url-row">
-              <button id="saveChatReplies" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save replies</button>
-            </div>
             <p id="chatReplyFeedback" class="muted"></p>
           </details>
           <div class="settings-block cmd-history-block">
@@ -436,7 +439,6 @@
             <div class="channel-row">
               <label class="setting-row__label" for="twitchChannelInput">Join channel</label>
               <input id="twitchChannelInput" type="text" placeholder="streamer login, not #channel" autocomplete="off" />
-              <button id="twitchSaveButton" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save</button>
             </div>
             <p class="setting-row__hint">Chat to sit in. Not the bot account.</p>
             <div class="url-row">
@@ -515,13 +517,6 @@
       </section>
 
       <section id="page-settings" class="page">
-        <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
-          <p id="settingsSaveText">You have unsaved changes.</p>
-          <div class="settings-save-bar__actions">
-            <button id="settingsReset" type="button">Reset</button>
-            <button id="settingsSave" type="button">Save</button>
-          </div>
-        </div>
         <div class="panel">
           <div class="page-head">
             <h2 class="page-head__title">Settings</h2>
@@ -750,8 +745,6 @@
       </nav>
     </main>
 
-    <div id="settingsSaveScrim" class="settings-save-scrim" hidden></div>
-
     <dialog id="confirmDialog" class="confirm-dialog">
       <form method="dialog" class="confirm-dialog__form">
         <h2 id="confirmDialogTitle" class="confirm-dialog__title" hidden></h2>
@@ -766,7 +759,7 @@
     <script src="/vendor/pixi.min.js"></script>
     <script src="/live.js?v=20261221e"></script>
     <script src="/admin/metal.js?v=20261215f"></script>
-    <script src="/admin/app.js?v=20261221h"></script>
+    <script src="/admin/app.js?v=20261221l"></script>
     <script src="/update.js"></script>
   </body>
 </html>

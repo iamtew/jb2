@@ -1508,7 +1508,7 @@ body {
 
 .channel-row {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px;
   align-items: center;
 }
@@ -1753,8 +1753,7 @@ body {
 }
 
 .settings-save-bar {
-  position: sticky;
-  top: 0;
+  flex: 0 0 auto;
   z-index: 5;
   display: flex;
   align-items: center;

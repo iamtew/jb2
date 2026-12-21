@@ -224,10 +224,10 @@ const confirmDialogOk = document.getElementById('confirmDialogOk');
 const seedPage = document.getElementById('page-seed');
 const seedPurgeInFlight = new Set();
 let seedBusyDepth = 0;
+let savedClearQueueOnRequest = null;
 const twitchStatusLine = document.getElementById('twitchStatusLine');
 const twitchIrcError = document.getElementById('twitchIrcError');
 const twitchChannelInput = document.getElementById('twitchChannelInput');
-const twitchSaveButton = document.getElementById('twitchSaveButton');
 const twitchLoginButton = document.getElementById('twitchLoginButton');
 const twitchConnectButton = document.getElementById('twitchConnectButton');
 const twitchDisconnectButton = document.getElementById('twitchDisconnectButton');
@@ -252,6 +252,9 @@ const internalMusicOnlyInput = document.getElementById('internalMusicOnly');
 const allowOfficialVideoInput = document.getElementById('allowOfficialVideo');
 const allowUserVideoInput = document.getElementById('allowUserVideo');
 let youtubeSwitchGen = 0;
+let savedYoutubePlayback = null;
+let savedTwitchChannel = null;
+let savedChatCmdsEnabled = null;
 const youtubeLoginButton = document.getElementById('youtubeLoginButton');
 const youtubeLogoutButton = document.getElementById('youtubeLogoutButton');
 const twitchChatLog = document.getElementById('twitchChatLog');
@@ -265,10 +268,8 @@ const volumeMute = document.getElementById('volumeMute');
 const chatCmdsPill = document.getElementById('chatCmdsPill');
 const chatCmdsEnabled = document.getElementById('chatCmdsEnabled');
 const cmdCooldownRows = document.getElementById('cmdCooldownRows');
-const saveCmdCooldowns = document.getElementById('saveCmdCooldowns');
 const cmdFeedback = document.getElementById('cmdFeedback');
 const chatReplyGroups = document.getElementById('chatReplyGroups');
-const saveChatReplies = document.getElementById('saveChatReplies');
 const chatReplyFeedback = document.getElementById('chatReplyFeedback');
 const cmdHistoryLog = document.getElementById('cmdHistoryLog');
 const importFileInput = document.getElementById('importFileInput');
@@ -427,7 +428,7 @@ function adminPageId(hash) {
 }
 
 function goAdminPage(page) {
-  if (holdSettingsNavigation(page)) {
+  if (holdLeaveNavigation(page)) {
     closeTabMenus();
     return;
   }
@@ -463,7 +464,7 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('hashchange', () => {
   const page = adminPageId(window.location.hash);
-  if (!page || holdSettingsNavigation(page)) return;
+  if (!page || holdLeaveNavigation(page)) return;
   if (page !== activeAdminPage()) showAdminPage(page);
 });
 
@@ -521,10 +522,16 @@ function renderSeedPanel(data) {
     }
     seedStatusLine.classList.toggle('seed-status--active', Boolean(data.seedModeActive));
   }
-  if (clearQueueOnRequestCheckbox) {
+  if (clearQueueOnRequestCheckbox && !seedDirty()) {
     clearQueueOnRequestCheckbox.checked = Boolean(data.clearQueueOnRequest);
+    savedClearQueueOnRequest = Boolean(data.clearQueueOnRequest);
   }
   renderSeedPlaylists(data.seedPlaylists || []);
+}
+
+function seedDirty() {
+  return savedClearQueueOnRequest != null
+    && Boolean(clearQueueOnRequestCheckbox?.checked) !== savedClearQueueOnRequest;
 }
 
 function renderSeedPlaylists(playlists) {
@@ -671,16 +678,20 @@ async function removeSeedPlaylist(playlistId) {
   }
 }
 
-async function saveSeedSettings(clearQueueOnRequest) {
-  try {
-    await fetch('/api/seed/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ clearQueueOnRequest }),
-    }).then(readCommandEnvelope);
-  } catch (err) {
-    if (seedInputFeedback) seedInputFeedback.textContent = err.message;
-  }
+async function saveSeedDraft() {
+  const clearQueueOnRequest = Boolean(clearQueueOnRequestCheckbox?.checked);
+  await fetch('/api/seed/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ clearQueueOnRequest }),
+  }).then(readCommandEnvelope);
+  savedClearQueueOnRequest = clearQueueOnRequest;
+  if (seedInputFeedback) seedInputFeedback.textContent = '';
+}
+
+function resetSeedDraft() {
+  if (savedClearQueueOnRequest == null || !clearQueueOnRequestCheckbox) return;
+  clearQueueOnRequestCheckbox.checked = savedClearQueueOnRequest;
 }
 
 if (addSeedPlaylistButton) {
@@ -695,9 +706,7 @@ if (seedPlaylistInput) {
   });
 }
 if (clearQueueOnRequestCheckbox) {
-  clearQueueOnRequestCheckbox.addEventListener('change', () => {
-    saveSeedSettings(clearQueueOnRequestCheckbox.checked);
-  });
+  clearQueueOnRequestCheckbox.addEventListener('change', syncSaveBar);
 }
 
 if (twitchChatLog) {
@@ -718,8 +727,13 @@ async function loadTwitchSettings() {
     if (!response.ok || payload.exitCode !== 0) {
       throw new Error(payload.message || 'Unable to load Twitch settings');
     }
-    twitchChannelInput.value = payload.data?.twitchChannel || '';
+    const channel = payload.data?.twitchChannel || '';
+    if (!twitchDirty()) {
+      twitchChannelInput.value = channel;
+      savedTwitchChannel = channel;
+    }
     renderTwitchStatus(twitchLive);
+    syncSaveBar();
   } catch (err) {
     setTwitchFeedback(`Failed to load settings: ${err.message}`);
   }
@@ -872,6 +886,25 @@ async function saveTwitchSettings() {
     throw new Error(payload.message || 'Unable to save Twitch settings');
   }
   twitchChannelInput.value = payload.data?.twitchChannel || body.twitchChannel;
+  savedTwitchChannel = twitchChannelInput.value;
+  syncSaveBar();
+}
+
+function twitchDirty() {
+  return savedTwitchChannel != null
+    && (twitchChannelInput?.value || '').trim() !== savedTwitchChannel;
+}
+
+async function saveTwitchDraft() {
+  await saveTwitchSettings();
+  setTwitchFeedback('');
+}
+
+function resetTwitchDraft() {
+  if (savedTwitchChannel == null || !twitchChannelInput) return;
+  twitchChannelInput.value = savedTwitchChannel;
+  syncTwitchButtons();
+  renderTwitchStatus(twitchLive);
 }
 
 async function postTwitch(path) {
@@ -881,18 +914,6 @@ async function postTwitch(path) {
     throw new Error(payload.message || `Request failed: ${path}`);
   }
   renderTwitchStatus(payload.data || {});
-}
-
-if (twitchSaveButton) {
-  twitchSaveButton.addEventListener('click', async () => {
-    try {
-      await saveTwitchSettings();
-      setTwitchFeedback('Saved.');
-      await loadTwitchLive();
-    } catch (err) {
-      setTwitchFeedback(err.message);
-    }
-  });
 }
 
 if (twitchLoginButton) {
@@ -932,6 +953,7 @@ if (twitchChannelInput) {
   twitchChannelInput.addEventListener('input', () => {
     syncTwitchButtons();
     renderTwitchStatus(twitchLive);
+    syncSaveBar();
   });
 }
 
@@ -1103,14 +1125,17 @@ function renderYoutubeStatus(data) {
     youtubeSessionTier.textContent = known ? (data.premium ? 'Premium' : 'Free') : '';
   }
   const audioQuality = String(data?.audioQuality || 'normal');
+  const playbackDirty = youtubeDirty();
   document.querySelectorAll('[data-audio-quality]').forEach((btn) => {
     const id = btn.dataset.audioQuality;
-    const on = id === audioQuality;
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    if (!playbackDirty) {
+      const on = id === audioQuality;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
     btn.disabled = id === 'high' && data?.premium !== true;
   });
-  applyAudioQualityDetail(audioQuality);
+  if (!playbackDirty) applyAudioQualityDetail(audioQuality);
   if (youtubeSessionHandle) {
     youtubeSessionHandle.textContent = handle;
     youtubeSessionHandle.hidden = !handle;
@@ -1137,14 +1162,17 @@ function renderYoutubeStatus(data) {
       if (state === 'out') youtubeSessionPhoto.innerHTML = '';
     }
   }
-  if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
-    internalMusicOnlyInput.checked = data.internalMusicOnly;
-  }
-  if (allowOfficialVideoInput && typeof data?.allowOfficialVideo === 'boolean') {
-    allowOfficialVideoInput.checked = data.allowOfficialVideo;
-  }
-  if (allowUserVideoInput && typeof data?.allowUserVideo === 'boolean') {
-    allowUserVideoInput.checked = data.allowUserVideo;
+  if (!playbackDirty) {
+    if (internalMusicOnlyInput && typeof data?.internalMusicOnly === 'boolean') {
+      internalMusicOnlyInput.checked = data.internalMusicOnly;
+    }
+    if (allowOfficialVideoInput && typeof data?.allowOfficialVideo === 'boolean') {
+      allowOfficialVideoInput.checked = data.allowOfficialVideo;
+    }
+    if (allowUserVideoInput && typeof data?.allowUserVideo === 'boolean') {
+      allowUserVideoInput.checked = data.allowUserVideo;
+    }
+    savedYoutubePlayback = youtubePlaybackDraft();
   }
   syncYoutubeDependents(signedIn);
   if (account) {
@@ -1169,77 +1197,92 @@ async function loadYoutubePanel() {
   }
 }
 
-async function saveYoutubeSwitch(body) {
+function youtubePlaybackDraft() {
+  const qualityBtn = document.querySelector('[data-audio-quality][aria-pressed="true"]');
+  return {
+    internalMusicOnly: Boolean(internalMusicOnlyInput?.checked),
+    allowOfficialVideo: Boolean(allowOfficialVideoInput?.checked),
+    allowUserVideo: Boolean(allowUserVideoInput?.checked),
+    audioQuality: qualityBtn?.dataset.audioQuality || 'normal',
+  };
+}
+
+function youtubeDirty() {
+  if (!savedYoutubePlayback) return false;
+  const draft = youtubePlaybackDraft();
+  return draft.internalMusicOnly !== savedYoutubePlayback.internalMusicOnly
+    || draft.allowOfficialVideo !== savedYoutubePlayback.allowOfficialVideo
+    || draft.allowUserVideo !== savedYoutubePlayback.allowUserVideo
+    || draft.audioQuality !== savedYoutubePlayback.audioQuality;
+}
+
+function applyYoutubePlayback(snap) {
+  if (internalMusicOnlyInput) internalMusicOnlyInput.checked = Boolean(snap.internalMusicOnly);
+  if (allowOfficialVideoInput) allowOfficialVideoInput.checked = Boolean(snap.allowOfficialVideo);
+  if (allowUserVideoInput) allowUserVideoInput.checked = Boolean(snap.allowUserVideo);
+  document.querySelectorAll('[data-audio-quality]').forEach((btn) => {
+    const on = btn.dataset.audioQuality === snap.audioQuality;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  applyAudioQualityDetail(snap.audioQuality);
+}
+
+async function saveYoutubeDraft() {
+  const gen = ++youtubeSwitchGen;
+  const draft = youtubePlaybackDraft();
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(draft),
   });
   const payload = await response.json();
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save YouTube settings');
   }
+  if (gen !== youtubeSwitchGen) return;
+  savedYoutubePlayback = {
+    internalMusicOnly: typeof payload.data?.internalMusicOnly === 'boolean'
+      ? payload.data.internalMusicOnly
+      : draft.internalMusicOnly,
+    allowOfficialVideo: typeof payload.data?.allowOfficialVideo === 'boolean'
+      ? payload.data.allowOfficialVideo
+      : draft.allowOfficialVideo,
+    allowUserVideo: typeof payload.data?.allowUserVideo === 'boolean'
+      ? payload.data.allowUserVideo
+      : draft.allowUserVideo,
+    audioQuality: String(payload.data?.audioQuality || draft.audioQuality),
+  };
+  applyYoutubePlayback(savedYoutubePlayback);
+  setYoutubeFeedback('');
   await loadYoutubePanel();
 }
 
-async function onYoutubeSwitchChange(body) {
-  const gen = ++youtubeSwitchGen;
-  try {
-    await saveYoutubeSwitch(body);
-    if (gen !== youtubeSwitchGen) return;
-    setYoutubeFeedback('Saved.');
-  } catch (err) {
-    if (gen !== youtubeSwitchGen) return;
-    await loadYoutubePanel();
-    if (gen !== youtubeSwitchGen) return;
-    setYoutubeFeedback(err.message);
-  }
+function resetYoutubeDraft() {
+  if (!savedYoutubePlayback) return;
+  applyYoutubePlayback(savedYoutubePlayback);
 }
 
 if (internalMusicOnlyInput) {
-  internalMusicOnlyInput.addEventListener('change', () => {
-    onYoutubeSwitchChange({
-      internalMusicOnly: Boolean(internalMusicOnlyInput.checked),
-    });
-  });
+  internalMusicOnlyInput.addEventListener('change', syncSaveBar);
 }
 if (allowOfficialVideoInput) {
-  allowOfficialVideoInput.addEventListener('change', () => {
-    onYoutubeSwitchChange({
-      allowOfficialVideo: Boolean(allowOfficialVideoInput.checked),
-    });
-  });
+  allowOfficialVideoInput.addEventListener('change', syncSaveBar);
 }
 if (allowUserVideoInput) {
-  allowUserVideoInput.addEventListener('change', () => {
-    onYoutubeSwitchChange({
-      allowUserVideo: Boolean(allowUserVideoInput.checked),
-    });
-  });
-}
-
-async function saveAudioQuality(quality) {
-  const response = await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audioQuality: quality }),
-  });
-  const payload = await response.json();
-  if (!response.ok || payload.exitCode !== 0) {
-    throw new Error(payload.message || 'Unable to save audio quality');
-  }
-  await loadYoutubePanel();
+  allowUserVideoInput.addEventListener('change', syncSaveBar);
 }
 
 document.querySelectorAll('[data-audio-quality]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
+  btn.addEventListener('click', () => {
     if (btn.disabled || btn.getAttribute('aria-pressed') === 'true') return;
-    try {
-      await saveAudioQuality(btn.dataset.audioQuality);
-      setYoutubeFeedback('Saved. Applies from the next track.');
-    } catch (err) {
-      setYoutubeFeedback(err.message);
-    }
+    document.querySelectorAll('[data-audio-quality]').forEach((row) => {
+      const on = row === btn;
+      row.setAttribute('aria-pressed', on ? 'true' : 'false');
+      row.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    applyAudioQualityDetail(btn.dataset.audioQuality);
+    syncSaveBar();
   });
 });
 
@@ -1305,9 +1348,17 @@ function setChatCmdsUi(enabled) {
       chatCmdsPill.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
   }
-  if (chatCmdsEnabled) {
+  // The dock pill is live. The Commands checkbox is a draft until Save.
+  if (chatCmdsEnabled && !chatCmdsCheckboxDirty()) {
     chatCmdsEnabled.checked = on;
   }
+  if (arguments.length) savedChatCmdsEnabled = on;
+  if (activeAdminPage() === 'commands') syncSaveBar();
+}
+
+function chatCmdsCheckboxDirty() {
+  return savedChatCmdsEnabled != null
+    && Boolean(chatCmdsEnabled?.checked) !== savedChatCmdsEnabled;
 }
 
 async function refreshChatCmdsPill() {
@@ -1638,6 +1689,7 @@ async function loadCommandsPanel() {
     } else {
       setChatCmdsUi(!!cfg.data?.twitchCommandsEnabled);
     }
+    syncSaveBar();
     if (histRes.ok) {
       const hist = await histRes.json();
       if (hist.exitCode === 0) {
@@ -1652,7 +1704,7 @@ async function loadCommandsPanel() {
 if (chatCmdsPill) {
   chatCmdsPill.addEventListener('click', async () => {
     if (!twitchLive.connected) {
-      showAdminPage('twitch');
+      goAdminPage('twitch');
       return;
     }
     const next = !chatCmdsPill.classList.contains('is-on');
@@ -1838,16 +1890,63 @@ async function initVolumePill() {
   });
 }
 
-if (chatCmdsEnabled) {
-  chatCmdsEnabled.addEventListener('change', async () => {
-    try {
-      await setChatCmdsEnabled(chatCmdsEnabled.checked);
-      setCmdFeedback('');
-    } catch (err) {
-      chatCmdsEnabled.checked = !chatCmdsEnabled.checked;
-      setCmdFeedback(err.message);
+function commandsDirty() {
+  return cmdCooldownFieldsDirty() || chatReplyFieldsDirty() || chatCmdsCheckboxDirty();
+}
+
+function commandsDraft() {
+  const twitchCommands = {};
+  cmdCooldownRows?.querySelectorAll('input[data-cmd]').forEach((input) => {
+    const id = input.dataset.cmd;
+    if (!twitchCommands[id]) {
+      twitchCommands[id] = { gcd: 0, ucd: 0 };
     }
+    const n = Number.parseInt(input.value, 10);
+    twitchCommands[id][input.dataset.field] = Number.isFinite(n) ? Math.max(0, n) : 0;
   });
+  const chatMessages = {};
+  chatReplyGroups?.querySelectorAll('input[data-chat-reply]').forEach((input) => {
+    chatMessages[input.dataset.chatReply] = input.value;
+  });
+  return {
+    twitchCommands,
+    chatMessages,
+    twitchCommandsEnabled: Boolean(chatCmdsEnabled?.checked),
+  };
+}
+
+async function saveCommandsDraft() {
+  const draft = commandsDraft();
+  const response = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(draft),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.exitCode !== 0) {
+    throw new Error(payload.message || 'Unable to save commands');
+  }
+  fillCmdCooldownRows(payload.data?.twitchCommands);
+  fillChatReplyFields(payload.data?.chatMessages);
+  const enabled = typeof payload.data?.twitchCommandsEnabled === 'boolean'
+    ? payload.data.twitchCommandsEnabled
+    : draft.twitchCommandsEnabled;
+  savedChatCmdsEnabled = enabled;
+  setChatCmdsUi(enabled);
+  setCmdFeedback('');
+  setChatReplyFeedback('');
+}
+
+function resetCommandsDraft() {
+  if (loadedCmdCooldowns) fillCmdCooldownRows(loadedCmdCooldowns);
+  if (loadedChatMessages) fillChatReplyFields(loadedChatMessages);
+  if (chatCmdsEnabled && savedChatCmdsEnabled != null) {
+    chatCmdsEnabled.checked = savedChatCmdsEnabled;
+  }
+}
+
+if (chatCmdsEnabled) {
+  chatCmdsEnabled.addEventListener('change', syncSaveBar);
 }
 
 if (chatReplyGroups) {
@@ -1857,60 +1956,13 @@ if (chatReplyGroups) {
     const key = button.dataset.chatReset;
     const input = chatReplyGroups.querySelector(`input[data-chat-reply="${key}"]`);
     if (input) input.value = chatReplyFallback(key);
+    syncSaveBar();
   });
+  chatReplyGroups.addEventListener('input', syncSaveBar);
 }
 
-if (saveChatReplies) {
-  saveChatReplies.addEventListener('click', async () => {
-    const chatMessages = {};
-    chatReplyGroups?.querySelectorAll('input[data-chat-reply]').forEach((input) => {
-      chatMessages[input.dataset.chatReply] = input.value;
-    });
-    try {
-      const response = await fetch('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chatMessages }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.exitCode !== 0) {
-        throw new Error(payload.message || 'Unable to save replies');
-      }
-      fillChatReplyFields(payload.data?.chatMessages);
-      setChatReplyFeedback('Saved.');
-    } catch (err) {
-      setChatReplyFeedback(err.message);
-    }
-  });
-}
-
-if (saveCmdCooldowns) {
-  saveCmdCooldowns.addEventListener('click', async () => {
-    const twitchCommands = {};
-    cmdCooldownRows?.querySelectorAll('input[data-cmd]').forEach((input) => {
-      const id = input.dataset.cmd;
-      if (!twitchCommands[id]) {
-        twitchCommands[id] = { gcd: 0, ucd: 0 };
-      }
-      const n = Number.parseInt(input.value, 10);
-      twitchCommands[id][input.dataset.field] = Number.isFinite(n) ? Math.max(0, n) : 0;
-    });
-    try {
-      const response = await fetch('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ twitchCommands }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.exitCode !== 0) {
-        throw new Error(payload.message || 'Unable to save cooldowns');
-      }
-      fillCmdCooldownRows(payload.data?.twitchCommands);
-      setCmdFeedback('Saved.');
-    } catch (err) {
-      setCmdFeedback(err.message);
-    }
-  });
+if (cmdCooldownRows) {
+  cmdCooldownRows.addEventListener('input', syncSaveBar);
 }
 
 if (twitchChatForm) {
@@ -1946,7 +1998,7 @@ async function loadSettings() {
     if (!response.ok || payload.exitCode !== 0) {
       throw new Error(payload.message || 'Unable to load settings');
     }
-    pendingSettingsPage = null;
+    pendingLeavePage = null;
     savedSettings = snapshotFromConfig(payload.data || {});
     await fillSpeakerDevices(savedSettings.speakerDevice);
     applySettingsSnapshot(savedSettings);
@@ -2019,7 +2071,7 @@ function fillOpenOnStart(data) {
 }
 
 let savedSettings = null;
-let pendingSettingsPage = null;
+let pendingLeavePage = null;
 
 function snapshotFromConfig(data) {
   const snap = {
@@ -2070,10 +2122,21 @@ function settingsDirty() {
   return Boolean(savedSettings) && !sameSettings(settingsDraft(), savedSettings);
 }
 
+// Only the open page can be dirty: leave is blocked until Save or Reset.
+function pageDirty() {
+  const page = activeAdminPage();
+  if (page === 'settings') return settingsDirty();
+  if (page === 'commands') return commandsDirty();
+  if (page === 'twitch') return twitchDirty();
+  if (page === 'youtube') return youtubeDirty();
+  if (page === 'seed') return seedDirty();
+  return false;
+}
+
 function syncSaveBar() {
-  const dirty = settingsDirty();
-  const blocking = dirty && Boolean(pendingSettingsPage);
-  if (!dirty) pendingSettingsPage = null;
+  const dirty = pageDirty();
+  const blocking = dirty && Boolean(pendingLeavePage);
+  if (!dirty) pendingLeavePage = null;
   if (settingsSaveScrim) settingsSaveScrim.hidden = !blocking;
   if (!settingsSaveBar) return;
   const wasBlocking = settingsSaveBar.classList.contains('is-blocking');
@@ -2092,18 +2155,18 @@ function syncSaveBar() {
 }
 
 // Dim-layer click and Escape keep the draft. Save and Reset are the only ways out of it.
-function dismissSettingsLeave() {
-  pendingSettingsPage = null;
+function dismissLeave() {
+  pendingLeavePage = null;
   syncSaveBar();
 }
 
-settingsSaveScrim?.addEventListener('click', dismissSettingsLeave);
+settingsSaveScrim?.addEventListener('click', dismissLeave);
 
 document.addEventListener('keydown', (event) => {
   if (!settingsSaveBar?.classList.contains('is-blocking')) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    dismissSettingsLeave();
+    dismissLeave();
     return;
   }
   if (event.key !== 'Tab') return;
@@ -2143,8 +2206,8 @@ function applySettingsSnapshot(snap) {
 }
 
 function followPendingPage() {
-  const page = pendingSettingsPage;
-  pendingSettingsPage = null;
+  const page = pendingLeavePage;
+  pendingLeavePage = null;
   if (!page || page === activeAdminPage()) return;
   if (window.location.hash !== `#${page}`) {
     window.location.hash = page;
@@ -2153,21 +2216,31 @@ function followPendingPage() {
   showAdminPage(page);
 }
 
+// Save and Reset capture the pending tab first: a clean draft makes
+// syncSaveBar drop it, and the tab click would otherwise be lost.
+function afterDraftSaved() {
+  const next = pendingLeavePage;
+  pendingLeavePage = next;
+  followPendingPage();
+  syncSaveBar();
+}
+
 // syncSaveBar drops a pending tab once the draft matches. Save and Reset
 // capture it first so the tab you clicked still opens.
 function finishSettingsEdit() {
-  const next = pendingSettingsPage;
+  const next = pendingLeavePage;
   applySettingsSnapshot(savedSettings);
-  pendingSettingsPage = next;
+  pendingLeavePage = next;
   followPendingPage();
 }
 
-function holdSettingsNavigation(page) {
-  if (!page || page === 'settings') return false;
-  if (activeAdminPage() !== 'settings' || !settingsDirty()) return false;
-  pendingSettingsPage = page;
-  if (window.location.hash !== '#settings') {
-    history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
+function holdLeaveNavigation(page) {
+  if (!page || page === activeAdminPage()) return false;
+  if (!pageDirty()) return false;
+  pendingLeavePage = page;
+  const here = activeAdminPage();
+  if (window.location.hash !== `#${here}`) {
+    history.replaceState(null, '', `${location.pathname}${location.search}#${here}`);
   }
   syncSaveBar();
   return true;
@@ -2332,17 +2405,93 @@ bannedVideoInput?.addEventListener('keydown', (event) => {
   }
 });
 
-settingsSaveButton?.addEventListener('click', async () => {
-  try {
+async function saveActiveDraft() {
+  const page = activeAdminPage();
+  if (page === 'settings') {
     await saveSettingsDraft();
-  } catch (err) {
+    return;
+  }
+  if (page === 'commands') {
+    await saveCommandsDraft();
+    return;
+  }
+  if (page === 'twitch') {
+    await saveTwitchDraft();
+    return;
+  }
+  if (page === 'youtube') {
+    await saveYoutubeDraft();
+    return;
+  }
+  if (page === 'seed') {
+    await saveSeedDraft();
+  }
+}
+
+function resetActiveDraft() {
+  const page = activeAdminPage();
+  if (page === 'settings') {
+    if (!savedSettings) return;
+    finishSettingsEdit();
+    return;
+  }
+  if (page === 'commands') {
+    resetCommandsDraft();
+    return;
+  }
+  if (page === 'twitch') {
+    resetTwitchDraft();
+    return;
+  }
+  if (page === 'youtube') {
+    resetYoutubeDraft();
+    return;
+  }
+  if (page === 'seed') {
+    resetSeedDraft();
+  }
+}
+
+function setActiveSaveFeedback(err) {
+  const page = activeAdminPage();
+  if (page === 'settings') {
     setSettingsFeedback(`Failed to save settings: ${err.message}`);
+    return;
+  }
+  if (page === 'commands') {
+    setCmdFeedback(err.message);
+    setChatReplyFeedback(err.message);
+    return;
+  }
+  if (page === 'twitch') {
+    setTwitchFeedback(err.message);
+    return;
+  }
+  if (page === 'youtube') {
+    setYoutubeFeedback(err.message);
+    return;
+  }
+  if (page === 'seed' && seedInputFeedback) {
+    seedInputFeedback.textContent = err.message;
+  }
+}
+
+settingsSaveButton?.addEventListener('click', async () => {
+  const next = pendingLeavePage;
+  try {
+    await saveActiveDraft();
+    pendingLeavePage = next;
+    afterDraftSaved();
+  } catch (err) {
+    setActiveSaveFeedback(err);
   }
 });
 
 settingsResetButton?.addEventListener('click', () => {
-  if (!savedSettings) return;
-  finishSettingsEdit();
+  const next = pendingLeavePage;
+  resetActiveDraft();
+  pendingLeavePage = next;
+  afterDraftSaved();
 });
 
 runButton.addEventListener('click', runCommand);
