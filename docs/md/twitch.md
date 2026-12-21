@@ -76,4 +76,4 @@ These addresses are for Streamer.bot or another tool on this PC. You can skip th
 
 Login, connect, and chat addresses. Skip this list unless you are wiring a tool. The rest of the surface is in [HTTP](http.md).
 
-`GET /api/twitch`, `POST /api/twitch/connect`, `POST /api/twitch/disconnect`, `POST /api/twitch/logout`, `GET|POST /api/twitch/chat`, `GET /api/twitch/history`, `POST /api/twitch/oauth/start`, `GET /api/twitch/callback`.
+`GET /api/twitch`, `POST /api/twitch/connect`, `POST /api/twitch/disconnect`, `POST /api/twitch/logout`, `GET /api/twitch/chat` (the dump), `POST /api/twitch/chat` (sends as the bot), `GET /api/twitch/history`, `POST /api/twitch/oauth/start`, `GET /api/twitch/callback`.

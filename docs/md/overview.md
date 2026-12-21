@@ -12,7 +12,7 @@ Click the jukebox icon by the clock. That menu is how you open JB2. If you do no
 - **Control Panel** is the queue, Twitch, seed playlists, and settings. See [Control Panel](admin.md).
 - **Overlay Stage** is where you place the now-playing panel. OBS follows as you drag. See [Overlay Stage](stage.md).
 - **Overlay** opens that panel by itself, the way a browser source shows it. See [Overlay](overlay.md).
-- **Copy Overlay URL** copies the address OBS needs.
+- **Copy Overlay URL** copies the address OBS needs. That address is `http://127.0.0.1:{port}/overlay/` on this PC. OBS on another computer on the LAN uses this PC's LAN IP in place of `127.0.0.1`.
 - **About**, **Restart**, and **Quit** show the version, start JB2 again, and close it.
 
 Twitch `!sr` and Streamer.bot use the same song-request path as the Control Panel. See [Twitch](twitch.md), [Requests](requests.md), and [HTTP](http.md).

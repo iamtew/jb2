@@ -133,8 +133,8 @@ Fix order:
 24. [Nested video id walk](#nested-video-id-walk) (landed)
 25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill) (landed)
 26. [Skip staff is badges only](#skip-staff-is-badges-only) (landed)
-27. [LAN Overlay URL](#lan-overlay-url)
-28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
+27. [LAN Overlay URL](#lan-overlay-url) (landed)
+28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps) (landed)
 29. [Bind error and listen log](#bind-error-and-listen-log) (landed)
 30. [Handler thread cap](#handler-thread-cap) (landed)
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp) (landed)
@@ -442,15 +442,9 @@ Rejected. Do not bring these back:
 
 ### LAN Overlay URL
 
-Default bind is `0.0.0.0`. Tray **Copy Overlay URL** copies [`serving_url`](src/httpctl.rs) `http://127.0.0.1:{port}/overlay/`. Same-PC OBS wants that. OBS on another PC cannot use loopback. [`docs/md/overview.md`](docs/md/overview.md) says that copy is the address OBS needs.
+Landed 2026-12-21. Tray **Copy Overlay URL** still copies `http://127.0.0.1:{port}/overlay/`. [`docs/md/overview.md`](docs/md/overview.md), [`docs/md/overlay.md`](docs/md/overlay.md), and [`docs/md/running.md`](docs/md/running.md) say LAN OBS uses this PC’s LAN IP in place of `127.0.0.1`. The tray does not guess a LAN IP.
 
-Keep 127.0.0.1 for same-PC OBS. In the docs, say LAN OBS must use this PC’s LAN IP. Do not guess a LAN IP in the tray.
-
-**Files:** [`docs/md/overview.md`](docs/md/overview.md), [`docs/md/overlay.md`](docs/md/overlay.md), [`docs/md/running.md`](docs/md/running.md). Not [`src/httpctl.rs`](src/httpctl.rs) unless Meat Bag later asks the tray to copy a hostname.
-
-**Tests:** none. Docs only.
-
-**Done when:** the Overlay docs say LAN OBS uses this PC’s LAN IP, and the tray still copies loopback for same-PC OBS.
+**Checked:** docs only.
 
 Rejected. Do not bring these back:
 
@@ -459,15 +453,9 @@ Rejected. Do not bring these back:
 
 ### HTTP and Twitch doc gaps
 
-[`docs/md/twitch.md`](docs/md/twitch.md) lists `GET|POST /api/twitch/chat`. GET is the chat dump ([`twitch_chat_get`](src/server.rs)). Only POST sends. [`docs/md/http.md`](docs/md/http.md) omits `/api/internal/login`, `/api/internal/logout`, and `/api/internal/player-script`. [`docs/md/youtube.md`](docs/md/youtube.md) Playback omits the continuation page that [`docs/md/requests.md`](docs/md/requests.md) already describes. [`docs/md/internal-player.md`](docs/md/internal-player.md) says `lastError` is last play or login failure. Login env errors never reach that field.
+Landed 2026-12-21. [`docs/md/twitch.md`](docs/md/twitch.md) says `GET /api/twitch/chat` is the dump and only POST sends. [`docs/md/http.md`](docs/md/http.md) lists `/api/internal/login`, `/api/internal/logout`, and `/api/internal/player-script`. [`docs/md/youtube.md`](docs/md/youtube.md) Playback names the continuation page. `lastError` is last play failure; login env errors stay on `webviewRuntime`.
 
-Fix those sentences. No behavior change.
-
-**Files:** the four docs above.
-
-**Tests:** none.
-
-**Done when:** those sentences match the routes and `lastError`.
+**Checked:** docs only.
 
 Rejected. Do not bring these back:
 

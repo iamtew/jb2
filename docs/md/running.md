@@ -34,6 +34,8 @@ You only need these if you start `jb2.exe` yourself and want a different default
 
 Overlay and Control Panel take now-playing from JB2 (`GET /api/events` `event: song` and `GET /api/internal/now`).
 
+The tray **Copy Overlay URL** is `http://127.0.0.1:{port}/overlay/`. OBS on another computer on the LAN uses this PC's LAN IP in place of `127.0.0.1`. The default bind `0.0.0.0` already accepts that.
+
 On Windows, after the tray icon is up, JB2 opens the pages checked under Control Panel → Settings → Open on start (Home by default) and shows a tray toast unless that checkbox is off. `-quiet` skips both for this launch (`just screenshots` uses it).
 
 If you started JB2 from a command window, log lines are `YYYY-MM-DD HH:MM:SS` (local time on Windows, UTC elsewhere). Request lines are `METHOD path status` (200, 404, and so on). Routine poll GETs stay omitted.
