@@ -644,39 +644,6 @@
     audioSource = null;
   }
 
-  let deviceList = null;
-
-  function fillDevices(selected) {
-    const sel = document.getElementById("vizDevice");
-    if (!sel) return Promise.resolve();
-    const load = deviceList || (deviceList = fetch("/api/audio/devices")
-      .then((res) => res.json())
-      .then((env) => (env && env.data && env.data.devices) || [])
-      .catch(() => []));
-    return load.then((devices) => {
-      const want = selected || "default";
-      sel.replaceChildren();
-      const fallback = document.createElement("option");
-      fallback.value = "default";
-      fallback.textContent = "Default output";
-      sel.appendChild(fallback);
-      devices.forEach((device) => {
-        if (!device || !device.name || device.name === "default") return;
-        const opt = document.createElement("option");
-        opt.value = device.name;
-        opt.textContent = device.default ? `${device.name} (system default)` : device.name;
-        sel.appendChild(opt);
-      });
-      if (![...sel.options].some((opt) => opt.value === want)) {
-        const extra = document.createElement("option");
-        extra.value = want;
-        extra.textContent = want;
-        sel.appendChild(extra);
-      }
-      sel.value = want;
-    });
-  }
-
   function followEnabled() {
     fetch("/api/config")
       .then((res) => res.json())
@@ -685,7 +652,6 @@
         setEnabled(Boolean(viz.enabled));
         if (viz.smoothing != null) smoothing = clampUnit(viz.smoothing, LOOK_DEFAULTS.smoothing);
         syncControls();
-        return fillDevices(viz.device || "default");
       })
       .catch(() => {});
   }
@@ -731,12 +697,6 @@
         emitLook();
       });
     });
-    const deviceSel = document.getElementById("vizDevice");
-    if (deviceSel) {
-      deviceSel.addEventListener("change", () => {
-        saveViz({ device: deviceSel.value || "default" });
-      });
-    }
     window.addEventListener("jb2-viz", (event) => {
       const data = event.detail || {};
       if (typeof data.enabled === "boolean") setEnabled(data.enabled);
