@@ -26,7 +26,7 @@ Accepted commands tint cyan. Denied ones tint orange. You see those colors on Co
 
 Blacklist entries are matched case-insensitively against the request text (title, artist, and related fields). A substring hit blocks the request: `request blocked by blacklist entry "…"`. The default entry is `Rick Astley`. Edit the list under Control Panel → Settings.
 
-`maxDuration` defaults to 600 seconds, which is 10 minutes (cap 86400, 24 hours). A longer track is `request blocked because duration N exceeds maxDuration M`. If a duration is required and search does not report one, the reply is `request blocked because song duration could not be verified`.
+`maxDuration` defaults to 600 seconds, which is 10 minutes (cap 86400, 24 hours). A longer track is `request blocked because duration N exceeds maxDuration M`. A typed or Spotify hit with no length is `request blocked because song duration could not be verified`. A pasted watch URL still queues when the length is missing; max duration then applies only when a length is known.
 
 **Max songs waiting (0 = no cap)** (`maxQueue`) and **Max waiting per viewer (0 = no cap)** (`maxPerUser`) default to 0, which means no cap (stored cap 200). They count songs still waiting: not the one playing, not previous, not seed. Chat requests and Streamer.bot requests that pass `by=` are capped. Control Panel Add / Play now, and Streamer.bot without `by`, are not. A full queue says `queue is full`. A viewer at their cap says `you already have N songs waiting`.
 

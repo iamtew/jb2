@@ -113,7 +113,7 @@ Fix order:
 4. [Junk words reject real titles](#junk-words-reject-real-titles) (landed)
 5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids) (landed)
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock) (landed)
-7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length)
+7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length) (landed)
 8. [Continuation token is untyped](#continuation-token-is-untyped)
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies)
@@ -219,15 +219,9 @@ Rejected. Do not bring these back:
 
 ### maxDuration skipped when the row has no length
 
-[`song_request`](src/server.rs) sets `require_duration = lookup.duration > 0 && !youtube_url`. [`content_block`](src/policy.rs) only returns `DurationUnknown` when `require_duration` is true. A typed or Spotify hit with duration 0 skips the gate: `0 > max_duration` is false. [`docs/md/requests.md`](docs/md/requests.md) still says a missing length is `request blocked because song duration could not be verified`. That line is dead for song request. Search prefers a timed row when one exists, so the winner with no length can be a long mix.
+Landed 2026-12-21. [`song_request`](src/server.rs) requires a length on typed and Spotify hits. Duration 0 is `request blocked because song duration could not be verified`. A pasted watch URL still queues when the length is missing. Max duration on that URL applies when a length is known.
 
-Meat Bag call: refuse untimed typed search with the existing unknown-duration line, or drop the dead sentence from the docs. Do not require duration on a pasted watch URL. [`docs/md/youtube.md`](docs/md/youtube.md) already says max duration applies when a length is known.
-
-**Files:** [`src/server.rs`](src/server.rs) (`song_request`) if refusing. [`docs/md/requests.md`](docs/md/requests.md) either way. Not the watch-URL branch. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. If refusing: a typed hit with duration 0 is the unknown-duration line. A pasted URL with no length still queues when Music-only allows it.
-
-**Done when:** docs and code agree on untimed typed search, and a pasted URL is unchanged.
+**Checked:** `typed_search_requires_a_duration` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

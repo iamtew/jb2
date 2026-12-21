@@ -924,7 +924,9 @@ Transfer-Encoding: chunked\r\n\
                 }
             }
         };
-        let require_duration = lookup.duration > 0 && !youtube_url;
+        // Typed search and Spotify need a length so maxDuration can run.
+        // A pasted watch URL still queues when the length is missing.
+        let require_duration = song_request_requires_duration(youtube_url);
         if let Some(block) = policy::content_block(
             &cfg,
             lookup.duration,
@@ -2290,6 +2292,11 @@ fn song_request_from_panel(query: &[(String, String)]) -> bool {
     panel == "1" || panel.eq_ignore_ascii_case("true")
 }
 
+/// Pasted watch URLs skip the unknown-duration line. Typed and Spotify hits do not.
+fn song_request_requires_duration(youtube_url: bool) -> bool {
+    !youtube_url
+}
+
 fn song_request_play_now(query: &[(String, String)]) -> bool {
     let now = query_get(query, "now").unwrap_or("").trim();
     if now == "1" || now.eq_ignore_ascii_case("true") {
@@ -3025,7 +3032,7 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 mod tests {
     use super::{
         dir_slash_location, get_mutates, is_quiet_poll_get, note_queue_snapshot, oauth_html,
-        origin_allowed,
+        origin_allowed, song_request_requires_duration,
         patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
         volume_save_skipped, when_sentence, QueueFeed,
@@ -3564,6 +3571,21 @@ mod tests {
         assert!(!origin_allowed("https://evil.example", "localhost:42420"));
         assert!(!origin_allowed("http://localhost:42421", "localhost:42420"));
         assert!(!origin_allowed("null", "localhost:42420"));
+    }
+
+    #[test]
+    fn typed_search_requires_a_duration() {
+        assert!(song_request_requires_duration(false));
+        assert!(!song_request_requires_duration(true));
+        let cfg = crate::config::Config {
+            max_duration: 600,
+            ..crate::config::Config::default()
+        };
+        assert!(matches!(
+            crate::policy::content_block(&cfg, 0, true, &["Safe Title"]),
+            Some(crate::policy::ContentBlock::DurationUnknown)
+        ));
+        assert!(crate::policy::content_block(&cfg, 0, false, &["Safe Title"]).is_none());
     }
 
     #[test]
