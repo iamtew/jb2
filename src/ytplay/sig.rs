@@ -38,6 +38,35 @@ struct Job {
 }
 
 static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+/// Empty when a WebView2 environment started. The YouTube tab sentence when it did not.
+static RUNTIME_NOTE: Mutex<String> = Mutex::new(String::new());
+
+/// YouTube tab copy when Login or the cipher window cannot start WebView2.
+pub const MISSING_RUNTIME: &str = "The WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/. Play still works at Normal.";
+
+pub fn webview_runtime_note() -> String {
+    RUNTIME_NOTE
+        .lock()
+        .map(|note| note.clone())
+        .unwrap_or_default()
+}
+
+pub fn note_missing_runtime() {
+    if let Ok(mut note) = RUNTIME_NOTE.lock() {
+        *note = MISSING_RUNTIME.to_string();
+    }
+}
+
+pub fn clear_runtime_note() {
+    if let Ok(mut note) = RUNTIME_NOTE.lock() {
+        note.clear();
+    }
+}
+
+/// `CreateCoreWebView2Environment` is the Runtime check. A page load miss is not.
+pub fn env_missing_runtime(err: &str) -> bool {
+    err.to_ascii_lowercase().contains("webview2 env")
+}
 // One hidden page. Mint is Create, loadvm, botguard, GenerateIT, then pot.
 // Cipher unwrap navigates that page to sig.html and drops the VM. Hold this
 // across a whole mint and across unwrap so play and preload cannot interleave.
@@ -244,7 +273,7 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
     let parent = hidden_parent()?;
     let url = format!("{origin}/sig.html");
     let (tx, env_rx) = mpsc::channel();
-    CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
+    let env_created = CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
         Box::new(|handler| unsafe {
             CreateCoreWebView2Environment(&handler).map_err(webview2_com::Error::WindowsError)
         }),
@@ -255,11 +284,26 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
             Ok(())
         }),
     )
-    .map_err(|e| format!("WebView2 env: {e}"))?;
-    let env = env_rx
-        .recv()
-        .map_err(|_| "WebView2 env recv".to_string())?
-        .map_err(|e| format!("WebView2 env: {e}"))?;
+    .map_err(|e| format!("WebView2 env: {e}"));
+    let env = match env_created {
+        Ok(()) => env_rx
+            .recv()
+            .map_err(|_| "WebView2 env recv".to_string())
+            .and_then(|got| got.map_err(|e| format!("WebView2 env: {e}"))),
+        Err(e) => Err(e),
+    };
+    let env = match env {
+        Ok(env) => {
+            clear_runtime_note();
+            env
+        }
+        Err(e) => {
+            if env_missing_runtime(&e) {
+                note_missing_runtime();
+            }
+            return Err(e);
+        }
+    };
 
     let (tx, ctl_rx) = mpsc::channel();
     CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
@@ -687,6 +731,18 @@ mod tests {
     fn parse_exec_error() {
         let err = parse_unwrap(r#"{"error":"botguard: empty snapshot"}"#).unwrap_err();
         assert!(err.contains("empty snapshot"));
+    }
+
+    #[test]
+    fn missing_runtime_is_the_env_file_miss() {
+        assert!(env_missing_runtime("WebView2 env: 0x80070002"));
+        assert!(env_missing_runtime("WebView2 env recv"));
+        assert!(!env_missing_runtime("sig page: timeout"));
+        assert!(!env_missing_runtime("WebView2 controller: boom"));
+        assert_eq!(
+            MISSING_RUNTIME,
+            "The WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/. Play still works at Normal."
+        );
     }
 
     #[test]

@@ -1104,6 +1104,8 @@ function applyAudioQualityDetail(quality) {
 
 function renderYoutubeStatus(data) {
   applyYoutubeSpeaker(data);
+  const runtime = String(data?.webviewRuntime || '').trim();
+  if (runtime) setYoutubeFeedback(runtime);
   const signedIn = Boolean(data?.signedIn);
   const account = String(data?.account || '').trim();
   const handle = String(data?.handle || '').trim();

@@ -494,7 +494,10 @@ Transfer-Encoding: chunked\r\n\
                 Dispatch::Json(200, Envelope::ok_msg(&msg, self.internal_status()))
             }
             Err(e) => {
-                self.player.set_last_error(&e);
+                // Runtime miss is the YouTube tab sentence, not Play: lastError.
+                if e != ytplay::sig::MISSING_RUNTIME {
+                    self.player.set_last_error(&e);
+                }
                 Dispatch::Json(500, Envelope::fail(e))
             }
         }
@@ -543,6 +546,7 @@ Transfer-Encoding: chunked\r\n\
             "photo": session.photo,
             "premium": session.premium,
             "lastError": self.player.last_error(),
+            "webviewRuntime": ytplay::sig::webview_runtime_note(),
             "audioItag": audio_itag,
             "audioBitrate": audio_bitrate,
             "audioStream": audio_stream,

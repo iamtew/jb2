@@ -32,7 +32,7 @@ A Google session is recommended. Unsigned play still works for tracks that do no
 
 The Control Panel asks you to sign in on first open if there is no Google session. **Login** opens a window; **Not now** leaves the queue usable. The same prompt comes back if a play fails because a login is required.
 
-**Login** opens a window. Pick the **YouTube channel that should play music**, then close it. The session card shows that channel, `@handle`, email, and photo.
+**Login** opens a window. Pick the **YouTube channel that should play music**, then close it. The session card shows that channel, `@handle`, email, and photo. If the WebView2 Runtime is missing, the YouTube tab says so and play still works at Normal.
 
 **Remove login** forgets the session so the next Login starts signed out.
 

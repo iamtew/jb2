@@ -34,10 +34,11 @@ fn start_windows() -> Result<String, String> {
     if OPEN.swap(true, Ordering::SeqCst) {
         return Ok("Login window is already open.".into());
     }
+    let (ready_tx, ready_rx) = mpsc::channel();
     std::thread::Builder::new()
         .name("jb2-yt-login".into())
-        .spawn(|| {
-            let result = run_window();
+        .spawn(move || {
+            let result = run_window(ready_tx);
             OPEN.store(false, Ordering::SeqCst);
             if let Err(e) = result {
                 crate::log(format!("youtube login: {e}"));
@@ -47,11 +48,26 @@ fn start_windows() -> Result<String, String> {
             OPEN.store(false, Ordering::SeqCst);
             format!("youtube login thread: {e}")
         })?;
-    Ok("Login window opened. Pick the YouTube channel that should play music, then close the window.".into())
+    // POST used to return before CreateCoreWebView2Environment. A missing
+    // Runtime then looked like a successful open. Wait for that env result.
+    match ready_rx.recv_timeout(Duration::from_secs(20)) {
+        Ok(Ok(())) => Ok(
+            "Login window opened. Pick the YouTube channel that should play music, then close the window."
+                .into(),
+        ),
+        Ok(Err(e)) => {
+            OPEN.store(false, Ordering::SeqCst);
+            Err(e)
+        }
+        Err(_) => Ok(
+            "Login window opened. Pick the YouTube channel that should play music, then close the window."
+                .into(),
+        ),
+    }
 }
 
 #[cfg(windows)]
-fn run_window() -> Result<(), String> {
+fn run_window(ready: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
     use webview2_com::{
         CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler,
         CreateCoreWebView2EnvironmentCompletedHandler, Microsoft::Web::WebView2::Win32::*,
@@ -87,8 +103,15 @@ fn run_window() -> Result<(), String> {
         }
     }
 
-    let parent = unsafe {
-        let instance = GetModuleHandleW(None).map_err(|e| e.to_string())?;
+    let parent = match unsafe {
+        let instance = match GetModuleHandleW(None) {
+            Ok(instance) => instance,
+            Err(e) => {
+                let msg = e.to_string();
+                let _ = ready.send(Err(msg.clone()));
+                return Err(msg);
+            }
+        };
         let class = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_HREDRAW | CS_VREDRAW,
@@ -112,14 +135,20 @@ fn run_window() -> Result<(), String> {
             instance,
             None,
         )
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    } {
+        Ok(hwnd) => hwnd,
+        Err(e) => {
+            let _ = ready.send(Err(e.clone()));
+            return Err(e);
+        }
     };
     unsafe {
         let _ = ShowWindow(parent, SW_SHOW);
     }
 
     let (tx, env_rx) = mpsc::channel();
-    CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
+    let env_created = CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
         Box::new(|handler| unsafe {
             CreateCoreWebView2Environment(&handler).map_err(webview2_com::Error::WindowsError)
         }),
@@ -130,11 +159,31 @@ fn run_window() -> Result<(), String> {
             Ok(())
         }),
     )
-    .map_err(|e| format!("WebView2 env: {e}"))?;
-    let env = env_rx
-        .recv()
-        .map_err(|_| "WebView2 env recv".to_string())?
-        .map_err(|e| format!("WebView2 env: {e}"))?;
+    .map_err(|e| format!("WebView2 env: {e}"));
+    let env = match env_created {
+        Ok(()) => env_rx
+            .recv()
+            .map_err(|_| "WebView2 env recv".to_string())
+            .and_then(|got| got.map_err(|e| format!("WebView2 env: {e}"))),
+        Err(e) => Err(e),
+    };
+    let env = match env {
+        Ok(env) => {
+            super::sig::clear_runtime_note();
+            let _ = ready.send(Ok(()));
+            env
+        }
+        Err(e) => {
+            let msg = if super::sig::env_missing_runtime(&e) {
+                super::sig::note_missing_runtime();
+                super::sig::MISSING_RUNTIME.to_string()
+            } else {
+                e
+            };
+            let _ = ready.send(Err(msg.clone()));
+            return Err(msg);
+        }
+    };
 
     let (tx, ctl_rx) = mpsc::channel();
     CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
