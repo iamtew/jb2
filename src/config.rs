@@ -1894,7 +1894,8 @@ mod tests {
     fn command_fields_do_not_reconnect_irc() {
         assert!(!touches_twitch(&json!({
             "twitchCommandsEnabled": false,
-            "twitchCommands": {"sr": {"gcd": 5, "ucd": 10}}
+            "twitchCommands": {"sr": {"gcd": 5, "ucd": 10}},
+            "chatMessages": {"srAdded": "queued {song}"}
         })));
         assert!(touches_twitch(&json!({"twitchChannel": "x"})));
     }

@@ -692,8 +692,8 @@ fn mention(nick: &str) -> String {
     config::chat_mention(nick)
 }
 
-fn jb_reply(nick: &str) -> String {
-    Config::default().fill_chat("jb", &{
+fn jb_reply(cfg: &Config, nick: &str) -> String {
+    cfg.fill_chat("jb", &{
         let mut vars = ChatVars::default();
         vars.user = nick.trim().to_string();
         vars.mention = mention(nick);
@@ -747,10 +747,18 @@ fn run_chat_command(
     staff: bool,
 ) -> (String, Option<Value>, Option<Value>, bool) {
     match id {
-        "jb" => (jb_reply(nick), None, None, true),
+        "jb" => {
+            let cfg = app.store.get().unwrap_or_default();
+            (jb_reply(&cfg, nick), None, None, true)
+        }
         "sr" => {
             if args.is_empty() {
-                (app.fill_chat_line("srUsage", &ChatVars::default()), None, None, false)
+                (
+                    app.fill_chat_line("srUsage", &app.chat_reply_vars(nick)),
+                    None,
+                    None,
+                    false,
+                )
             } else {
                 let env = app.song_request(args, false, nick, false).envelope();
                 let ok = env.exit_code == 0;
@@ -2031,7 +2039,7 @@ mod tests {
         ));
         assert!(!privmsg_is_mod(":a!a@a.tmi.twitch.tv PRIVMSG #c :!skip"));
         assert_eq!(
-            jb_reply("tew020"),
+            jb_reply(&Config::default(), "tew020"),
             "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip"
         );
         let vars = ChatVars {
