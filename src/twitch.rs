@@ -701,7 +701,7 @@ fn jb_reply(cfg: &Config, nick: &str) -> String {
     })
 }
 
-fn chat_sr_text(app: &App, env: &Envelope, nick: &str) -> String {
+fn chat_sr_text(app: &App, env: &Envelope, nick: &str, query: &str) -> String {
     let cfg = app.store.get().unwrap_or_default();
     let data = env.data.as_ref();
     if env.exit_code == 0 {
@@ -724,6 +724,7 @@ fn chat_sr_text(app: &App, env: &Envelope, nick: &str) -> String {
             artist: artist.to_string(),
             title: title.to_string(),
             video_id: video_id.to_string(),
+            query: query.to_string(),
             ..ChatVars::default()
         };
         if let (Some(pos), Some(wait)) = (
@@ -768,7 +769,7 @@ fn run_chat_command(
                     .and_then(|d| d.get("searchTrace"))
                     .cloned();
                 let preview = sr_preview(args, &env);
-                let text = chat_sr_text(app, &env, nick);
+                let text = chat_sr_text(app, &env, nick, args);
                 (text, preview, trace, ok)
             }
         }
@@ -2334,5 +2335,47 @@ mod tests {
         assert!(!is_userstate_line(
             "@display-name=Alice :alice!alice@alice.tmi.twitch.tv PRIVMSG #c :look at USERSTATE"
         ));
+    }
+
+    #[test]
+    fn chat_sr_success_fills_query() {
+        use crate::config::Store;
+        use crate::server::App;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-sr-query-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        store
+            .update(|cfg| {
+                cfg.chat_messages.insert(
+                    "srAdded".into(),
+                    "{mention}{query} {song} #{position} ~{wait}".into(),
+                );
+                Ok(())
+            })
+            .expect("save");
+        let app = App::new(store, std::path::PathBuf::from("webroot"));
+        let env = Envelope::ok_msg(
+            "ignored",
+            json!({
+                "title": "Title",
+                "artist": "Artist",
+                "videoId": "vid",
+                "position": 3,
+                "wait": "4:20"
+            }),
+        );
+        assert_eq!(
+            chat_sr_text(&app, &env, "Alice", "artist title"),
+            "@Alice artist title Artist - Title #3 ~4:20"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
