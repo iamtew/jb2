@@ -130,7 +130,7 @@ Fix order:
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview) (landed)
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor) (landed)
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice)
-24. [Nested video id walk](#nested-video-id-walk)
+24. [Nested video id walk](#nested-video-id-walk) (landed)
 25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill)
 26. [Skip staff is badges only](#skip-staff-is-badges-only)
 27. [LAN Overlay URL](#lan-overlay-url)
@@ -419,15 +419,9 @@ Rejected. Do not bring these back:
 
 ### Nested video id walk
 
-[`music_video_type`](src/ytm/parse.rs) skips `contents`, `menu`, and `buttons`. [`extract_video_id_deep`](src/ytm/parse.rs) walks every nested object. A list item without its own `videoId` can inherit a menu Play-next or related id. Playlist parse can pick related-shelf videos.
+Landed 2026-12-21. [`extract_video_id_deep`](src/ytm/parse.rs) skips `contents`, `menu`, and `buttons`, same as [`music_video_type`](src/ytm/parse.rs). A row still reads `playlistItemData.videoId`. Playlist parse walks `musicPlaylistShelfRenderer.contents` only, so a related shelf is not a seed track.
 
-Skip the same keys as `music_video_type`. For playlists, walk `musicPlaylistShelfRenderer.contents` only.
-
-**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`extract_video_id_deep`, playlist collect). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A row whose only nested id is in `menu` does not take that id. An existing playlist fixture still yields its shelf tracks.
-
-**Done when:** a search or playlist row cannot inherit a menu or related id.
+**Checked:** `menu_id_is_not_the_row`, `playlist_shelf_ignores_a_related_row`, `parse_playlist_from_innertube_shelf`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

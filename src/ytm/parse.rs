@@ -1946,13 +1946,22 @@ fn extract_video_id_deep(value: &Value, depth: i32) -> String {
             if !id.is_empty() {
                 return id;
             }
+            // playlistItemData.videoId is this row. Menu ids stay skipped below.
+            let id = as_string(map.get("videoId").unwrap_or(&Value::Null));
+            if !id.is_empty() {
+                return id;
+            }
             if let Some(nested) = map.get("playNavigationEndpoint") {
                 let id = extract_video_id_deep(nested, depth + 1);
                 if !id.is_empty() {
                     return id;
                 }
             }
-            for nested in map.values() {
+            for (key, nested) in map {
+                // Same skip as music_video_type. A menu Play-next id is another row.
+                if matches!(key.as_str(), "contents" | "menu" | "buttons") {
+                    continue;
+                }
                 let id = extract_video_id_deep(nested, depth + 1);
                 if !id.is_empty() {
                     return id;
@@ -2157,6 +2166,25 @@ fn extract_song_metadata(payload: &Value) -> (String, String) {
         artist = as_string(payload.get("artistName").unwrap_or(&Value::Null));
     }
     (title, artist)
+}
+
+/// Tracks on `musicPlaylistShelfRenderer.contents` only. None when that shelf is absent.
+fn collect_playlist_shelf_entries(payload: &Value) -> Option<Vec<QueueEntrySummary>> {
+    let mut shelf = None;
+    walk_values(payload, &mut |value| {
+        if shelf.is_some() {
+            return;
+        }
+        if let Some(found) = nested_map(value, "musicPlaylistShelfRenderer") {
+            shelf = Some(found.clone());
+        }
+    });
+    let shelf = shelf?;
+    let contents = shelf.get("contents")?;
+    let mut collected = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    walk_queue_entry_nodes(contents, &mut collected, &mut seen);
+    Some(collected)
 }
 
 fn collect_queue_entries_for_command(payload: &Value) -> Vec<QueueEntrySummary> {
@@ -2522,7 +2550,9 @@ pub fn parse_playlist_payload(playlist_id: &str, payload: &Value) -> Option<Play
     if name.is_empty() {
         name = playlist_id.to_string();
     }
-    let entries = collect_queue_entries_for_command(payload);
+    // Playlist pages also carry related shelves. Those videos are not this list.
+    let entries = collect_playlist_shelf_entries(payload)
+        .unwrap_or_else(|| collect_queue_entries_for_command(payload));
     let mut tracks = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for entry in entries {
@@ -2689,6 +2719,86 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["vidA", "vidB"]
         );
+    }
+
+    #[test]
+    fn playlist_shelf_ignores_a_related_row() {
+        let payload = json!({
+            "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                    "secondaryContents": {
+                        "sectionListRenderer": {
+                            "contents": [
+                                {
+                                    "musicPlaylistShelfRenderer": {
+                                        "contents": [
+                                            list_item("vidA", "Track A", "Artist A")
+                                        ]
+                                    }
+                                },
+                                {
+                                    "musicCarouselShelfRenderer": {
+                                        "contents": [
+                                            list_item("related", "Other", "Someone")
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        });
+        let lookup = parse_playlist_payload("PL1", &payload).expect("tracks");
+        assert_eq!(
+            lookup
+                .tracks
+                .iter()
+                .map(|t| t.video_id.as_str())
+                .collect::<Vec<_>>(),
+            ["vidA"]
+        );
+    }
+
+    #[test]
+    fn menu_id_is_not_the_row() {
+        let row = json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    flex("Track A"),
+                    flex("Artist A")
+                ],
+                "menu": {
+                    "menuRenderer": {
+                        "items": [{
+                            "menuNavigationItemRenderer": {
+                                "navigationEndpoint": {
+                                    "watchEndpoint": { "videoId": "playNext" }
+                                }
+                            }
+                        }]
+                    }
+                }
+            }
+        });
+        assert!(extract_video_id_from_value(&row).is_empty());
+        let own = json!({
+            "musicResponsiveListItemRenderer": {
+                "playlistItemData": { "videoId": "ownId" },
+                "menu": {
+                    "menuRenderer": {
+                        "items": [{
+                            "menuNavigationItemRenderer": {
+                                "navigationEndpoint": {
+                                    "watchEndpoint": { "videoId": "playNext" }
+                                }
+                            }
+                        }]
+                    }
+                }
+            }
+        });
+        assert_eq!(extract_video_id_from_value(&own), "ownId");
     }
 
     fn flex(text: &str) -> Value {
