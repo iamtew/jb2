@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221d";
+  var WORKER_URL = "/live.js?v=20261221e";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -277,6 +277,9 @@
         return;
       }
       if (data.op === "open") {
+        // A second sub on this page fans another open. Reconnect drops
+        // readyState first, so a real reopen still reaches onopen.
+        if (this.readyState === 1) return;
         this.readyState = 1;
         var openEv = { type: "open", data: "", target: this };
         this._fire("open", openEv);
