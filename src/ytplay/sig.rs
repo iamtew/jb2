@@ -679,27 +679,18 @@ fn job_out_from_exec(raw: &str) -> Result<JobOut, String> {
     let raw = raw.trim();
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         match v {
-            serde_json::Value::String(inner) => serde_json::from_str(&inner).map_err(|e| {
-                format!(
-                    "sig json: {e} {}",
-                    inner.chars().take(240).collect::<String>()
-                )
-            }),
+            serde_json::Value::String(inner) => serde_json::from_str(&inner)
+                .map_err(|e| format!("sig json: {e} len={}", inner.len())),
             serde_json::Value::Object(_) => serde_json::from_value(v).map_err(|e| e.to_string()),
             serde_json::Value::Null => Err("sig json: null".into()),
-            other => Err(format!("sig json: {other}")),
+            other => Err(format!("sig json: unexpected len={}", other.to_string().len())),
         }
     } else {
         let unescaped = raw
             .trim_matches('"')
             .replace("\\\"", "\"")
             .replace("\\\\", "\\");
-        serde_json::from_str(&unescaped).map_err(|e| {
-            format!(
-                "sig json: {e} {}",
-                raw.chars().take(240).collect::<String>()
-            )
-        })
+        serde_json::from_str(&unescaped).map_err(|e| format!("sig json: {e} len={}", raw.len()))
     }
 }
 
