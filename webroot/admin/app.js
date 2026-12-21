@@ -321,6 +321,11 @@ function showAdminPage(page) {
   if (page === 'search') {
     pageSearchInput?.focus();
   }
+  // Boot fills the list once. A later visit has to see devices plugged in since then.
+  // Do not read savedSettings here: openFromLocation runs before that let exists.
+  if (page === 'settings') {
+    fillSpeakerDevices(null);
+  }
 }
 
 function adminPageId(hash) {
@@ -1985,7 +1990,11 @@ document.getElementById('speakerDevice')?.addEventListener('change', syncSaveBar
 async function fillSpeakerDevices(selected) {
   const select = document.getElementById('speakerDevice');
   if (!select) return;
-  const want = String(selected || '').trim();
+  // null means a Settings revisit: keep whatever is in the box after the fetch.
+  const followLive = selected == null;
+  let want = followLive
+    ? String(select.value || '').trim()
+    : String(selected || '').trim();
   let devices = [];
   try {
     const response = await fetch('/api/audio/devices');
@@ -1996,6 +2005,7 @@ async function fillSpeakerDevices(selected) {
   } catch (_err) {
     devices = [];
   }
+  if (followLive) want = String(select.value || '').trim();
   select.innerHTML = '';
   const fallback = document.createElement('option');
   fallback.value = '';

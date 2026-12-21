@@ -82,7 +82,7 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up. `-quiet` on the command line skips that for this launch only.
 
-**Output** (`speakerDevice`) is stored in `jb2.sqlite`. The first choice is Windows default, which follows the system speaker, including while a song is playing. Any other choice is a host output name. A missing name falls back to the Windows default and playback continues. Save writes it with the other Settings fields.
+**Output** (`speakerDevice`) is stored in `jb2.sqlite`. The first choice is Windows default, which follows the system speaker, including while a song is playing. Any other choice is a host output name. A missing name falls back to the Windows default and playback continues. Opening Settings refreshes that list. Save writes it with the other Settings fields.
 
 **Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. **Play now** on a suggestion row still starts it right away. It does not start a queue restored after restart. See [Requests](requests.md).
 
