@@ -94,7 +94,7 @@ Settings, Commands, Twitch, YouTube, and Seed share one unsaved-changes bar that
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 
-The blacklist is a list of artist or title words, case-insensitive. `ice` does not block Spice Girls. The default entry is `Rick Astley`. Clearing the list puts that default back. A hit on the title, artist, or other checked text blocks the request. **Ban a YouTube video id** blocks that upload even when the title does not match. **Max songs waiting (0 = no cap)** and **Max waiting per viewer (0 = no cap)** count songs still waiting. `0` means no cap. Add and Play now on this panel are not capped.
+The blacklist is a list of artist or title words, matched as whole words, case-insensitive. `ice` does not block Spice Girls. The default entry is `Rick Astley`. Clearing the list puts that default back. A hit on the title, artist, or other checked text blocks the request. **Ban a YouTube video id** blocks that upload even when the title does not match. **Max songs waiting (0 = no cap)** and **Max waiting per viewer (0 = no cap)** count songs still waiting. `0` means no cap. Add and Play now on this panel are not capped.
 
 Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite current settings. Empty and `***` secrets are skipped, so a JB1 dump cannot wipe Twitch. JB1 files do not touch Twitch.
 
