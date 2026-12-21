@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -359,6 +359,46 @@ impl Source for LiveStream {
     }
 }
 
+/// Copies each sample the sink pulls. Volume is applied here because rodio scales after the source.
+struct TapSource {
+    inner: LiveStream,
+    tap: crate::audio::PcmTap,
+    volume: Arc<AtomicU32>,
+}
+
+impl Iterator for TapSource {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let sample = self.inner.next()?;
+        let volume = f32::from_bits(self.volume.load(Ordering::Relaxed)).clamp(0.0, 1.0);
+        self.tap.push_sample(sample * volume);
+        Some(sample)
+    }
+}
+
+impl Source for TapSource {
+    fn current_span_len(&self) -> Option<usize> {
+        self.inner.current_span_len()
+    }
+
+    fn channels(&self) -> u16 {
+        self.inner.channels()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+
+    fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
+        self.inner.try_seek(pos)
+    }
+}
+
 fn open_decoder(
     buf: HttpSeekBuf,
     byte_len: Option<u64>,
@@ -481,14 +521,17 @@ pub struct NativeAudio {
     broken: Arc<AtomicBool>,
     /// Fires once when the decoder appended in `load` ends. The playhead thread takes it.
     end_rx: Option<Receiver<()>>,
+    tap: Option<crate::audio::PcmTap>,
+    tap_volume: Arc<AtomicU32>,
 }
 
 impl NativeAudio {
-    pub fn new(volume: f32) -> Result<Self, String> {
+    pub fn new(volume: f32, tap: Option<crate::audio::PcmTap>) -> Result<Self, String> {
         let broken = Arc::new(AtomicBool::new(false));
         let stream = open_output(&broken)?;
         let sink = rodio::Sink::connect_new(stream.mixer());
-        sink.set_volume(volume.clamp(0.0, 1.0));
+        let volume = volume.clamp(0.0, 1.0);
+        sink.set_volume(volume);
         Ok(Self {
             stream,
             sink,
@@ -499,6 +542,8 @@ impl NativeAudio {
             loaded: false,
             broken,
             end_rx: None,
+            tap,
+            tap_volume: Arc::new(AtomicU32::new(volume.to_bits())),
         })
     }
 
@@ -508,7 +553,9 @@ impl NativeAudio {
     }
 
     pub fn set_volume(&mut self, volume: f32) {
-        self.sink.set_volume(volume.clamp(0.0, 1.0));
+        let volume = volume.clamp(0.0, 1.0);
+        self.sink.set_volume(volume);
+        self.tap_volume.store(volume.to_bits(), Ordering::Relaxed);
     }
 
     /// True after `load` until `unload`. The device can be open while this is false.
@@ -527,7 +574,16 @@ impl NativeAudio {
         self.sink.set_volume(volume);
         let dec_dur = decoder.total_duration().map(|d| d.as_secs_f64());
         self.total = dec_dur.or(duration).filter(|d| *d > 0.0);
-        self.sink.append(decoder);
+        if let Some(tap) = &self.tap {
+            tap.set_format(decoder.sample_rate(), decoder.channels());
+            self.sink.append(TapSource {
+                inner: decoder,
+                tap: tap.clone(),
+                volume: Arc::clone(&self.tap_volume),
+            });
+        } else {
+            self.sink.append(decoder);
+        }
         // Queued after the song. `next` runs once the decoder returns None, which is the
         // sink end. The playhead thread waits on this instead of polling.
         let (tx, rx) = mpsc::channel();

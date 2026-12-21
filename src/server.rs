@@ -111,6 +111,7 @@ impl App {
             .map(|c| c.audio_quality.clone())
             .unwrap_or_default();
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
+        player.set_viz_tap(audio.tap());
         player.set_volume(volume);
         player.set_audio_quality(&audio_quality);
         let app = Arc::new(Self {
@@ -411,9 +412,6 @@ Transfer-Encoding: chunked\r\n\
             }
             ("GET", "/api/overlay") => self.overlay_get(),
             ("GET", "/api/audio") => Dispatch::Json(200, Envelope::ok_data(self.audio.snapshot())),
-            ("GET", "/api/audio/devices") => {
-                Dispatch::Json(200, Envelope::ok_data(audio::list_output_devices()))
-            }
             ("PUT", "/api/overlay") => self.overlay_put(body),
             ("GET", "/api/twitch") => self.twitch_status(),
             ("POST", "/api/twitch/connect") => self.twitch_connect(),

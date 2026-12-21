@@ -176,7 +176,7 @@ fn default_treble_hz() -> [i32; 2] {
     [2000, 16000]
 }
 
-/// Loopback analysis for the overlay canvas. Off until Stage or a config write turns it on.
+/// Playback analysis for the overlay canvas. Off until Stage or a config write turns it on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AudioVisualizer {
     #[serde(default)]

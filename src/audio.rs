@@ -1,7 +1,7 @@
-//! Windows loopback capture and a smoothed analysis frame for the overlay.
+//! Player PCM tap and a smoothed analysis frame for the overlay.
 //!
-//! The WASAPI callback only copies samples. FFT runs on this thread.
-//! ponytail: one FFT for every listener. A second profile is another analyzer, not another capture.
+//! The sink thread only copies samples. FFT runs on this thread.
+//! ponytail: one FFT for every listener. A second profile is another analyzer, not another tap.
 //! ponytail: SSE, not WebSocket. tiny_http only hands back a writer, so it cannot answer client pings.
 
 use crate::config::AudioVisualizer;
@@ -23,7 +23,7 @@ const SPEC_HI_HZ: f32 = 16000.0;
 
 struct Ring {
     buf: Box<[AtomicU32]>,
-    /// Samples written. The callback is the only writer.
+    /// Samples written. The sink thread is the only writer.
     w: AtomicU64,
 }
 
@@ -71,6 +71,84 @@ impl Ring {
             out.push(f32::from_bits(self.buf[idx].load(Ordering::Relaxed)));
         }
         true
+    }
+}
+
+/// Shared handle the speaker uses to copy sink samples into the viz ring.
+#[derive(Clone)]
+pub struct PcmTap {
+    inner: Arc<TapInner>,
+}
+
+struct TapInner {
+    ring: Ring,
+    rate: AtomicU32,
+    channels: AtomicU32,
+    last_push_ms: AtomicU64,
+    enabled: AtomicBool,
+}
+
+impl PcmTap {
+    fn new(enabled: bool) -> Self {
+        Self {
+            inner: Arc::new(TapInner {
+                ring: Ring::new(),
+                rate: AtomicU32::new(48000),
+                channels: AtomicU32::new(2),
+                last_push_ms: AtomicU64::new(0),
+                enabled: AtomicBool::new(enabled),
+            }),
+        }
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        self.inner.enabled.store(enabled, Ordering::Release);
+        if !enabled {
+            self.inner.ring.reset();
+            self.inner.last_push_ms.store(0, Ordering::Release);
+        }
+    }
+
+    pub fn set_format(&self, rate: u32, channels: u16) {
+        self.inner.rate.store(rate.max(8000), Ordering::Release);
+        self.inner
+            .channels
+            .store(u32::from(channels.max(1)).min(8), Ordering::Release);
+    }
+
+    pub fn push_sample(&self, sample: f32) {
+        if !self.inner.enabled.load(Ordering::Relaxed) {
+            return;
+        }
+        self.inner.ring.push(&[sample]);
+        self.inner.last_push_ms.store(now_ms(), Ordering::Release);
+    }
+
+    fn rate(&self) -> u32 {
+        self.inner.rate.load(Ordering::Acquire).max(8000)
+    }
+
+    fn channels(&self) -> usize {
+        self.inner.channels.load(Ordering::Acquire).clamp(1, 8) as usize
+    }
+
+    /// No samples for about one analysis window. Pause, stop, and idle look silent.
+    fn idle(&self) -> bool {
+        let last = self.inner.last_push_ms.load(Ordering::Acquire);
+        if last == 0 {
+            return true;
+        }
+        let window_ms = ((WINDOW as u64) * 1000 / u64::from(self.rate())).max(20);
+        now_ms().saturating_sub(last) > window_ms
+    }
+
+    fn copy_latest(&self, n: usize, out: &mut Vec<f32>) -> bool {
+        self.inner.ring.copy_latest(n, out)
+    }
+
+    fn reset(&self) {
+        self.inner.ring.reset();
+        self.inner.last_push_ms.store(0, Ordering::Release);
     }
 }
 
@@ -441,6 +519,7 @@ struct Shared {
     settings: Mutex<AudioVisualizer>,
     ctrl: Condvar,
     listeners: Arc<AtomicUsize>,
+    tap: PcmTap,
 }
 
 pub struct ListenGuard {
@@ -460,6 +539,7 @@ pub struct Hub {
 
 impl Hub {
     pub fn start(initial: AudioVisualizer) -> Self {
+        let tap = PcmTap::new(initial.enabled);
         let shared = Arc::new(Shared {
             snap: Mutex::new(Snap {
                 gen: 0,
@@ -469,6 +549,7 @@ impl Hub {
             settings: Mutex::new(initial),
             ctrl: Condvar::new(),
             listeners: Arc::new(AtomicUsize::new(0)),
+            tap,
         });
         let thread_shared = Arc::clone(&shared);
         let _: JoinHandle<()> = std::thread::Builder::new()
@@ -479,8 +560,13 @@ impl Hub {
     }
 
     pub fn apply(&self, next: AudioVisualizer) {
+        self.shared.tap.set_enabled(next.enabled);
         *self.shared.settings.lock().expect("audio settings") = next;
         self.shared.ctrl.notify_all();
+    }
+
+    pub fn tap(&self) -> PcmTap {
+        self.shared.tap.clone()
     }
 
     pub fn snapshot(&self) -> Value {
@@ -517,33 +603,7 @@ fn publish(shared: &Shared, value: Value) {
 }
 
 fn run(shared: Arc<Shared>) {
-    #[cfg(windows)]
-    capture_loop(shared);
-    #[cfg(not(windows))]
-    unsupported_loop(shared);
-}
-
-#[cfg(not(windows))]
-fn unsupported_loop(shared: Arc<Shared>) {
-    loop {
-        let settings = shared.settings.lock().expect("audio settings").clone();
-        if settings.enabled {
-            publish(
-                &shared,
-                status_value("error", "audio capture only on windows", ""),
-            );
-        } else {
-            publish(
-                &shared,
-                status_value("silent", "audio visualizer disabled", ""),
-            );
-        }
-        let guard = shared.settings.lock().expect("audio settings");
-        let _ = shared
-            .ctrl
-            .wait_timeout(guard, Duration::from_secs(2))
-            .expect("audio settings");
-    }
+    tap_loop(shared);
 }
 
 #[cfg(windows)]
@@ -552,26 +612,25 @@ extern "system" {
     fn timeBeginPeriod(period: u32) -> u32;
 }
 
-#[cfg(windows)]
-fn capture_loop(shared: Arc<Shared>) {
-    // ponytail: poll the default output name every 2s. A named device stays open until the stream errors; listing every output stalls the tick.
+fn tap_loop(shared: Arc<Shared>) {
     // ponytail: Windows sleeps in 15.6ms slices unless this process asks for 1ms. The 60Hz tick needs it.
-    unsafe { timeBeginPeriod(1) };
-    let host = cpal::default_host();
-    let ring = Arc::new(Ring::new());
-    let mut live: Option<LiveStream> = None;
+    #[cfg(windows)]
+    unsafe {
+        timeBeginPeriod(1);
+    }
+    let tap = shared.tap.clone();
     let mut analyzer: Option<Analyzer> = None;
-    let mut last_poll = Instant::now();
     let mut logged = String::new();
     let mut samples = Vec::new();
+    let mut capturing = false;
 
     loop {
         let tick = Instant::now();
         let settings = shared.settings.lock().expect("audio settings").clone();
         if !settings.enabled {
-            live = None;
             analyzer = None;
-            ring.reset();
+            capturing = false;
+            tap.reset();
             note(
                 &shared,
                 &mut logged,
@@ -585,82 +644,26 @@ fn capture_loop(shared: Arc<Shared>) {
             continue;
         }
 
-        let mut drop_reason: Option<Value> = None;
-        if let Some(open) = live.as_ref() {
-            let broken = open.device_key != settings.device || open.err.load(Ordering::Acquire);
-            if broken {
-                drop_reason = Some(status_value(
-                    "device_changed",
-                    "capture stopped",
-                    &open.name,
-                ));
-            } else if settings.device.trim().eq_ignore_ascii_case("default")
-                && last_poll.elapsed() >= Duration::from_secs(2)
-            {
-                last_poll = Instant::now();
-                match target_name(&host, &settings.device) {
-                    Ok(name) if name != open.name => {
-                        drop_reason = Some(status_value(
-                            "device_changed",
-                            "output device changed",
-                            &name,
-                        ));
-                    }
-                    Err(err) => {
-                        drop_reason = Some(status_value("error", &err, &open.name));
-                    }
-                    Ok(_) => {}
-                }
-            }
-        }
-        if drop_reason.is_some() {
-            live = None;
-        }
-        if let Some(value) = drop_reason {
-            note(&shared, &mut logged, value);
+        let rate = tap.rate();
+        let channels = tap.channels();
+        let engine = analyzer.get_or_insert_with(|| Analyzer::new(rate, &settings));
+        engine.retune(rate, &settings);
+        if !capturing {
+            note(&shared, &mut logged, status_value("capturing", "", "JB2"));
+            capturing = true;
         }
 
-        if live.is_none() {
-            ring.reset();
-            match open_stream(&host, &settings, &ring) {
-                Ok(opened) => {
-                    let mut next = analyzer
-                        .take()
-                        .unwrap_or_else(|| Analyzer::new(opened.rate, &settings));
-                    next.retune(opened.rate, &settings);
-                    analyzer = Some(next);
-                    note(
-                        &shared,
-                        &mut logged,
-                        status_value("capturing", "", &opened.name),
-                    );
-                    live = Some(opened);
-                    last_poll = Instant::now();
-                }
-                Err(err) => {
-                    analyzer = None;
-                    note(
-                        &shared,
-                        &mut logged,
-                        status_value("error", &err, &settings.device),
-                    );
-                    let guard = shared.settings.lock().expect("audio settings");
-                    let _ = shared
-                        .ctrl
-                        .wait_timeout(guard, Duration::from_secs(2))
-                        .expect("audio settings");
-                    continue;
-                }
-            }
-        }
-
-        if let (Some(open), Some(engine)) = (live.as_ref(), analyzer.as_mut()) {
-            engine.retune(open.rate, &settings);
-            let need = WINDOW * open.channels;
-            if open.ring.copy_latest(need, &mut samples) {
-                if let Some(frame) = engine.push(&samples, open.channels) {
-                    publish(&shared, frame_value(&frame));
-                }
+        let need = WINDOW * channels;
+        let ready = if tap.idle() {
+            samples.clear();
+            samples.resize(need, 0.0);
+            true
+        } else {
+            tap.copy_latest(need, &mut samples)
+        };
+        if ready {
+            if let Some(frame) = engine.push(&samples, channels) {
+                publish(&shared, frame_value(&frame));
             }
         }
 
@@ -689,193 +692,6 @@ fn note(shared: &Shared, logged: &mut String, value: Value) {
         }
     }
     publish(shared, value);
-}
-
-#[cfg(windows)]
-fn open_stream(
-    host: &cpal::Host,
-    settings: &AudioVisualizer,
-    ring: &Arc<Ring>,
-) -> Result<LiveStream, String> {
-    use cpal::traits::{DeviceTrait, StreamTrait};
-    use cpal::SampleFormat;
-
-    let (device, name) = pick_device(host, &settings.device)?;
-    let supported = device
-        .default_output_config()
-        .map_err(|e| format!("output format: {e}"))?;
-    let channels = supported.channels() as usize;
-    if channels == 0 {
-        return Err("output device has no channels".into());
-    }
-    let rate = supported.sample_rate().0;
-    let config = supported.config();
-    let err = Arc::new(AtomicBool::new(false));
-    let held = Arc::clone(ring);
-    let stream = match supported.sample_format() {
-        SampleFormat::F32 => {
-            let ring = Arc::clone(&held);
-            let err_flag = Arc::clone(&err);
-            device.build_input_stream(
-                &config,
-                move |data: &[f32], _| ring.push(data),
-                move |e| flag_err(&err_flag, e),
-                None,
-            )
-        }
-        SampleFormat::I16 => {
-            let ring = Arc::clone(&held);
-            let err_flag = Arc::clone(&err);
-            device.build_input_stream(
-                &config,
-                move |data: &[i16], _| push_i16(&ring, data),
-                move |e| flag_err(&err_flag, e),
-                None,
-            )
-        }
-        SampleFormat::U16 => {
-            let ring = Arc::clone(&held);
-            let err_flag = Arc::clone(&err);
-            device.build_input_stream(
-                &config,
-                move |data: &[u16], _| push_u16(&ring, data),
-                move |e| flag_err(&err_flag, e),
-                None,
-            )
-        }
-        SampleFormat::I32 => {
-            let ring = Arc::clone(&held);
-            let err_flag = Arc::clone(&err);
-            device.build_input_stream(
-                &config,
-                move |data: &[i32], _| push_i32(&ring, data),
-                move |e| flag_err(&err_flag, e),
-                None,
-            )
-        }
-        other => return Err(format!("unsupported sample format {other:?}")),
-    }
-    .map_err(|e| format!("loopback open: {e}"))?;
-    // cpal turns an input stream on an output device into WASAPI shared-mode loopback.
-    stream.play().map_err(|e| format!("loopback start: {e}"))?;
-    Ok(LiveStream {
-        stream,
-        ring: held,
-        channels,
-        rate,
-        name,
-        err,
-        device_key: settings.device.clone(),
-    })
-}
-
-#[cfg(windows)]
-fn flag_err(flag: &AtomicBool, err: cpal::StreamError) {
-    crate::log(format!("audio: {err}"));
-    flag.store(true, Ordering::Release);
-}
-
-#[cfg(windows)]
-struct LiveStream {
-    /// Dropping this stops the callback. The loop never reads it.
-    #[allow(dead_code)]
-    stream: cpal::Stream,
-    ring: Arc<Ring>,
-    channels: usize,
-    rate: u32,
-    name: String,
-    err: Arc<AtomicBool>,
-    device_key: String,
-}
-
-#[cfg(windows)]
-fn push_i16(ring: &Ring, data: &[i16]) {
-    let mut tmp = [0.0_f32; 512];
-    for chunk in data.chunks(512) {
-        for (i, sample) in chunk.iter().enumerate() {
-            tmp[i] = *sample as f32 / i16::MAX as f32;
-        }
-        ring.push(&tmp[..chunk.len()]);
-    }
-}
-
-#[cfg(windows)]
-fn push_u16(ring: &Ring, data: &[u16]) {
-    let mut tmp = [0.0_f32; 512];
-    for chunk in data.chunks(512) {
-        for (i, sample) in chunk.iter().enumerate() {
-            tmp[i] = (*sample as f32 / u16::MAX as f32) * 2.0 - 1.0;
-        }
-        ring.push(&tmp[..chunk.len()]);
-    }
-}
-
-#[cfg(windows)]
-fn push_i32(ring: &Ring, data: &[i32]) {
-    let mut tmp = [0.0_f32; 512];
-    for chunk in data.chunks(512) {
-        for (i, sample) in chunk.iter().enumerate() {
-            tmp[i] = *sample as f32 / i32::MAX as f32;
-        }
-        ring.push(&tmp[..chunk.len()]);
-    }
-}
-
-/// Output endpoints Stage can target. `default` marks the current default output.
-pub fn list_output_devices() -> Value {
-    #[cfg(windows)]
-    {
-        use cpal::traits::{DeviceTrait, HostTrait};
-        let host = cpal::default_host();
-        let default_name = host
-            .default_output_device()
-            .and_then(|device| device.name().ok())
-            .unwrap_or_default();
-        let mut devices = Vec::new();
-        if let Ok(list) = host.output_devices() {
-            for device in list {
-                let Ok(name) = device.name() else { continue };
-                if name.trim().is_empty() {
-                    continue;
-                }
-                let is_default = name == default_name;
-                devices.push(json!({ "name": name, "default": is_default }));
-            }
-        }
-        return json!({ "devices": devices });
-    }
-    #[cfg(not(windows))]
-    {
-        json!({ "devices": [] })
-    }
-}
-
-#[cfg(windows)]
-fn pick_device(host: &cpal::Host, want: &str) -> Result<(cpal::Device, String), String> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-    let want = want.trim();
-    if want.is_empty() || want.eq_ignore_ascii_case("default") {
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| "no default output device".to_string())?;
-        let name = device.name().unwrap_or_else(|_| "default".into());
-        return Ok((device, name));
-    }
-    let devices = host
-        .output_devices()
-        .map_err(|e| format!("output devices: {e}"))?;
-    for device in devices {
-        let name = device.name().unwrap_or_default();
-        if name.eq_ignore_ascii_case(want) {
-            return Ok((device, name));
-        }
-    }
-    Err(format!("output device not found: {want}"))
-}
-
-#[cfg(windows)]
-fn target_name(host: &cpal::Host, want: &str) -> Result<String, String> {
-    pick_device(host, want).map(|(_, name)| name)
 }
 
 /// Blocks the SSE handler. Wakes on each new frame, and pings when the frame is idle.
@@ -1013,5 +829,32 @@ mod tests {
         assert!(frame.beat, "bass {} env", frame.bass);
         assert!(frame.beat_strength > 0.0);
         assert!(frame.bass > frame.treble);
+    }
+
+    #[test]
+    fn tap_then_idle_is_silence() {
+        let viz = AudioVisualizer {
+            smoothing: 0.0,
+            update_hz: 30,
+            ..AudioVisualizer::default()
+        };
+        let tap = PcmTap::new(true);
+        tap.set_format(48000, 1);
+        for sample in tone(440.0, 48000.0, WINDOW, 0.9) {
+            tap.push_sample(sample);
+        }
+        assert!(!tap.idle());
+        let mut samples = Vec::new();
+        assert!(tap.copy_latest(WINDOW, &mut samples));
+        let mut analyzer = Analyzer::new(48000, &viz);
+        let frame = analyzer.push(&samples, 1).expect("frame");
+        assert!(frame.volume > 0.4, "volume {}", frame.volume);
+
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(tap.idle());
+        let zeros = vec![0.0_f32; WINDOW];
+        let silent = analyzer.push(&zeros, 1).expect("silence");
+        assert!(silent.volume < 0.05, "volume {}", silent.volume);
+        assert!(silent.spectrum.iter().all(|v| *v < 0.05));
     }
 }

@@ -176,6 +176,8 @@ pub struct Hub {
     audio_cv: Condvar,
     /// Play, pause, install, and seek put the device back. The end itself is the sink signal.
     play_cv: Condvar,
+    /// Overlay visualizer copies sink samples from this tap. Tests leave it empty.
+    viz_tap: Mutex<Option<crate::audio::PcmTap>>,
 }
 
 impl Hub {
@@ -219,6 +221,7 @@ impl Hub {
             audio_out: AtomicBool::new(false),
             audio_cv: Condvar::new(),
             play_cv: Condvar::new(),
+            viz_tap: Mutex::new(None),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
@@ -395,6 +398,10 @@ impl Hub {
             self.invalidate_prepare();
             self.kick_prepare();
         }
+    }
+
+    pub fn set_viz_tap(&self, tap: crate::audio::PcmTap) {
+        *self.viz_tap.lock().expect("viz tap") = Some(tap);
     }
 
     pub fn set_volume(&self, pct: i32) {
@@ -1000,7 +1007,8 @@ impl Hub {
             }
             if g.audio.is_none() {
                 crate::log("speaker output open");
-                match NativeAudio::new(volume) {
+                let tap = self.viz_tap.lock().expect("viz tap").clone();
+                match NativeAudio::new(volume, tap) {
                     Ok(a) => g.audio = Some(a),
                     Err(e) => return Started::Failed(e),
                 }
