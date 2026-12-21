@@ -754,7 +754,7 @@ Rejected. Do not bring these back:
 
 ## Share live streams across tabs
 
-Decided. Not built.
+Landed 2026-12-21. [`webroot/live.js`](webroot/live.js) is the SharedWorker. Overlay, Overlay Stage, and Control Panel subscribe through it. A missing or dead worker opens the same `EventSource` URLs on the page. `cargo test` is warning-clean, including `overlay_get_works_while_events_sse_is_open`. Live check: Overlay, Overlay Stage, and two Control Panels on `127.0.0.1` opened one `GET /api/events`; showing the visualizer opened one `GET /sse/audio`; a Stage theme change reached Overlay. Meat Bag live check still owed: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use.
 
 Edge allows six HTTP/1.1 connections per host, shared by every tab in that browser. Overlay Stage and Overlay each open three live streams while the visualizer is on: [`bindControls`](webroot/overlay/viz.js) opens `EventSource("/api/events")`, [`openInternalEvents`](webroot/overlay/now.js) opens a second `EventSource("/api/events")`, and [`connectAudio`](webroot/overlay/viz.js) opens `EventSource("/sse/audio")`. Those two windows fill the six. Tray **Control Panel** opens [`serving_url`](src/httpctl.rs) `/admin/` (`http://127.0.0.1:{port}/admin/`) and the tab stays on Loading. `localhost` is a different host pool, so the panel can load there while Stage and Overlay sit on `127.0.0.1`. That split is not the fix. Stay on HTTP/1.1. No HTTPS.
 
