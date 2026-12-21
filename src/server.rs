@@ -423,6 +423,7 @@ Transfer-Encoding: chunked\r\n\
             ("POST", "/api/internal/login") => self.internal_login(),
             ("POST", "/api/internal/logout") => {
                 ytplay::session::logout();
+                self.player.drop_prepare();
                 self.player.set_last_error("");
                 Dispatch::Json(200, Envelope::ok_data(self.internal_status()))
             }

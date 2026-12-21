@@ -109,7 +109,7 @@ Fix order:
 
 1. [GET mutations skip Origin](#get-mutations-skip-origin) (landed)
 2. [Missing WebView2 runtime](#missing-webview2-runtime) (landed)
-3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams)
+3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams) (landed)
 4. [Junk words reject real titles](#junk-words-reject-real-titles)
 5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids)
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock)
@@ -171,15 +171,9 @@ Rejected. Do not bring these back:
 
 ### Remove login leaves prepared streams
 
-[`POST /api/internal/logout`](src/server.rs) calls [`session::logout`](src/ytplay/session.rs) and clears `lastError`. It does not call [`Hub::invalidate_prepare`](src/ytplay/mod.rs). Neighbor rows in `prep.ready` still hold googlevideo URLs and warm decoders opened with the old cookie ([`HttpSeekBuf::start`](src/ytplay/audio.rs) copies the cookie at open). Next or Previous can still play a signed-in 141 URL after the YouTube card says signed out. Quality ceiling also flips because `snapshot().premium` is gone, while a High preload can still sit in `prep.ready`.
+Landed 2026-12-21. [`POST /api/internal/logout`](src/server.rs) calls [`Hub::drop_prepare`](src/ytplay/mod.rs), which drops the ready neighbor and kicks prepare again when a row is loaded. The next skip does not install the old signed-in stream. Range fill is unchanged.
 
-On logout, drop the prepared neighbors. [`invalidate_prepare`](src/ytplay/mod.rs) and [`kick_prepare`](src/ytplay/mod.rs) are private on `Hub` today. Add one public drop on `Hub` that calls them. If a row is loaded, kick prepare after the drop. The next skip cold-opens. Do not rewrite Range fill.
-
-**Files:** [`src/server.rs`](src/server.rs) (logout arm). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`invalidate_prepare`, `kick_prepare`, the new public drop). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs) Range fill.
-
-**Tests:** `cargo test` warning-clean. Existing `invalidate_prepare_drops_the_ready_row` stays. Live check: play signed-in High, Remove login, Next, and the next row is not the old prepared 141 stream.
-
-**Done when:** logout drops the ready neighbor, the card is signed out, and the next skip cold-opens.
+**Checked:** `invalidate_prepare_drops_the_ready_row`, `drop_prepare_clears_the_ready_neighbor`, and `cargo test` warning-clean. Live check still owed: play signed-in High, Remove login, Next.
 
 Rejected. Do not bring these back:
 

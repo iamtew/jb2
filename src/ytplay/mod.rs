@@ -407,6 +407,18 @@ impl Hub {
         self.inner.lock().expect("player").last_error = err.into();
     }
 
+    /// Remove login. Neighbor URLs and warm decoders still hold the old cookie.
+    pub fn drop_prepare(&self) {
+        self.invalidate_prepare();
+        let loaded = {
+            let g = self.inner.lock().expect("player");
+            track_loaded(&g)
+        };
+        if loaded {
+            self.kick_prepare();
+        }
+    }
+
     /// Stored preset for the next track. Does not reopen the stream that is playing.
     pub fn set_audio_quality(&self, stored: &str) {
         let next = crate::config::normalize_audio_quality(stored).to_string();
@@ -2387,6 +2399,23 @@ mod tests {
         assert!(slot.ready.is_empty());
         assert!(slot.inflight.is_none());
         assert_eq!(slot.gen, 5);
+    }
+
+    #[test]
+    fn drop_prepare_clears_the_ready_neighbor() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.ready = vec![Prepared {
+                video_id: "a".into(),
+                picks: Vec::new(),
+                opened: None,
+            }];
+        }
+        hub.drop_prepare();
+        let slot = hub.prep.lock().expect("prep");
+        assert!(slot.ready.is_empty());
+        assert!(slot.inflight.is_none());
     }
 
     #[test]
