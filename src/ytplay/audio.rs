@@ -708,7 +708,8 @@ pub fn list_output_devices() -> Vec<(String, bool)> {
             if name.trim().is_empty() {
                 continue;
             }
-            let is_default = name == default_name;
+            let is_default =
+                !default_name.is_empty() && name.eq_ignore_ascii_case(&default_name);
             devices.push((name, is_default));
         }
     }
@@ -722,13 +723,17 @@ pub fn output_target_name(want: &str) -> String {
 }
 
 fn host_output_names() -> (String, Vec<String>) {
-    let listed = list_output_devices();
-    let default_name = listed
-        .iter()
-        .find(|(_, is_default)| *is_default)
-        .map(|(name, _)| name.clone())
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
+    // Read the default endpoint itself. The Settings list can miss it when a
+    // name read fails, and follow-default still has to see Windows move.
+    let default_name = rodio::cpal::default_host()
+        .default_output_device()
+        .and_then(|device| device.name().ok())
         .unwrap_or_default();
-    let names = listed.into_iter().map(|(name, _)| name).collect();
+    let names = list_output_devices()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     (default_name, names)
 }
 
