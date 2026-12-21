@@ -121,7 +121,7 @@ Fix order:
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap) (landed)
 13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140) (landed)
 14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams) (landed)
-15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab)
+15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab) (landed)
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub)
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality)
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing)
@@ -313,15 +313,9 @@ Rejected. Do not bring these back:
 
 ### Worker does not replay overlay to a late tab
 
-The server sends `event: overlay` once when the worker’s `EventSource` connects ([`serve_events`](src/server.rs)). A later Overlay tab that subscribes gets `{op:"open"}` from [`live.js`](webroot/live.js), not the last overlay frame. Layout then depends on `GET /api/overlay` in [`followOverlayLayout`](webroot/overlay/app.js). Spec says GET is the reconnect fallback. The live path is `event: overlay`. `#songInfo` starts `hidden` until a layout lands.
+Landed 2026-12-21. The SharedWorker keeps the last `overlay` payload and sends it on `sub`. GET `/api/overlay` stays the reconnect fallback.
 
-Keep the last overlay payload in the worker. On `sub`, send it. Overlay may also `GET /api/overlay` on LiveSource `onopen`. Do not treat GET as the live path.
-
-**Files:** [`webroot/live.js`](webroot/live.js). [`webroot/overlay/app.js`](webroot/overlay/app.js) only if onopen GET is added. Bump `?v=`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Live check: Stage already open, open Overlay, and the panel is in the Stage place before the next drag.
-
-**Done when:** a late Overlay tab gets the current layout without waiting for the next Stage PUT.
+**Checked:** `cargo test` warning-clean. Live check: Stage already open, Overlay opened after a layout PUT, panel in that place before the next drag.
 
 Rejected. Do not bring these back:
 

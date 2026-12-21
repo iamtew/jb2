@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221f";
+  var WORKER_URL = "/live.js?v=20261221g";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -35,6 +35,8 @@
     var ports = [];
     var eventsHold = null;
     var audioHold = null;
+    // Late Overlay tabs need the current layout. GET stays the reconnect fallback.
+    var lastOverlay = null;
 
     function fan(msg, url) {
       var dropped = false;
@@ -81,6 +83,7 @@
         setTimeout(syncHolds, 1000);
       };
       function onNamed(ev) {
+        if (url === EVENTS && ev.type === "overlay") lastOverlay = ev.data;
         fan({ op: "event", url: url, type: ev.type, data: ev.data }, url);
       }
       names.forEach(function (name) {
@@ -138,6 +141,14 @@
             port.postMessage({ op: "direct", url: data.url });
           } else if (bag && bag.src.readyState === 1) {
             port.postMessage({ op: "open", url: data.url });
+            if (data.url === EVENTS && lastOverlay != null) {
+              port.postMessage({
+                op: "event",
+                url: EVENTS,
+                type: "overlay",
+                data: lastOverlay,
+              });
+            }
           }
         } else if (data.op === "unsub" && allowed(data.url)) {
           if (slot.want[data.url] > 0) slot.want[data.url] -= 1;
