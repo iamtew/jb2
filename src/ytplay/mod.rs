@@ -1448,6 +1448,8 @@ fn clear_stream(g: &mut Inner) {
 fn pause_end(g: &mut Inner) {
     g.paused = true;
     g.loading = false;
+    // Play retries only when nothing is loaded and no seek is pending.
+    g.seek_pos = None;
     if let Some(a) = g.audio.as_mut() {
         a.stop();
     }
@@ -1901,13 +1903,16 @@ mod tests {
             g.index = Some(0);
             g.paused = false;
             g.generation = 1;
+            g.seek_pos = Some(4.0);
         }
         hub.skip(1).expect("skip");
         let now = hub.now();
         assert_eq!(now["paused"], true);
         assert_eq!(now["videoId"], "a");
         assert!(hub.is_silent());
-        assert!(hub.inner.lock().expect("player").generation > 1);
+        let g = hub.inner.lock().expect("player");
+        assert!(g.generation > 1);
+        assert!(g.seek_pos.is_none());
     }
 
     #[test]
