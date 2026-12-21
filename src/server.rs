@@ -168,19 +168,29 @@ impl App {
 
         // No auth on purpose (LAN use from OBS / Streamer.bot), so block the one thing a
         // random web page can do: fire a cross-site write. Non-browser clients send no Origin.
-        if !matches!(method, Method::Get | Method::Head) {
-            if let Some(origin) = header_value(&request, "Origin") {
-                if !origin_allowed(&origin, &host) {
-                    respond_json(
-                        request,
-                        403,
-                        &Envelope::fail("cross-origin request blocked"),
-                        &method_s,
-                        &path,
-                        &format!("blocked cross-origin from {origin}"),
-                    );
-                    return;
-                }
+        // GET aliases that skip, pause, or queue count as writes. img/prefetch often send
+        // no Origin, so a mutating GET with Sec-Fetch-Site: cross-site is 403 too.
+        let mutating_get = matches!(method, Method::Get) && get_mutates(&path, &query);
+        if !matches!(method, Method::Get | Method::Head) || mutating_get {
+            let origin = header_value(&request, "Origin");
+            let blocked_origin = origin
+                .as_deref()
+                .is_some_and(|value| !origin_allowed(value, &host));
+            let blocked_fetch = mutating_get
+                && header_value(&request, "Sec-Fetch-Site")
+                    .as_deref()
+                    .is_some_and(|site| site.eq_ignore_ascii_case("cross-site"));
+            if blocked_origin || blocked_fetch {
+                let from = origin.unwrap_or_else(|| "cross-site".into());
+                respond_json(
+                    request,
+                    403,
+                    &Envelope::fail("cross-origin request blocked"),
+                    &method_s,
+                    &path,
+                    &format!("blocked cross-origin from {from}"),
+                );
+                return;
             }
         }
         if request
@@ -2866,6 +2876,35 @@ fn header_host(request: &Request) -> String {
     header_value(request, "Host").unwrap_or_else(|| "localhost:42420".into())
 }
 
+/// GET routes that change the stream. Streamer.bot keeps these with no Origin.
+fn get_mutates(path: &str, query: &[(String, String)]) -> bool {
+    let p = path.trim_end_matches('/');
+    if matches!(
+        p,
+        "/cmd/jb/play"
+            | "/cmd/jb/pause"
+            | "/cmd/jb/next"
+            | "/cmd/jb/previous"
+            | "/cmd/jb/songrequest"
+            | "/cmd/jb/commands/on"
+            | "/cmd/jb/commands/off"
+    ) {
+        return true;
+    }
+    if !p.starts_with("/cmd/ytmd") {
+        return false;
+    }
+    let mut method_u = ytm::resolve_upstream_method("GET", p);
+    if method_u.eq_ignore_ascii_case("GET") {
+        if let Some(m) = query_get(query, "_method") {
+            if !m.is_empty() {
+                method_u = m.to_ascii_uppercase();
+            }
+        }
+    }
+    !method_u.eq_ignore_ascii_case("GET")
+}
+
 /// Same-origin check: `Origin: http://pc:42420` must name the `Host` the request was sent to.
 /// `Origin: null` (file://, sandboxed frames) never matches.
 fn origin_allowed(origin: &str, host: &str) -> bool {
@@ -2970,7 +3009,8 @@ fn is_inside(root: &Path, path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        dir_slash_location, is_quiet_poll_get, note_queue_snapshot, oauth_html, origin_allowed,
+        dir_slash_location, get_mutates, is_quiet_poll_get, note_queue_snapshot, oauth_html,
+        origin_allowed,
         patch_queue_play_id, query_or_body_number, relative_seek_target, request_place_sentence,
         resolve_shown_index, search_limit, tag_from_location, version_newer, version_tag,
         volume_save_skipped, when_sentence, QueueFeed,
@@ -3387,6 +3427,25 @@ mod tests {
     }
 
     #[test]
+    fn mutating_gets_are_the_stream_writes() {
+        let none: [(String, String); 0] = [];
+        assert!(get_mutates("/cmd/jb/next", &none));
+        assert!(get_mutates("/cmd/jb/songrequest", &none));
+        assert!(get_mutates("/cmd/jb/commands/on", &none));
+        assert!(get_mutates("/cmd/ytmd/play", &none));
+        assert!(get_mutates("/cmd/ytmd/volume", &none));
+        assert!(get_mutates("/cmd/ytmd/play/post", &none));
+        assert!(!get_mutates("/health", &none));
+        assert!(!get_mutates("/cmd/jb/songinfo", &none));
+        assert!(!get_mutates("/cmd/jb/search", &none));
+        assert!(!get_mutates("/cmd/ytmd/song/get", &none));
+        assert!(!get_mutates("/cmd/ytmd/queue", &none));
+        assert!(!get_mutates("/api/queue", &none));
+        let post = [("_method".to_string(), "POST".to_string())];
+        assert!(get_mutates("/cmd/ytmd/song", &post));
+    }
+
+    #[test]
     fn search_limit_defaults_and_clamps() {
         assert_eq!(search_limit(&[]), 8);
         assert_eq!(search_limit(&[("limit".into(), "".into())]), 8);
@@ -3495,5 +3554,82 @@ mod tests {
         page.read_to_end(&mut body).expect("overlay body");
         let html = String::from_utf8_lossy(&body);
         assert!(html.contains("Now Playing Overlay"), "{html}");
+    }
+
+    #[test]
+    fn mutating_get_blocks_cross_site() {
+        use crate::config::Store;
+        use crate::server::App;
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::path::PathBuf;
+        use std::thread;
+        use std::time::Duration;
+        use tiny_http::Server;
+
+        fn status(addr: std::net::SocketAddr, req: &str) -> (u16, String) {
+            let mut stream = TcpStream::connect(addr).expect("connect");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            stream.write_all(req.as_bytes()).unwrap();
+            let mut body = Vec::new();
+            stream.read_to_end(&mut body).expect("body");
+            let text = String::from_utf8_lossy(&body).into_owned();
+            let code = text
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            (code, text)
+        }
+
+        let dir = std::env::temp_dir().join(format!("jb2-origin-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = Server::from_listener(listener, None).expect("server");
+        let worker = app.clone();
+        thread::spawn(move || {
+            for request in server.incoming_requests() {
+                let app = worker.clone();
+                thread::spawn(move || app.handle(request));
+            }
+        });
+
+        let host = format!("{addr}");
+        let (ok, _) = status(
+            addr,
+            &format!(
+                "GET /cmd/jb/commands/on HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+            ),
+        );
+        assert_eq!(ok, 200, "Streamer.bot GET with no Origin still runs");
+
+        let (foreign, body) = status(
+            addr,
+            &format!(
+                "GET /cmd/jb/commands/on HTTP/1.1\r\nHost: {host}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n"
+            ),
+        );
+        assert_eq!(foreign, 403, "{body}");
+
+        let (fetch, body) = status(
+            addr,
+            &format!(
+                "GET /cmd/jb/next HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: cross-site\r\nConnection: close\r\n\r\n"
+            ),
+        );
+        assert_eq!(fetch, 403, "{body}");
+
+        let (read, _) = status(
+            addr,
+            &format!(
+                "GET /health HTTP/1.1\r\nHost: {host}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n"
+            ),
+        );
+        assert_eq!(read, 200, "read-only GET stays open");
     }
 }

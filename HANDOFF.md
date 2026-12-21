@@ -107,7 +107,7 @@ Whole-app check. These items are the todo. Do not treat them as landed. Existing
 
 Fix order:
 
-1. [GET mutations skip Origin](#get-mutations-skip-origin)
+1. [GET mutations skip Origin](#get-mutations-skip-origin) (landed)
 2. [Missing WebView2 runtime](#missing-webview2-runtime)
 3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams)
 4. [Junk words reject real titles](#junk-words-reject-real-titles)
@@ -151,22 +151,9 @@ Notes, not work, unless Meat Bag asks: chat FIFO drop-newest past 32 (already `p
 
 ### GET mutations skip Origin
 
-[`App::handle`](src/server.rs) checks `Origin` against `Host` only when the method is not GET or HEAD. A random page can still change the stream with a GET: `/cmd/jb/play`, `pause`, `next`, `previous`, `songrequest`, `commands/on`, `commands/off`, and GET `/cmd/ytmd/play`, `volume`, and the other player routes that [`resolve_upstream_method`](src/ytm/mod.rs) turns into POST. [`docs/md/http.md`](docs/md/http.md) says a random page cannot change settings or skip. That sentence is only true for POST, PUT, PATCH, and DELETE.
+Landed 2026-12-21. [`App::handle`](src/server.rs) treats a mutating GET as a write. When `Origin` is present it must match `Host`. A mutating GET with `Sec-Fetch-Site: cross-site` is 403 even with no `Origin`. Streamer.bot GET with no Origin still runs. Read-only GETs stay open. [`docs/md/http.md`](docs/md/http.md) names the GET rule.
 
-Keep GET for Streamer.bot, curl, and Stream Deck. Those clients send no `Origin`. When `Origin` is present on a mutating GET, use the same [`origin_allowed`](src/server.rs) check. `img` and prefetch GETs often send no `Origin`, so also reject `Sec-Fetch-Site: cross-site` on those mutating GETs. Read-only GETs stay open.
-
-**Files:** [`src/server.rs`](src/server.rs) (`handle`, `origin_allowed`). [`docs/md/http.md`](docs/md/http.md). Not a password. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Add a check that a mutating GET with a foreign `Origin` or `Sec-Fetch-Site: cross-site` is 403, and a GET with no `Origin` still runs. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`.
-
-**Done when:** a cross-site GET cannot skip, pause, or queue, Streamer.bot GET with no Origin still works, and the HTTP doc names the GET rule.
-
-Rejected. Do not bring these back:
-
-- Removing GET aliases that Streamer.bot uses
-- Adding a password or cookie login on the API
-- Checking Origin on read-only GETs
-- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+**Checked:** `mutating_get_blocks_cross_site` and `cargo test` warning-clean.
 
 ### Missing WebView2 runtime
 

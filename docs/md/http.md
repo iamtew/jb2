@@ -8,7 +8,7 @@ Control Panel → API is the on-screen form of these addresses.
 
 Answers are JSON: `{ "exitCode": 0|1, "message"?, "data"? }`. `exitCode` 0 worked. App failures are still HTTP 200, with `exitCode` 1. Unknown `/api/*` and `/cmd/jb/*` routes are 404. Stream Deck and Streamer.bot talk to JB2 on this port.
 
-No login is required, so another computer on your network (OBS, Streamer.bot on a second PC) can reach everything. Browser writes (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` does not match the `Host` they were sent to get 403, so a random web page cannot change settings or chat as the bot. `Origin: null` never matches. Clients that send no `Origin` (Streamer.bot, curl) are unaffected. Request bodies over 1 MiB get 413.
+No login is required, so another computer on your network (OBS, Streamer.bot on a second PC) can reach everything. Browser writes (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` does not match the `Host` they were sent to get 403, so a random web page cannot change settings or chat as the bot. The same check covers GET aliases that change the stream (`/cmd/jb/play`, `pause`, `next`, `previous`, `songrequest`, `commands/on`, `commands/off`, and GET `/cmd/ytmd/play`, `volume`, and the other player writes). A mutating GET with `Sec-Fetch-Site: cross-site` is also 403, because an `img` or prefetch often sends no `Origin`. Read-only GETs stay open. `Origin: null` never matches. Clients that send no `Origin` (Streamer.bot, curl) are unaffected. Request bodies over 1 MiB get 413.
 
 | Path | Role |
 |---|---|
