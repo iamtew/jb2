@@ -388,7 +388,7 @@ Rejected. Do not bring these back:
 
 ### Prepare miss never retries that neighbor
 
-Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer. [`Hub::new`](src/ytplay/mod.rs) installs that hook in tests too, so `cargo test` with `-D warnings` does not treat [`set_ready_hook`](src/ytplay/sig.rs) as unused.
+Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer. [`Hub::new`](src/ytplay/mod.rs) installs that hook in tests too, so `cargo test` with `-D warnings` does not treat [`set_ready_hook`](src/ytplay/sig.rs) as unused. A job that started while the page was down does not re-record that miss if the page is ready when the job ends.
 
 **Checked:** `cipher_ready_retries_a_missed_neighbor` and `cargo test` warning-clean.
 

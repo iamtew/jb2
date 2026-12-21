@@ -124,6 +124,8 @@ struct PrepSlot {
     /// Cipher ready clears this so a miss while the page was down can try again.
     /// ponytail: no retry timer. A new neighbor tries again.
     missed: Vec<String>,
+    /// Cipher page was up when the in-flight prepare started.
+    inflight_cipher_ready: bool,
 }
 
 struct QueueNote {
@@ -221,6 +223,7 @@ impl Hub {
                 inflight: None,
                 ready: Vec::new(),
                 missed: Vec::new(),
+                inflight_cipher_ready: false,
             }),
             prep_cv: Condvar::new(),
             audio_out: AtomicBool::new(false),
@@ -1169,6 +1172,7 @@ impl Hub {
         slot.gen = slot.gen.wrapping_add(1);
         let gen = slot.gen;
         slot.inflight = Some((gen, video_id.clone()));
+        slot.inflight_cipher_ready = sig::cipher_ready();
         drop(slot);
         self.spawn_prepare(gen, video_id);
     }
@@ -1232,11 +1236,16 @@ impl Hub {
         } else {
             None
         };
+        let started_ready = slot.inflight_cipher_ready;
         if slot.inflight.as_ref().is_some_and(|(g, _)| *g == gen) {
             slot.inflight = None;
         }
         if let Some(id) = &missed_id {
-            if !slot.missed.iter().any(|have| have.eq_ignore_ascii_case(id)) {
+            // The page came up while this job was in flight. The ready hook
+            // already cleared missed; do not put this id back on that list.
+            if record_prepare_miss(started_ready, sig::cipher_ready())
+                && !slot.missed.iter().any(|have| have.eq_ignore_ascii_case(id))
+            {
                 slot.missed.push(id.clone());
             }
         }
@@ -1697,6 +1706,11 @@ fn prepare_target_ids(
         }
     }
     ids
+}
+
+/// Keep a miss unless the cipher page came up after this job started.
+fn record_prepare_miss(started_ready: bool, ready_now: bool) -> bool {
+    started_ready || !ready_now
 }
 
 /// First missing neighbor. None while a job is already in flight, or the id already came back empty.
@@ -2457,6 +2471,9 @@ mod tests {
         let slot = hub.prep.lock().expect("prep");
         assert!(slot.missed.is_empty());
         assert!(next_prepare_id(&["c".into(), "a".into()], &[], None, &slot.missed).is_some());
+        assert!(!record_prepare_miss(false, true));
+        assert!(record_prepare_miss(false, false));
+        assert!(record_prepare_miss(true, true));
     }
 
     #[test]
