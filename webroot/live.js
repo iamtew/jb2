@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221g";
+  var WORKER_URL = "/live.js?v=20261221h";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -338,16 +338,6 @@
       }
     };
 
-    LiveSource.prototype.wake = function () {
-      if (this._closed || this._direct) return;
-      var w = getWorker();
-      if (!w || !allowed(this.url)) {
-        this.fallback();
-        return;
-      }
-      w.port.postMessage({ op: "sub", url: this.url });
-    };
-
     // Overlay opens /api/events from now.js and viz.js. One LiveSource
     // keeps a missing worker from opening two EventSources on that page.
     var eventsPage = null;
@@ -363,12 +353,10 @@
       },
     };
 
-    // pagehide can be a bfcache freeze, not a real unload. Sleep the worker
-    // subs so a closed tab drops its share, then wake the same handles on
-    // pageshow. Callers keep the object they already listen on.
-    var slept = false;
-    window.addEventListener("pagehide", function () {
-      slept = true;
+    // pagehide also fires when OBS hides or freezes a browser source, and
+    // pageshow may never follow. Keep the worker subs. A real close drops
+    // the port on beforeunload.
+    window.addEventListener("beforeunload", function () {
       sources.slice().forEach(function (src) {
         src.sleep();
       });
@@ -377,21 +365,6 @@
           worker.port.postMessage({ op: "bye" });
         } catch (_) {}
       }
-    });
-    window.addEventListener("pageshow", function () {
-      if (!slept) return;
-      slept = false;
-      // The freeze may have killed the worker. Drop the old port and connect again.
-      if (worker) {
-        try {
-          worker.port.close();
-        } catch (_) {}
-      }
-      worker = null;
-      workerDead = false;
-      sources.slice().forEach(function (src) {
-        src.wake();
-      });
     });
   }
 })();

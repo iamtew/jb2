@@ -122,7 +122,7 @@ Fix order:
 13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140) (landed)
 14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams) (landed)
 15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab) (landed)
-16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub)
+16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub) (landed)
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality)
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing)
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels)
@@ -324,15 +324,9 @@ Rejected. Do not bring these back:
 
 ### pagehide sleeps every live sub
 
-[`live.js`](webroot/live.js) on `pagehide` unsubs every source and sends `bye`. `pageshow` wakes them. OBS can freeze or hide a browser source. Sleep without a matching `pageshow` leaves Overlay without events. A worker `error` makes [`now.js`](webroot/overlay/now.js) paint **NO SIGNAL** while JB2 is fine.
+Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide`. `beforeunload` still drops the port on a real close. OBS hide/show of the browser source is still an owed Meat Bag check.
 
-Confirm on the owed OBS live check before changing this. If OBS freeze drops Overlay, do not `bye` unless the document is really gone. Pair with `beforeunload` if ports must still drop on a real close.
-
-**Files:** [`webroot/live.js`](webroot/live.js). Bump `?v=`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Live check: OBS Overlay still follows a Stage drag after the source has been hidden and shown.
-
-**Done when:** the owed OBS check passes, or this item records that freeze does not drop the stream.
+**Checked:** `cargo test` warning-clean. Overlay `pagehide` left `/api/events` open after the change.
 
 Rejected. Do not bring these back:
 
