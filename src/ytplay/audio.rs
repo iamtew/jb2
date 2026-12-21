@@ -523,12 +523,18 @@ pub struct NativeAudio {
     end_rx: Option<Receiver<()>>,
     tap: Option<crate::audio::PcmTap>,
     tap_volume: Arc<AtomicU32>,
+    /// Name passed to `open_output`. Empty means this open followed Windows default.
+    want: String,
+    /// `output_target_name` at open. Empty want uses this to notice a Windows default change
+    /// even when the default itself failed and a fallback device was opened.
+    opened_target: String,
 }
 
 impl NativeAudio {
-    pub fn new(volume: f32, tap: Option<crate::audio::PcmTap>) -> Result<Self, String> {
+    pub fn new(volume: f32, tap: Option<crate::audio::PcmTap>, want: &str) -> Result<Self, String> {
         let broken = Arc::new(AtomicBool::new(false));
-        let stream = open_output(&broken)?;
+        let opened_target = output_target_name(want);
+        let stream = open_output(&broken, want)?;
         let sink = rodio::Sink::connect_new(stream.mixer());
         let volume = volume.clamp(0.0, 1.0);
         sink.set_volume(volume);
@@ -544,7 +550,19 @@ impl NativeAudio {
             end_rx: None,
             tap,
             tap_volume: Arc::new(AtomicU32::new(volume.to_bits())),
+            want: want.trim().to_string(),
+            opened_target,
         })
+    }
+
+    /// Saved name this stream was opened for. Empty follows Windows default.
+    pub fn want(&self) -> &str {
+        &self.want
+    }
+
+    /// Target name at open. Empty want compares this to the current Windows default.
+    pub fn opened_target(&self) -> &str {
+        &self.opened_target
     }
 
     /// The output device reported an error. The next open must build a new stream.
@@ -675,10 +693,64 @@ impl NativeAudio {
     }
 }
 
-/// Default device, then any other. `open_default_stream` cannot take an error callback,
-/// and without one a dead device stays dead for the rest of the process.
-fn open_output(broken: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> {
-    use rodio::cpal::traits::HostTrait;
+/// Host outputs for Settings. `default` marks the current Windows default.
+pub fn list_output_devices() -> Vec<(String, bool)> {
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
+    let host = rodio::cpal::default_host();
+    let default_name = host
+        .default_output_device()
+        .and_then(|device| device.name().ok())
+        .unwrap_or_default();
+    let mut devices = Vec::new();
+    if let Ok(list) = host.output_devices() {
+        for device in list {
+            let Ok(name) = device.name() else { continue };
+            if name.trim().is_empty() {
+                continue;
+            }
+            let is_default = name == default_name;
+            devices.push((name, is_default));
+        }
+    }
+    devices
+}
+
+/// Name `open_output` tries first. Blank or missing want uses the Windows default.
+pub fn output_target_name(want: &str) -> String {
+    let (default_name, listed) = host_output_names();
+    first_output_name(want, &default_name, &listed)
+}
+
+fn host_output_names() -> (String, Vec<String>) {
+    let listed = list_output_devices();
+    let default_name = listed
+        .iter()
+        .find(|(_, is_default)| *is_default)
+        .map(|(name, _)| name.clone())
+        .unwrap_or_default();
+    let names = listed.into_iter().map(|(name, _)| name).collect();
+    (default_name, names)
+}
+
+/// First name to open. A listed name wins. Blank or missing uses `default`.
+fn first_output_name(want: &str, default: &str, listed: &[String]) -> String {
+    let want = want.trim();
+    if !want.is_empty() {
+        if let Some(name) = listed.iter().find(|name| name.eq_ignore_ascii_case(want)) {
+            return name.clone();
+        }
+    }
+    default.to_string()
+}
+
+/// Named device when it is present, otherwise the Windows default, then any other.
+/// `open_default_stream` cannot take an error callback, and without one a dead
+/// device stays dead for the rest of the process.
+fn open_output(
+    broken: &Arc<AtomicBool>,
+    want: &str,
+) -> Result<rodio::OutputStream, String> {
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
     let host = rodio::cpal::default_host();
     let mut last = "audio output: no device".to_string();
     let open = |device: rodio::Device| {
@@ -693,6 +765,26 @@ fn open_output(broken: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> 
             })
             .map_err(|e| format!("audio output: {e}"))
     };
+    let want = want.trim();
+    if !want.is_empty() {
+        if let Ok(devices) = host.output_devices() {
+            for device in devices {
+                let name = device.name().unwrap_or_default();
+                if name.eq_ignore_ascii_case(want) {
+                    match open(device) {
+                        Ok(stream) => return Ok(stream),
+                        Err(e) => {
+                            last = e;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        crate::log(format!(
+            "speaker output {want} unavailable, using Windows default"
+        ));
+    }
     if let Some(device) = host.default_output_device() {
         match open(device) {
             Ok(stream) => return Ok(stream),
@@ -708,4 +800,20 @@ fn open_output(broken: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> 
         }
     }
     Err(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_output_name_follows_want_then_default() {
+        let listed = vec!["Speakers".into(), "ESI".into()];
+        assert_eq!(first_output_name("", "Speakers", &listed), "Speakers");
+        assert_eq!(first_output_name("esi", "Speakers", &listed), "ESI");
+        assert_eq!(
+            first_output_name("Missing", "Speakers", &listed),
+            "Speakers"
+        );
+    }
 }

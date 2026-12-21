@@ -110,10 +110,15 @@ impl App {
             .as_ref()
             .map(|c| c.audio_quality.clone())
             .unwrap_or_default();
+        let speaker_device = loaded
+            .as_ref()
+            .map(|c| c.speaker_device.clone())
+            .unwrap_or_default();
         let audio = audio::Hub::start(loaded.map(|c| c.audio_visualizer).unwrap_or_default());
         player.set_viz_tap(audio.tap());
         player.set_volume(volume);
         player.set_audio_quality(&audio_quality);
+        player.set_speaker_device(&speaker_device);
         let app = Arc::new(Self {
             store,
             webroot,
@@ -412,6 +417,13 @@ Transfer-Encoding: chunked\r\n\
             }
             ("GET", "/api/overlay") => self.overlay_get(),
             ("GET", "/api/audio") => Dispatch::Json(200, Envelope::ok_data(self.audio.snapshot())),
+            ("GET", "/api/audio/devices") => {
+                let devices: Vec<Value> = ytplay::list_output_devices()
+                    .into_iter()
+                    .map(|(name, default)| json!({ "name": name, "default": default }))
+                    .collect();
+                Dispatch::Json(200, Envelope::ok_data(json!({ "devices": devices })))
+            }
             ("PUT", "/api/overlay") => self.overlay_put(body),
             ("GET", "/api/twitch") => self.twitch_status(),
             ("POST", "/api/twitch/connect") => self.twitch_connect(),
@@ -1108,6 +1120,9 @@ Transfer-Encoding: chunked\r\n\
         if parsed.get("audioQuality").is_some() {
             self.player.set_audio_quality(&saved.audio_quality);
         }
+        if parsed.get("speakerDevice").is_some() {
+            self.player.set_speaker_device(&saved.speaker_device);
+        }
         Dispatch::Json(
             200,
             Envelope::ok_msg("config saved", config::public_json(&saved)),
@@ -1147,6 +1162,9 @@ Transfer-Encoding: chunked\r\n\
             let _ = self.publish_overlay(saved.overlay_layout.clone(), false);
         }
         self.sync_audio(&saved, &parsed);
+        if parsed.get("speakerDevice").is_some() {
+            self.player.set_speaker_device(&saved.speaker_device);
+        }
         let mut data = config::public_json(&saved);
         if let Some(obj) = data.as_object_mut() {
             obj.insert("source".into(), json!(source.as_str()));

@@ -178,6 +178,10 @@ pub struct Hub {
     play_cv: Condvar,
     /// Overlay visualizer copies sink samples from this tap. Tests leave it empty.
     viz_tap: Mutex<Option<crate::audio::PcmTap>>,
+    /// Saved speaker name. Empty follows the Windows default.
+    speaker_device: Mutex<String>,
+    /// One retarget at a time. The watcher and a Settings save can both ask.
+    speaker_swap: Mutex<()>,
 }
 
 impl Hub {
@@ -222,13 +226,34 @@ impl Hub {
             audio_cv: Condvar::new(),
             play_cv: Condvar::new(),
             viz_tap: Mutex::new(None),
+            speaker_device: Mutex::new(String::new()),
+            speaker_swap: Mutex::new(()),
         });
         let tick = Arc::clone(&hub);
         thread::Builder::new()
             .name("jb2-playhead".into())
             .spawn(move || tick.run_clock())
             .ok();
+        #[cfg(not(test))]
+        {
+            let watch = Arc::clone(&hub);
+            thread::Builder::new()
+                .name("jb2-speaker".into())
+                .spawn(move || watch.watch_output())
+                .ok();
+        }
         hub
+    }
+
+    /// Settings name. Empty follows the Windows default, including while a song is playing.
+    pub fn set_speaker_device(&self, name: &str) {
+        let name = name.trim().to_string();
+        *self.speaker_device.lock().expect("speaker device") = name;
+        self.retarget_output();
+    }
+
+    fn speaker_want(&self) -> String {
+        self.speaker_device.lock().expect("speaker device").clone()
     }
 
     pub fn player_script(&self) -> Option<String> {
@@ -1008,7 +1033,8 @@ impl Hub {
             if g.audio.is_none() {
                 crate::log("speaker output open");
                 let tap = self.viz_tap.lock().expect("viz tap").clone();
-                match NativeAudio::new(volume, tap) {
+                let want = self.speaker_want();
+                match NativeAudio::new(volume, tap, &want) {
                     Ok(a) => g.audio = Some(a),
                     Err(e) => return Started::Failed(e),
                 }
@@ -1310,6 +1336,98 @@ impl Hub {
     fn emit_song(&self) {
         self.events.emit("song", &self.now());
     }
+
+    /// Follow Windows default, recover a dead stream, and apply a Settings change.
+    /// Tests do not start this thread.
+    #[cfg(not(test))]
+    fn watch_output(&self) {
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            self.retarget_output();
+        }
+    }
+
+    /// True when the open stream is no longer the one Settings asked for.
+    /// A named device that fell back stays on that fallback until save or a dead stream.
+    fn output_stale(audio: &NativeAudio, want: &str) -> bool {
+        if audio.failed() || audio.want() != want {
+            return true;
+        }
+        if want.is_empty() {
+            let target = audio::output_target_name("");
+            return !target.is_empty() && !audio.opened_target().eq_ignore_ascii_case(&target);
+        }
+        false
+    }
+
+    /// Drop the open stream and open the current choice. A loaded row keeps its playhead.
+    fn retarget_output(&self) {
+        let _swap = self.speaker_swap.lock().expect("speaker swap");
+        let want = self.speaker_want();
+        let resume = {
+            let mut g = self.inner.lock().expect("player");
+            while g.audio.is_none() && self.audio_out.load(Ordering::SeqCst) {
+                g = self.audio_cv.wait(g).expect("audio");
+            }
+            if g.loading {
+                return;
+            }
+            let Some(audio) = g.audio.as_ref() else {
+                return;
+            };
+            if !Self::output_stale(audio, &want) {
+                return;
+            }
+            let loaded = track_loaded(&g);
+            let pos = audio.pos();
+            let gen = g.generation;
+            let meta = g.index.and_then(|i| g.queue.get(i)).cloned();
+            let volume = g.volume;
+            self.audio_out.store(true, Ordering::SeqCst);
+            g.audio = None;
+            if loaded {
+                g.loading = true;
+                g.seek_pos = Some(pos);
+            }
+            (loaded, gen, meta, volume)
+        };
+        let _out = AudioOutGuard { hub: self };
+        let (loaded, gen, meta, volume) = resume;
+        let tap = self.viz_tap.lock().expect("viz tap").clone();
+        match NativeAudio::new(volume, tap, &want) {
+            Ok(opened) => {
+                let mut g = self.inner.lock().expect("player");
+                if g.audio.is_none() {
+                    crate::log("speaker output open");
+                    g.audio = Some(opened);
+                }
+            }
+            Err(e) => {
+                crate::log(format!("speaker output: {e}"));
+                if loaded {
+                    self.fail_play(gen, &e);
+                }
+                return;
+            }
+        }
+        if !loaded {
+            return;
+        }
+        let Some(meta) = meta else {
+            let mut g = self.inner.lock().expect("player");
+            g.loading = false;
+            g.seek_pos = None;
+            return;
+        };
+        self.emit_song();
+        let innertube = self.inner.lock().expect("player").innertube.clone();
+        let _ = self.finish_play((meta, gen, innertube));
+    }
+}
+
+/// Host outputs for Settings. `default` marks the current Windows default.
+pub fn list_output_devices() -> Vec<(String, bool)> {
+    audio::list_output_devices()
 }
 
 fn clear_stream(g: &mut Inner) {
