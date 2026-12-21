@@ -1,0 +1,20 @@
+# cargo test on push and pull request. Warnings fail the job.
+# The ignored Hot 100 search stays off. Dist stays the tag job.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  cargo-test:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: cargo test
+        run: cargo test
