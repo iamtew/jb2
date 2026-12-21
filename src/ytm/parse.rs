@@ -890,31 +890,61 @@ fn query_is_title_prefix(query: &str, title: &str) -> bool {
             .all(|(query_token, title_token)| query_token == title_token)
 }
 
-/// Next-page token: `nextContinuationData.continuation`, or `continuationCommand.token`.
-/// `reloadContinuationData` is not one. A live WEB_REMIX search (2026-12-17) put that
-/// string only on the Library tab, and posting it returned the library shelf.
+/// Next-page token: `nextContinuationData.continuation`, or a search
+/// `continuationCommand.token`. `reloadContinuationData` is not one. A live
+/// WEB_REMIX search (2026-12-17) put that string only on the Library tab, and
+/// posting it returned the library shelf. A command token counts when `request`
+/// is `CONTINUATION_REQUEST_TYPE_SEARCH`, or when the command sits on a results
+/// shelf and has no request type.
 pub fn continuation_token(payload: &Value) -> Option<String> {
     let mut next_page = None;
     let mut command = None;
-    walk_values(payload, &mut |value| {
-        let Some(map) = value.as_object() else {
-            return;
-        };
-        if next_page.is_none() {
-            if let Some(token) = text_token(map.get("nextContinuationData"), "continuation") {
-                next_page = Some(token);
-            }
-        }
-        if command.is_none() {
-            if let Some(token) = text_token(map.get("continuationCommand"), "token") {
-                command = Some(token);
-            }
-        }
-    });
+    walk_continuation(payload, false, &mut next_page, &mut command);
     // The results page's nextContinuationData is the next page. A command token
     // is the fallback. Walk order is not document order, so the first hit is not
     // the one to trust when both shapes are present.
     next_page.or(command)
+}
+
+fn walk_continuation(
+    value: &Value,
+    on_shelf: bool,
+    next_page: &mut Option<String>,
+    command: &mut Option<String>,
+) {
+    match value {
+        Value::Object(map) => {
+            if next_page.is_none() {
+                if let Some(token) = text_token(map.get("nextContinuationData"), "continuation") {
+                    *next_page = Some(token);
+                }
+            }
+            if command.is_none() {
+                if let Some(cmd) = map.get("continuationCommand") {
+                    if let Some(token) = text_token(Some(cmd), "token") {
+                        let request = cmd.get("request").and_then(|v| v.as_str()).unwrap_or("");
+                        let search = request == "CONTINUATION_REQUEST_TYPE_SEARCH";
+                        let shelf_bare = request.is_empty() && on_shelf;
+                        if search || shelf_bare {
+                            *command = Some(token);
+                        }
+                    }
+                }
+            }
+            for (key, nested) in map {
+                let shelf = on_shelf
+                    || key == "musicShelfRenderer"
+                    || key == "itemSectionRenderer";
+                walk_continuation(nested, shelf, next_page, command);
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                walk_continuation(item, on_shelf, next_page, command);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn text_token(value: Option<&Value>, key: &str) -> Option<String> {
@@ -3930,6 +3960,23 @@ mod tests {
             "nextContinuationData": { "continuation": "   " }
         }))
         .is_none());
+        // A chip or library command is not page 2.
+        let chip = json!({
+            "continuationCommand": { "token": "chip", "request": "CONTINUATION_REQUEST_TYPE_BROWSE" }
+        });
+        assert!(continuation_token(&chip).is_none());
+        let untyped = json!({
+            "continuationCommand": { "token": "chip" }
+        });
+        assert!(continuation_token(&untyped).is_none());
+        let shelf = json!({
+            "musicShelfRenderer": {
+                "continuations": [{
+                    "continuationCommand": { "token": "page-2" }
+                }]
+            }
+        });
+        assert_eq!(continuation_token(&shelf).as_deref(), Some("page-2"));
     }
 
     #[test]

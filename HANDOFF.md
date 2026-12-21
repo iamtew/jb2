@@ -114,7 +114,7 @@ Fix order:
 5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids) (landed)
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock) (landed)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length) (landed)
-8. [Continuation token is untyped](#continuation-token-is-untyped)
+8. [Continuation token is untyped](#continuation-token-is-untyped) (landed)
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies)
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads)
@@ -230,15 +230,9 @@ Rejected. Do not bring these back:
 
 ### Continuation token is untyped
 
-[`continuation_token`](src/ytm/parse.rs) prefers `nextContinuationData.continuation`, else any `continuationCommand.token`. The test fixture includes `CONTINUATION_REQUEST_TYPE_SEARCH` and the parser never reads `request`. A chip, reload, or library command on the same blob can become page 2. Live WEB_REMIX on 2026-12-17 often had no search token; that stays a capture fact, not a missing [`typed_search`](src/server.rs) call.
+Landed 2026-12-21. [`continuation_token`](src/ytm/parse.rs) still prefers `nextContinuationData.continuation`. A `continuationCommand` token counts when `request` is `CONTINUATION_REQUEST_TYPE_SEARCH`, or when the command sits on `musicShelfRenderer` or `itemSectionRenderer` with no request type. A chip or library command is not page 2. `reloadContinuationData` stays ignored.
 
-Accept `continuationCommand` only when `request` is `CONTINUATION_REQUEST_TYPE_SEARCH`, or the token lives on the results shelf. Keep ignoring `reloadContinuationData`. Do not invent Songs `params`. Do not always fetch page 2.
-
-**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`continuation_token`). Not [`search_decision`](src/ytm/parse.rs) weights. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Extend `continuation_token_is_the_next_page_not_the_library_reload`: a command token without the search request type is not page 2. The search-typed fixture still returns `page-2`.
-
-**Done when:** a non-search continuation command is not posted as page 2, and `cargo test` is warning-clean.
+**Checked:** `continuation_token_is_the_next_page_not_the_library_reload` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
