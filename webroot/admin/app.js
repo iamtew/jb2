@@ -2488,7 +2488,11 @@ function setActiveSaveFeedback(err) {
   }
 }
 
+let saveDraftBusy = false;
+
 settingsSaveButton?.addEventListener('click', async () => {
+  if (saveDraftBusy) return;
+  saveDraftBusy = true;
   const next = pendingLeavePage;
   try {
     await saveActiveDraft();
@@ -2496,10 +2500,14 @@ settingsSaveButton?.addEventListener('click', async () => {
     afterDraftSaved();
   } catch (err) {
     setActiveSaveFeedback(err);
+  } finally {
+    saveDraftBusy = false;
   }
 });
 
 settingsResetButton?.addEventListener('click', () => {
+  // A Save still in flight would write after Reset and put the draft back.
+  if (saveDraftBusy) return;
   const next = pendingLeavePage;
   resetActiveDraft();
   pendingLeavePage = next;
