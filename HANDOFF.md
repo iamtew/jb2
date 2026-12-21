@@ -117,7 +117,7 @@ Fix order:
 8. [Continuation token is untyped](#continuation-token-is-untyped) (landed)
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (youtu.be landed; private lists and paging wait)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies) (landed)
-11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads)
+11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads) (landed)
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap)
 13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140)
 14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams)
@@ -267,15 +267,9 @@ Rejected. Do not bring these back:
 
 ### Cipher logs can print job payloads
 
-[`run_webview`](src/ytplay/sig.rs) logs `sig job op={op} prefix=` plus the first 40 characters of the job payload. Unwrap payload is `{"s":…,"n":…}`. Pot timeout logs the raw snapshot. `exec_js` with `log_raw` logs 220 characters of the exec result. Search already strips the API key. HANDOFF already forbids logging `visitorData` and the key.
+Landed 2026-12-21. Cipher and pot logs name `op=` and lengths only. Job payloads, pot snapshots, and exec bodies stay out of the log.
 
-Log `op=` and lengths only. The success path already logs `s_len` / `pot_len`. Truncate or omit raw bodies.
-
-**Files:** [`src/ytplay/sig.rs`](src/ytplay/sig.rs). [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) if a mint log still prints a raw body. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No live cipher job in the test.
-
-**Done when:** a cipher or pot job log does not contain `s`, `n`, or a BotGuard body.
+**Checked:** `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

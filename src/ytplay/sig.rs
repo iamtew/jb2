@@ -352,8 +352,8 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
                 let op = payload_op(&job.payload);
                 let pot = matches!(op, "botguard" | "pot" | "loadvm");
                 crate::log(format!(
-                    "sig job op={op} prefix={}",
-                    job.payload.chars().take(40).collect::<String>()
+                    "sig job op={op} payload_len={}",
+                    job.payload.len()
                 ));
                 if pot && !on_youtube {
                     if let Err(e) = navigate_wait(&webview, YT_ORIGIN_PAGE) {
@@ -525,7 +525,7 @@ fn run_page_poll(
         "(function(){{window.__jb2PotOut=null;window.__jb2PotErr=null;var fn=window[{entry_js}];if(typeof fn!=='function'){{window.__jb2PotErr='missing '+{entry_js};return {{wait:true}};}}fn(JSON.parse({arg})).then(function(r){{window.__jb2PotOut=r;}},function(e){{window.__jb2PotErr=String(e&&e.message||e);}});return {{wait:true}};}})()"
     );
     let kicked = exec_raw(webview, &start, 5)?;
-    crate::log(format!("sig pot start {kicked}"));
+    crate::log(format!("sig pot start len={}", kicked.len()));
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     loop {
         pump();
@@ -539,7 +539,7 @@ fn run_page_poll(
             return parse_unwrap(&raw);
         }
         if Instant::now() >= deadline {
-            return Err(format!("pot: snapshot timeout {raw}"));
+            return Err(format!("pot: snapshot timeout len={}", raw.len()));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -565,11 +565,7 @@ fn exec_js(
 > {
     let raw = exec_raw(webview, script, timeout_secs)?;
     if log_raw {
-        crate::log(format!(
-            "sig exec raw len={} {}",
-            raw.len(),
-            raw.chars().take(220).collect::<String>()
-        ));
+        crate::log(format!("sig exec raw len={}", raw.len()));
     }
     parse_unwrap(&raw)
 }
