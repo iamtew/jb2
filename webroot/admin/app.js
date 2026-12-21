@@ -1661,11 +1661,9 @@ function cmdCooldownValue(map, id, field) {
 function cmdCooldownFieldsDirty() {
   if (!cmdCooldownRows || !loadedCmdCooldowns) return false;
   return [...cmdCooldownRows.querySelectorAll('input[data-cmd]')].some((input) => {
-    const n = Number.parseInt(input.value, 10);
-    // Compare the typed number. Clamping here hid -1 when the saved value was 0,
-    // so the bar never offered Save.
-    const shown = Number.isFinite(n) ? n : 0;
-    return shown !== cmdCooldownValue(loadedCmdCooldowns, input.dataset.cmd, input.dataset.field);
+    // Compare the typed text. parseInt hid 7.5 and a blank box when the saved
+    // value was already the parsed number, so the bar never offered Save.
+    return String(input.value).trim() !== String(cmdCooldownValue(loadedCmdCooldowns, input.dataset.cmd, input.dataset.field));
   });
 }
 
