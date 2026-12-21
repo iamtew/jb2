@@ -293,7 +293,7 @@
   }
 
   function openInternalEvents() {
-    const events = new EventSource("/api/events");
+    const events = window.JB2Live ? window.JB2Live.open("/api/events") : new EventSource("/api/events");
     events.addEventListener("song", (event) => {
       songFetch += 1;
       try {

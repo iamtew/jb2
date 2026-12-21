@@ -2430,7 +2430,7 @@ function onAdminEvent(kind, handler) {
 
 function startAdminEvents() {
   stopAdminEvents();
-  adminEvents = new EventSource('/api/events');
+  adminEvents = window.JB2Live ? window.JB2Live.open('/api/events') : new EventSource('/api/events');
   adminEvents.onopen = () => {
     snapshotAdminLive();
   };

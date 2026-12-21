@@ -632,9 +632,14 @@
     applyVisibility();
   }
 
+  function openLive(url) {
+    // SharedWorker holds the HTTP stream. A missing helper opens EventSource here.
+    return window.JB2Live ? window.JB2Live.open(url) : new EventSource(url);
+  }
+
   function connectAudio() {
     if (audioSource) return;
-    audioSource = new EventSource("/sse/audio");
+    audioSource = openLive("/sse/audio");
     audioSource.addEventListener("audio", onAudio);
   }
 
@@ -705,7 +710,7 @@
         syncControls();
       }
     });
-    const events = new EventSource("/api/events");
+    const events = openLive("/api/events");
     ["overlay", "audioVisualizer", "commands"].forEach((name) => {
       events.addEventListener(name, (event) => {
         let data;
