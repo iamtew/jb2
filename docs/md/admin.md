@@ -82,11 +82,13 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Open on start** is stored in `jb2.sqlite`. Home and the tray notification are on by default; Control Panel, Overlay Stage, and Overlay are off. On Windows, JB2 opens the checked pages and shows the tray toast after the icon is up. `-quiet` on the command line skips that for this launch only.
 
+**Output** (`speakerDevice`) is stored in `jb2.sqlite`. The first choice is Windows default, which follows the system speaker, including while a song is playing. Any other choice is a host output name. A missing name falls back to the Windows default and playback continues. Save writes it with the other Settings fields.
+
 **Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. **Play now** on a suggestion row still starts it right away. It does not start a queue restored after restart. See [Requests](requests.md).
 
 **Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts. Seed filler stays quiet. The same video does not announce twice, and pressing play on a restored row stays quiet.
 
-Max song duration, queue caps, the blacklist, banned video ids, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
+Max song duration, queue caps, the blacklist, banned video ids, output, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 

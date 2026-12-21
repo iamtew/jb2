@@ -22,6 +22,8 @@ The choice applies from the next track. The speaker line keeps showing the itag 
 
 The dock volume pill opens a vertical slider (100 at the top, 0 at the bottom). The sound follows the drag. Mute under the slider goes to 0 and back. The level you release is what a restart restores.
 
+Control Panel → Settings → Playback → **Output** chooses the speaker. Windows default follows the system output. A named device that is missing falls back to that default. Details are in [Control Panel](admin.md).
+
 Play errors sit under the speaker line, not inside the account name.
 
 ## Login

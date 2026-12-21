@@ -736,25 +736,11 @@ Rejected. Do not bring these back:
 
 ## Speaker output device
 
-Decided. Not built.
+Landed. Settings → Playback → **Output** (`speakerDevice`) chooses the speaker. Empty follows the Windows default, including while a song is playing. A missing named device falls back to that default and playback continues. `GET /api/audio/devices` lists `{ name, default }` for Settings. `audioVisualizer.device` still does not choose the speaker.
 
-[`open_output`](src/ytplay/audio.rs) opens the Windows default output, then any other device if that open fails. [`NativeAudio::new`](src/ytplay/audio.rs) keeps that stream across tracks. [`install`](src/ytplay/mod.rs) opens it once and only drops it when [`NativeAudio::failed`](src/ytplay/audio.rs) is set. There is no saved speaker device. Overlay visualizer levels come from the playback tap, not from a device. The old Stage Output picker and `GET /api/audio/devices` are gone. `audioVisualizer.device` may still sit in sqlite from that picker. It does not choose the speaker.
+[`open_output`](src/ytplay/audio.rs) opens the saved name when it is present, otherwise the Windows default, then any other device if that open fails. A `jb2-speaker` thread reopens when the stream is dead, when Settings changes the name, or when Windows default changes and the saved value is empty. A loaded row keeps its playhead. Two songs on the same device still log `speaker output open` once.
 
-Windows default playback on this PC was **Speakers (2- Realtek(R) Audio)** while the old visualizer device was **Speakers (4- ESI Audio Device - U22 XT)**. The speaker follows Windows unless Settings names a device.
-
-**Settings chooses the speaker. Empty means follow the current Windows default, including while a song is playing.**
-
-- Control Panel → Settings → **Playback** gets an output list. First choice is Windows default. The rest are the host output names. Save writes sqlite with the other Settings fields (`playWhenSilent` and the unsaved-changes bar). Reset puts the draft back.
-- Default, or a blank saved value: [`open_output`](src/ytplay/audio.rs) uses `default_output_device`. If Windows changes that default during play, drop the open [`NativeAudio`](src/ytplay/audio.rs) and open the new default. Keep the playhead. Do not wait for the next track.
-- A named device: open that output by name. If it is missing or unplugged, fall back to the current Windows default and keep playing. Do not fail the play for a missing named device.
-- A named device stays on that device when Windows default changes.
-- List outputs with rodio's cpal host, the same host [`open_output`](src/ytplay/audio.rs) already uses. Restore a GET that returns `{ name, default }` for Settings. Do not bring back the Stage picker.
-- Reuse `NativeAudio` for the stream. A device change is a new open, same as a failed stream today. Do not open a new device on every track.
-- Do not reuse `audioVisualizer.device`. Do not point the visualizer back at WASAPI loopback.
-
-**Files:** [`src/config.rs`](src/config.rs) (new field, default empty, `apply_patch`, sqlite roundtrip). [`src/ytplay/audio.rs`](src/ytplay/audio.rs) (`open_output`, `NativeAudio::new` only). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`NativeAudio::new` call, drop and reopen when the chosen output changes). [`src/server.rs`](src/server.rs) (boot and config save apply the choice; device list GET). [`webroot/admin/index.html`](webroot/admin/index.html) and [`webroot/admin/app.js`](webroot/admin/app.js) (Settings Playback list, `snapshotFromConfig` / `settingsDraft` / save bar). When this lands: [`docs/md/admin.md`](docs/md/admin.md), [`docs/md/internal-player.md`](docs/md/internal-player.md), [`docs/md/http.md`](docs/md/http.md), [`docs/md/youtube.md`](docs/md/youtube.md). Not the Range buffer, `fill_loop`, or `SeekFrom::End`. Not [`src/audio.rs`](src/audio.rs). Not Overlay Stage.
-
-**Tests:** `cargo test` warning-clean. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. In `import_and_sqlite_roundtrip` ([`src/config.rs`](src/config.rs)), a bare config leaves the new field empty, beside `assert!(bare.play_when_silent)`. A patch stores a device name and a blank patch returns to Windows default. No unit test that opens WASAPI. Live check: default follows Windows, pick another output and hear it there, unplug or pick a missing name and playback continues on the Windows default, two songs still log `speaker output open` once when the device did not change.
+**Tests:** `cargo test` is warning-clean. `first_output_name_follows_want_then_default` covers blank, present, and missing names without opening WASAPI. Live check still owed: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
 
 Rejected. Do not bring these back:
 
