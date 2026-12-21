@@ -751,3 +751,37 @@ Rejected. Do not bring these back:
 - Failing play because the named device is missing
 - Staying on the old Windows default after Windows changes it, while Settings is still Windows default
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
+## Share live streams across tabs
+
+Decided. Not built.
+
+Edge allows six HTTP/1.1 connections per host, shared by every tab in that browser. Overlay Stage and Overlay each open three live streams while the visualizer is on: [`bindControls`](webroot/overlay/viz.js) opens `EventSource("/api/events")`, [`openInternalEvents`](webroot/overlay/now.js) opens a second `EventSource("/api/events")`, and [`connectAudio`](webroot/overlay/viz.js) opens `EventSource("/sse/audio")`. Those two windows fill the six. Tray **Control Panel** opens [`serving_url`](src/httpctl.rs) `/admin/` (`http://127.0.0.1:{port}/admin/`) and the tab stays on Loading. `localhost` is a different host pool, so the panel can load there while Stage and Overlay sit on `127.0.0.1`. That split is not the fix. Stay on HTTP/1.1. No HTTPS.
+
+A SharedWorker holds `GET /api/events` and, while the visualizer is on, `GET /sse/audio`, and fans the frames out to Overlay, Overlay Stage, and the Control Panel in that browser. Extra copies of those pages do not open another live HTTP stream. OBS is a separate browser process, so its overlay and Control Panel dock share OBS’s pool, not Edge’s.
+
+**Several of these pages stay open**
+
+- Meat Bag opens Overlay Stage, Overlay, and Control Panel from the tray in Edge. Control Panel loads and paints the queue and now-playing. A second Control Panel, an OBS Custom Browser Dock of the Control Panel, and another Overlay window still load and stay live.
+- Overlay in OBS still follows Stage on `event: overlay` in the same session. Song, queue, chat, and the visualizer still update. [`GET /api/internal/now`](docs/md/http.md), `GET /api/overlay`, and `GET /api/queue` stay the connect and reconnect reads. The persisted layout stays the reconnect fallback, not the live path.
+- The worker owns the streams. [`bindControls`](webroot/overlay/viz.js), [`openInternalEvents`](webroot/overlay/now.js), and [`startAdminEvents`](webroot/admin/app.js) subscribe through it. `viz.js` still rebroadcasts `overlay`, `audioVisualizer`, and `commands` as `jb2-overlay`, `jb2-viz`, and `jb2-commands`. `now.js` still hears `jb2-commands`. If `SharedWorker` is missing or the worker dies, the page opens the same `EventSource` URLs itself. Overlay must not sit on **NO SIGNAL** because the worker failed.
+- `/sse/audio` stays its own stream. [`setEnabled`](webroot/overlay/viz.js) still opens it only while the visualizer is on, and [`disconnectAudio`](webroot/overlay/viz.js) still closes it when the visualizer turns off. Do not mix 60 Hz audio frames into `/api/events`.
+- The Control Panel stream stays open in a background tab and in an OBS dock, same as [`docs/md/admin.md`](docs/md/admin.md).
+- Server caps stay: [`MAX_SUBSCRIBERS`](src/events.rs) 16 on `/api/events`, [`MAX_LISTENERS`](src/audio.rs) 8 on `/sse/audio`. Sharing streams is what keeps a normal desk under those caps. Do not raise the caps as the fix.
+
+**Files:** a new SharedWorker script under `webroot/`, loaded by [`webroot/overlay/index.html`](webroot/overlay/index.html), [`webroot/stage/index.html`](webroot/stage/index.html), and [`webroot/admin/index.html`](webroot/admin/index.html). [`webroot/overlay/viz.js`](webroot/overlay/viz.js) (`bindControls`, `connectAudio`, `disconnectAudio`, `setEnabled`). [`webroot/overlay/now.js`](webroot/overlay/now.js) (`openInternalEvents`). [`webroot/admin/app.js`](webroot/admin/app.js) (`startAdminEvents`, `stopAdminEvents`). Bump the `?v=` on those script tags. When this lands, [`docs/md/overlay.md`](docs/md/overlay.md), [`docs/md/admin.md`](docs/md/admin.md), and [`docs/md/stage.md`](docs/md/stage.md). Not [`src/httpctl.rs`](src/httpctl.rs) `serving_url`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not [`src/server.rs`](src/server.rs) `serve_events` or `serve_audio` unless the worker cannot reuse `GET /api/events` and `GET /sse/audio`. Not `tiny_http`.
+
+**Tests:** `cargo test` warning-clean, including [`overlay_get_works_while_events_sse_is_open`](src/server.rs). This tree has no JS test file. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Live check: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; a second Control Panel still loads; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; visualizer still moves while enabled. Also open Overlay from another PC on the LAN if that path is in use.
+
+Rejected. Do not bring these back:
+
+- HTTPS or HTTP/2, including a self-signed certificate
+- Pointing every tray link at `localhost`
+- A second host or port to split the six connections
+- Polling as the live Overlay path
+- A leader tab plus `BroadcastChannel` as the share
+- WebSocket, including a second listener beside `tiny_http`
+- Raising Edge’s six-connection cap
+- Closing the stream when the tab is hidden as the fix
+- Mixing `/sse/audio` into `/api/events`
+- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
