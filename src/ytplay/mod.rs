@@ -1026,14 +1026,17 @@ impl Hub {
             let volume = g.volume;
             let paused = g.paused;
             // One output stream. A prepared handoff only loads the next decoder.
-            // A dead device does not recover; drop it and open again.
-            if g.audio.as_ref().is_some_and(|a| a.failed()) {
+            // A dead device, a Settings change, or a Windows default move needs a new open.
+            let want = self.speaker_want();
+            if g.audio
+                .as_ref()
+                .is_some_and(|a| Self::output_stale(a, &want))
+            {
                 g.audio = None;
             }
             if g.audio.is_none() {
                 crate::log("speaker output open");
                 let tap = self.viz_tap.lock().expect("viz tap").clone();
-                let want = self.speaker_want();
                 match NativeAudio::new(volume, tap, &want) {
                     Ok(a) => g.audio = Some(a),
                     Err(e) => return Started::Failed(e),
