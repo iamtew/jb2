@@ -126,7 +126,7 @@ Fix order:
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality) (landed)
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing) (landed)
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels) (landed)
-20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded)
+20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded) (landed)
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview)
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor)
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice)
@@ -367,15 +367,9 @@ Rejected. Do not bring these back:
 
 ### SSE mailboxes are unbounded
 
-[`EventBus::emit`](src/events.rs) uses an unbounded `mpsc` and holds the client mutex while it sends every frame. [`bus_keeps_overlay_frames_when_slow`](src/events.rs) requires that a slow subscriber still receives all 32 overlay frames. A hung Overlay or Admin tab keeps every `overlay` / `queue` / `song` / `chat` frame in RAM, times up to 16 subscribers. Stage drag is many `PUT /api/overlay` and many `event: overlay`.
+Landed 2026-12-21. Each `/api/events` subscriber keeps the latest `overlay` and `song`. Other frames stay in a named queue of 32; the oldest of those drops when the queue is full. [`MAX_SUBSCRIBERS`](src/events.rs) stays 16.
 
-Coalesce: keep only the latest `overlay` (and maybe `song`) per subscriber. Leave `queue` and `chat` as a short bounded queue. Do not drop overlay updates on the live path without coalescing. Do not raise [`MAX_SUBSCRIBERS`](src/events.rs).
-
-**Files:** [`src/events.rs`](src/events.rs). The slow-subscriber test changes with the coalesce rule. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not `tiny_http`.
-
-**Tests:** `cargo test` warning-clean. A slow subscriber still sees the latest overlay. Queue and chat frames are not silently dropped without a named bound.
-
-**Done when:** a stuck tab cannot grow overlay frames without bound, and Stage still drives Overlay live.
+**Checked:** `bus_keeps_overlay_frames_when_slow`, `bus_caps_queue_frames_when_slow`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
