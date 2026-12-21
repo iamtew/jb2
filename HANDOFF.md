@@ -141,7 +141,7 @@ Fix order:
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
 33. [Overlay reduced motion](#overlay-reduced-motion) (landed)
 34. [Search thumb inline onerror](#search-thumb-inline-onerror) (landed)
-35. [Search combobox a11y](#search-combobox-a11y)
+35. [Search combobox a11y](#search-combobox-a11y) (landed)
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
 37. [cargo test workflow](#cargo-test-workflow)
 38. [Dead leftovers](#dead-leftovers)
@@ -536,15 +536,7 @@ Rejected. Do not bring these back:
 
 ### Search combobox a11y
 
-The dock field has `aria-controls="songSearchPopup"`. The popup uses `role="option"`. There is no `aria-activedescendant`, and the field does not set `aria-expanded` when the popup opens. Highlight is class-only.
-
-Toggle `aria-expanded`. Set `aria-activedescendant` to the active option id.
-
-**Files:** [`webroot/admin/index.html`](webroot/admin/index.html), [`webroot/admin/app.js`](webroot/admin/app.js). Bump `?v=`.
-
-**Tests:** none.
-
-**Done when:** opening the dock suggestions sets `aria-expanded`, and the highlight is the active descendant.
+Landed 2026-12-21. The dock field sets `aria-expanded` when suggestions open, and `aria-activedescendant` follows the highlighted option.
 
 Rejected. Do not bring these back:
 

@@ -3987,6 +3987,18 @@ function hideSongSearchPopup() {
   songSearchPopup.innerHTML = '';
   songSearchPopup.hidden = true;
   songSearchPopup.style.maxHeight = '';
+  syncSongSearchA11y();
+}
+
+function syncSongSearchA11y() {
+  if (!songRequestInput) return;
+  const open = Boolean(songSearchPopup && !songSearchPopup.hidden);
+  songRequestInput.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open && songSearchHighlight >= 0) {
+    songRequestInput.setAttribute('aria-activedescendant', `songSearchOption-${songSearchHighlight}`);
+  } else {
+    songRequestInput.removeAttribute('aria-activedescendant');
+  }
 }
 
 function sizeSongSearchPopup() {
@@ -4010,6 +4022,7 @@ function setSongSearchHighlight(index) {
   buttons.forEach((btn, i) => {
     btn.classList.toggle('is-active', i === index);
   });
+  syncSongSearchA11y();
 }
 
 function renderSongSearchPopup(items) {
@@ -4030,11 +4043,12 @@ function renderSongSearchPopup(items) {
     const actions = isSongHit(item)
       ? `<span class="search-popup__actions"><button class="queue-action-btn" type="button" data-search-add="${i}" aria-label="Add">${icon('plus')}</button><button class="queue-action-btn queue-action-btn--play" type="button" data-search-now="${i}" aria-label="Play now">${icon('player-play')}</button></span>`
       : '';
-    return `<li class="search-popup__row" role="presentation"><button type="button" class="search-popup__item" role="option" data-search-index="${i}"><span class="search-popup__title">${title}</span>${artist}</button>${actions}</li>`;
+    return `<li class="search-popup__row" role="presentation"><button type="button" class="search-popup__item" role="option" id="songSearchOption-${i}" data-search-index="${i}"><span class="search-popup__title">${title}</span>${artist}</button>${actions}</li>`;
   }).join('');
   songSearchPopup.innerHTML = back + rows;
   songSearchPopup.hidden = false;
   sizeSongSearchPopup();
+  syncSongSearchA11y();
 }
 
 async function fetchJbSearch({ input, browse, limit } = {}) {
