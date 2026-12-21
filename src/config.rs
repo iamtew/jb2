@@ -66,6 +66,215 @@ fn filled_twitch_commands(
     out
 }
 
+/// Twitch PRIVMSG cap. A stored reply cannot be longer than one chat line.
+const CHAT_MESSAGE_CAP: usize = 500;
+
+/// Shipped chat lines. `{mention}` is only on the replies that ping the viewer today.
+pub const CHAT_MESSAGE_DEFAULTS: &[(&str, &str)] = &[
+    ("announce", "Now playing: {song}"),
+    (
+        "announceRequested",
+        "Now playing: {song} (requested by {user})",
+    ),
+    (
+        "jb",
+        "{mention}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip",
+    ),
+    ("srUsage", "usage: !sr <song>"),
+    (
+        "srAdded",
+        "{mention}Added to queue: {song}. #{position} in queue ~{wait} until play.",
+    ),
+    ("srAddedNoPlace", "{mention}Added to queue: {song}."),
+    ("srAlready", "Song already in queue: {title} — {artist}."),
+    ("srAlreadyTitle", "Song already in queue: {title}."),
+    ("srAlreadyBare", "Song already in queue."),
+    (
+        "srNoMatch",
+        "no close enough match on YouTube Music for \"{query}\"",
+    ),
+    ("srQueueFull", "queue is full"),
+    ("srUserCap", "you already have {max} songs waiting"),
+    ("srBlacklist", "request blocked by blacklist entry \"{entry}\""),
+    (
+        "srDurationUnknown",
+        "request blocked because song duration could not be verified",
+    ),
+    (
+        "srDurationMax",
+        "request blocked because duration {duration} exceeds maxDuration {maxDuration}",
+    ),
+    ("srBannedId", "request blocked by banned video id"),
+    ("srBadVideo", "bad video: not playable on YouTube Music"),
+    ("srBadUrl", "unsupported or invalid YouTube URL"),
+    ("srSpotifyMiss", "sound wasn't found on YouTube Music"),
+    (
+        "srSpotifyMissTitle",
+        "sound wasn't found on YouTube Music: {title}",
+    ),
+    (
+        "srSpotifyMissSong",
+        "sound wasn't found on YouTube Music: {title} — {artist}",
+    ),
+    ("srNextPage", "next page failed: {error}"),
+    ("srSpotifyResolve", "failed to resolve Spotify track: {error}"),
+    ("srInputLong", "input too long"),
+    ("srError", "{error}"),
+    ("qCount", "{count} in queue"),
+    (
+        "qEmpty",
+        "Queue unavailable. No queue items were returned by the player.",
+    ),
+    ("siOk", "ok"),
+    (
+        "siUnavailable",
+        "Song unavailable. No current track information was returned by the player.",
+    ),
+    (
+        "whenWaiting",
+        "{mention}#{position} in queue ~{wait} until play. {song}",
+    ),
+    ("whenStill", "{mention}{song} is still in the queue."),
+    (
+        "whenPlaying",
+        "{mention}your song is playing now: {song}.",
+    ),
+    ("noSongWaiting", "{mention}you have no song waiting."),
+    (
+        "wrongsongRemoved",
+        "{mention}removed {song} from the queue.",
+    ),
+    ("skipOk", "{mention}skipped."),
+    ("skipMods", "{mention}mods only."),
+    ("skipNothing", "{mention}nothing is playing."),
+    ("skipError", "{mention}{error}"),
+];
+
+fn default_chat_messages() -> BTreeMap<String, String> {
+    filled_chat_messages(BTreeMap::new())
+}
+
+fn default_chat_message(key: &str) -> &'static str {
+    CHAT_MESSAGE_DEFAULTS
+        .iter()
+        .find(|(id, _)| *id == key)
+        .map(|(_, text)| *text)
+        .unwrap_or("")
+}
+
+fn filled_chat_messages(mut src: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (id, fallback) in CHAT_MESSAGE_DEFAULTS {
+        let mut text = src.remove(*id).unwrap_or_default();
+        text = text.trim().to_string();
+        if text.is_empty() {
+            text = (*fallback).to_string();
+        }
+        if text.chars().count() > CHAT_MESSAGE_CAP {
+            text = text.chars().take(CHAT_MESSAGE_CAP).collect();
+        }
+        out.insert((*id).to_string(), text);
+    }
+    out
+}
+
+/// `@Name ` with the trailing space, or empty when there is no name.
+pub fn chat_mention(nick: &str) -> String {
+    let nick = nick.trim();
+    if nick.is_empty() {
+        String::new()
+    } else {
+        format!("@{nick} ")
+    }
+}
+
+/// `Artist - Title`, else title, else video id. Same song text as the added-to-queue line.
+pub fn request_song_label(artist: &str, title: &str, video_id: &str) -> String {
+    let artist = artist.trim();
+    let title = title.trim();
+    let video_id = video_id.trim();
+    if !artist.is_empty() && !title.is_empty() {
+        format!("{artist} - {title}")
+    } else if !title.is_empty() {
+        title.to_string()
+    } else {
+        video_id.to_string()
+    }
+}
+
+pub fn format_chat_wait(total_seconds: i32) -> String {
+    let s = total_seconds.max(0);
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+/// Values for `{name}` tokens. A missing field fills as empty. Unknown `{…}` stays as typed.
+#[derive(Clone, Debug, Default)]
+pub struct ChatVars {
+    pub user: String,
+    pub mention: String,
+    pub song: String,
+    pub artist: String,
+    pub title: String,
+    pub video_id: String,
+    pub query: String,
+    pub position: String,
+    pub wait: String,
+    pub count: String,
+    pub max: String,
+    pub duration: String,
+    pub max_duration: String,
+    pub entry: String,
+    pub error: String,
+}
+
+impl ChatVars {
+    fn get(&self, name: &str) -> Option<&str> {
+        Some(match name {
+            "user" => self.user.as_str(),
+            "mention" => self.mention.as_str(),
+            "song" => self.song.as_str(),
+            "artist" => self.artist.as_str(),
+            "title" => self.title.as_str(),
+            "videoId" => self.video_id.as_str(),
+            "query" => self.query.as_str(),
+            "position" => self.position.as_str(),
+            "wait" => self.wait.as_str(),
+            "count" => self.count.as_str(),
+            "max" => self.max.as_str(),
+            "duration" => self.duration.as_str(),
+            "maxDuration" => self.max_duration.as_str(),
+            "entry" => self.entry.as_str(),
+            "error" => self.error.as_str(),
+            _ => return None,
+        })
+    }
+}
+
+/// Replace `{name}` only. Unknown braces stay. A known token with no value becomes empty.
+pub fn fill_chat_message(template: &str, vars: &ChatVars) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let name = &after[..end];
+        if let Some(value) = vars.get(name) {
+            out.push_str(value);
+        } else {
+            out.push('{');
+            out.push_str(name);
+            out.push('}');
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub const DEFAULT_BLACKLIST_ENTRY: &str = "Rick Astley";
 pub const DEFAULT_MAX_DURATION: i32 = 600;
 const MAX_DURATION_CAP: i32 = 86400;
@@ -919,6 +1128,9 @@ pub struct Config {
     pub twitch_commands_enabled: bool,
     #[serde(rename = "twitchCommands", default = "default_twitch_commands")]
     pub twitch_commands: BTreeMap<String, CommandCooldown>,
+    /// Canned lines the bot speaks. Missing or blank keys fill from [`CHAT_MESSAGE_DEFAULTS`].
+    #[serde(rename = "chatMessages", default = "default_chat_messages")]
+    pub chat_messages: BTreeMap<String, String>,
     #[serde(rename = "overlayLayout", default)]
     pub overlay_layout: OverlayLayout,
     #[serde(rename = "audioVisualizer", default)]
@@ -978,6 +1190,7 @@ impl Default for Config {
             twitch_oauth_expires_at: 0,
             twitch_commands_enabled: true,
             twitch_commands: default_twitch_commands(),
+            chat_messages: default_chat_messages(),
             overlay_layout: OverlayLayout::default(),
             audio_visualizer: AudioVisualizer::default(),
             open_home: true,
@@ -1066,6 +1279,7 @@ pub fn normalize(mut cfg: Config) -> Config {
     }
     cfg.seed_playlists = seeds;
     cfg.twitch_commands = filled_twitch_commands(cfg.twitch_commands);
+    cfg.chat_messages = filled_chat_messages(cfg.chat_messages);
     let missing_viz = cfg.overlay_layout.viz_layers.is_empty();
     cfg.overlay_layout = normalize_overlay_layout(cfg.overlay_layout);
     cfg.audio_visualizer = normalize_audio_visualizer(cfg.audio_visualizer);
@@ -1081,6 +1295,21 @@ pub fn normalize(mut cfg: Config) -> Config {
         }
     }
     cfg
+}
+
+impl Config {
+    /// Stored reply for `key`, or the shipped default when the map is incomplete.
+    pub fn chat_msg(&self, key: &str) -> &str {
+        self.chat_messages
+            .get(key)
+            .map(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| default_chat_message(key))
+    }
+
+    pub fn fill_chat(&self, key: &str, vars: &ChatVars) -> String {
+        fill_chat_message(self.chat_msg(key), vars)
+    }
 }
 
 /// Hide live secrets in Admin JSON dumps. `***` is also ignored on save.
@@ -1270,6 +1499,15 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
                 cd.ucd = i32::try_from(n).unwrap_or(0);
             }
             cfg.twitch_commands.insert((*id).to_string(), cd);
+        }
+    }
+    if let Some(obj) = parsed.get("chatMessages").and_then(|v| v.as_object()) {
+        for (id, _) in CHAT_MESSAGE_DEFAULTS {
+            let Some(text) = obj.get(*id).and_then(|v| v.as_str()) else {
+                continue;
+            };
+            cfg.chat_messages
+                .insert((*id).to_string(), text.to_string());
         }
     }
     if let Some(v) = parsed.get("overlayLayout") {
@@ -2007,5 +2245,65 @@ mod tests {
             vec!["AbC".to_string(), "DqW".to_string()]
         );
         assert!(cfg.announce_now_playing);
+    }
+
+    #[test]
+    fn chat_messages_fill_defaults_blank_and_unknown() {
+        let bare = normalize(
+            serde_json::from_value(json!({
+                "blacklist": ["Rick Astley"],
+                "maxDuration": 600
+            }))
+            .expect("bare config"),
+        );
+        assert_eq!(bare.chat_messages.len(), CHAT_MESSAGE_DEFAULTS.len());
+        assert_eq!(
+            bare.chat_msg("srAdded"),
+            "{mention}Added to queue: {song}. #{position} in queue ~{wait} until play."
+        );
+        assert_eq!(bare.chat_msg("siOk"), "ok");
+
+        let mut cfg = Config::default();
+        apply_patch(
+            &mut cfg,
+            &json!({
+                "chatMessages": {
+                    "srAdded": "  queued {song}  ",
+                    "srUsage": "   ",
+                    "nope": "drop me"
+                }
+            }),
+        );
+        let cfg = normalize(cfg);
+        assert_eq!(cfg.chat_msg("srAdded"), "queued {song}");
+        assert_eq!(cfg.chat_msg("srUsage"), "usage: !sr <song>");
+        assert!(!cfg.chat_messages.contains_key("nope"));
+        assert_eq!(cfg.chat_msg("qCount"), "{count} in queue");
+    }
+
+    #[test]
+    fn fill_chat_message_replaces_known_tokens() {
+        let vars = ChatVars {
+            song: "Artist - Title".into(),
+            wait: "4:20".into(),
+            mention: chat_mention("Alice"),
+            user: "Alice".into(),
+            ..ChatVars::default()
+        };
+        assert_eq!(
+            fill_chat_message("{mention}Added to queue: {song}. ~{wait} {nope}", &vars),
+            "@Alice Added to queue: Artist - Title. ~4:20 {nope}"
+        );
+        let cfg = Config::default();
+        assert_eq!(
+            cfg.fill_chat("announce", &vars),
+            "Now playing: Artist - Title"
+        );
+        assert_eq!(chat_mention(""), "");
+        assert_eq!(
+            request_song_label("Artist", "Title", "vid"),
+            "Artist - Title"
+        );
+        assert_eq!(format_chat_wait(260), "4:20");
     }
 }
