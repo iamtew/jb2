@@ -6,6 +6,16 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
+### Overlay album art
+
+Meat Bag wants music album art / thumbnail on the overlay in some capacity. Presentation is not decided yet. A later overlay agent owns the look. Do not invent a layout in this note.
+
+Queue `items` ([`Hub::queue_items`](src/ytplay/mod.rs)) and now-playing ([`Hub::now`](src/ytplay/mod.rs)) already expose `videoId`. Commands History fills a missing songrequest thumb from that id as `https://i.ytimg.com/vi/{id}/mqdefault.jpg` ([`sr_preview`](src/twitch.rs)). Overlay can start from the same YouTube still unless square Music covers are required then. Do not add `Track.thumbnail` until that overlay work needs a stored URL.
+
+**Files:** [`webroot/overlay/now.js`](webroot/overlay/now.js), [`webroot/overlay/index.html`](webroot/overlay/index.html), [`docs/md/overlay.md`](docs/md/overlay.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not Commands History.
+
+**Done when:** Meat Bag has picked how the art sits on the overlay, and `/overlay/` shows it for the current song.
+
 ### Search like the Music page
 
 Free-text search is not a 1-to-1 match with the YouTube Music desktop client, and which row it queues is still being refined. That sentence stays in [`docs/md/requests.md`](docs/md/requests.md), [`docs/md/youtube.md`](docs/md/youtube.md), and [`docs/md/internal-player.md`](docs/md/internal-player.md). Later search work rewrites those paragraphs and must not turn them back into a claim that the desktop match is done.
