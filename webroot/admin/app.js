@@ -2136,8 +2136,19 @@ function sameSettings(a, b) {
   return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
 }
 
+function settingsNumberDirty(input, saved) {
+  if (!input) return false;
+  // Compare the typed text. Number('') || fallback hid a blank box when the
+  // saved value was already that fallback, so the bar never offered Save.
+  return String(input.value).trim() !== String(saved);
+}
+
 function settingsDirty() {
-  return Boolean(savedSettings) && !sameSettings(settingsDraft(), savedSettings);
+  if (!savedSettings) return false;
+  if (settingsNumberDirty(maxDurationInput, savedSettings.maxDuration)) return true;
+  if (settingsNumberDirty(maxQueueInput, savedSettings.maxQueue)) return true;
+  if (settingsNumberDirty(maxPerUserInput, savedSettings.maxPerUser)) return true;
+  return !sameSettings(settingsDraft(), savedSettings);
 }
 
 // Only the open page can be dirty: leave is blocked until Save or Reset.
