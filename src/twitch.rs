@@ -761,7 +761,7 @@ fn run_chat_command(
                     false,
                 )
             } else {
-                let env = app.song_request(args, false, nick, false).envelope();
+                let env = app.song_request(args, false, nick, false, true).envelope();
                 let ok = env.exit_code == 0;
                 let trace = env
                     .data

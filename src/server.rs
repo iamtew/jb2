@@ -451,6 +451,7 @@ Transfer-Encoding: chunked\r\n\
                 song_request_play_now(query),
                 query_get(query, "by").unwrap_or(""),
                 song_request_from_panel(query),
+                false,
             ),
             ("GET" | "POST", "/cmd/jb/play") => self.alias_ytmd("POST", "/api/v1/play"),
             ("GET" | "POST", "/cmd/jb/pause") => self.alias_ytmd("POST", "/api/v1/pause"),
@@ -705,34 +706,24 @@ Transfer-Encoding: chunked\r\n\
         play_now: bool,
         requester: &str,
         panel: bool,
+        ping: bool,
     ) -> Dispatch {
         let input = input.trim();
         let cfg = match self.store.get() {
             Ok(c) => c,
             Err(e) => {
-                let vars = ChatVars {
-                    error: format!("failed to load config: {e}"),
-                    query: input.to_string(),
-                    user: requester.trim().to_string(),
-                    ..ChatVars::default()
-                };
+                let mut vars = request_vars(requester, input, ping);
+                vars.error = format!("failed to load config: {e}");
                 return Dispatch::Json(200, chat_fail(&Config::default(), "srError", vars, json!({})));
             }
         };
         if input.is_empty() {
-            let vars = ChatVars {
-                error: "missing input parameter".into(),
-                user: requester.trim().to_string(),
-                ..ChatVars::default()
-            };
+            let mut vars = request_vars(requester, input, ping);
+            vars.error = "missing input parameter".into();
             return Dispatch::Json(200, chat_fail(&cfg, "srError", vars, json!({})));
         }
         if input.len() > MAX_SONG_REQUEST_INPUT_LEN {
-            let vars = ChatVars {
-                query: input.to_string(),
-                user: requester.trim().to_string(),
-                ..ChatVars::default()
-            };
+            let vars = request_vars(requester, input, ping);
             return Dispatch::Json(200, chat_fail(&cfg, "srInputLong", vars, json!({})));
         }
         let mut link_thumb = String::new();
@@ -758,7 +749,10 @@ Transfer-Encoding: chunked\r\n\
                             if !self.upload_is_playable(&hit, &trace) {
                                 return finish_request(
                                     fail_link(
-                                        &cfg.fill_chat("srBadVideo", &ChatVars::default()),
+                                        &cfg.fill_chat(
+                                            "srBadVideo",
+                                            &request_vars(requester, input, ping),
+                                        ),
                                         &link_thumb,
                                         &link_title,
                                         &link_artist,
@@ -770,18 +764,14 @@ Transfer-Encoding: chunked\r\n\
                             match hit {
                                 Some(v) => v,
                                 None => {
-                                    let vars = ChatVars {
-                                        title: link_title.clone(),
-                                        artist: link_artist.clone(),
-                                        song: config::request_song_label(
-                                            &link_artist,
-                                            &link_title,
-                                            "",
-                                        ),
-                                        query: input.to_string(),
-                                        user: requester.trim().to_string(),
-                                        ..ChatVars::default()
-                                    };
+                                    let mut vars = request_vars(requester, input, ping);
+                                    vars.title = link_title.clone();
+                                    vars.artist = link_artist.clone();
+                                    vars.song = config::request_song_label(
+                                        &link_artist,
+                                        &link_title,
+                                        "",
+                                    );
                                     let key = if link_title.is_empty() {
                                         "srSpotifyMiss"
                                     } else if link_artist.is_empty() {
@@ -803,7 +793,7 @@ Transfer-Encoding: chunked\r\n\
                         }
                         Err(err) => {
                             return fail_link(
-                                &spotify_search_failure(&cfg, &err),
+                                &spotify_search_failure(&cfg, &err, requester, input, ping),
                                 &link_thumb,
                                 &link_title,
                                 &link_artist,
@@ -812,12 +802,8 @@ Transfer-Encoding: chunked\r\n\
                     }
                 }
                 Err(e) => {
-                    let vars = ChatVars {
-                        error: e,
-                        query: input.to_string(),
-                        user: requester.trim().to_string(),
-                        ..ChatVars::default()
-                    };
+                    let mut vars = request_vars(requester, input, ping);
+                    vars.error = e;
                     return fail_link(&cfg.fill_chat("srSpotifyResolve", &vars), "", "", "");
                 }
             }
@@ -837,7 +823,10 @@ Transfer-Encoding: chunked\r\n\
                         Some(lookup) => (video_id, lookup),
                         None => {
                             return fail_link(
-                                &cfg.fill_chat("srBadVideo", &ChatVars::default()),
+                                &cfg.fill_chat(
+                                    "srBadVideo",
+                                    &request_vars(requester, input, ping),
+                                ),
                                 &link_thumb,
                                 &link_title,
                                 &link_artist,
@@ -868,7 +857,12 @@ Transfer-Encoding: chunked\r\n\
             } else if url_like {
                 return Dispatch::Json(
                     200,
-                    chat_fail(&cfg, "srBadUrl", ChatVars::default(), json!({})),
+                    chat_fail(
+                        &cfg,
+                        "srBadUrl",
+                        request_vars(requester, input, ping),
+                        json!({}),
+                    ),
                 );
             } else {
                 match self.typed_search(input, cfg.allow_official_video, cfg.allow_user_video) {
@@ -876,7 +870,10 @@ Transfer-Encoding: chunked\r\n\
                         if !self.upload_is_playable(&hit, &trace) {
                             return finish_request(
                                 fail_link(
-                                    &cfg.fill_chat("srBadVideo", &ChatVars::default()),
+                                    &cfg.fill_chat(
+                                        "srBadVideo",
+                                        &request_vars(requester, input, ping),
+                                    ),
                                     &link_thumb,
                                     &link_title,
                                     &link_artist,
@@ -888,11 +885,7 @@ Transfer-Encoding: chunked\r\n\
                         match hit {
                             Some(v) => v,
                             None => {
-                                let vars = ChatVars {
-                                    query: input.to_string(),
-                                    user: requester.trim().to_string(),
-                                    ..ChatVars::default()
-                                };
+                                let vars = request_vars(requester, input, ping);
                                 return finish_request(
                                     Dispatch::Json(
                                         200,
@@ -904,7 +897,10 @@ Transfer-Encoding: chunked\r\n\
                         }
                     }
                     Err(e) => {
-                        return Dispatch::Json(200, search_fail_envelope(&cfg, &e));
+                        return Dispatch::Json(
+                            200,
+                            search_fail_envelope(&cfg, &e, requester, input, ping),
+                        );
                     }
                 }
             }
@@ -916,7 +912,11 @@ Transfer-Encoding: chunked\r\n\
             require_duration,
             &[input, &lookup.title, &lookup.artist],
         ) {
-            let (key, vars) = content_block_reply(&block, lookup.duration, cfg.max_duration);
+            let (key, mut vars) = content_block_reply(&block, lookup.duration, cfg.max_duration);
+            let base = request_vars(requester, input, ping);
+            vars.user = base.user;
+            vars.mention = base.mention;
+            vars.query = base.query;
             return finish_request(
                 fail_link(&cfg.fill_chat(key, &vars), &link_thumb, &link_title, &link_artist),
                 search_trace,
@@ -925,7 +925,7 @@ Transfer-Encoding: chunked\r\n\
         if policy::video_banned(&cfg, &video_id) {
             return finish_request(
                 fail_link(
-                    &cfg.fill_chat("srBannedId", &ChatVars::default()),
+                    &cfg.fill_chat("srBannedId", &request_vars(requester, input, ping)),
                     &link_thumb,
                     &link_title,
                     &link_artist,
@@ -947,7 +947,7 @@ Transfer-Encoding: chunked\r\n\
                     Dispatch::Json(
                         200,
                         attach_link_preview(
-                            duplicate_song(&cfg, &video_id, &lookup),
+                            duplicate_song(&cfg, &video_id, &lookup, requester, input, ping),
                             &link_thumb,
                             &link_title,
                             &link_artist,
@@ -957,7 +957,13 @@ Transfer-Encoding: chunked\r\n\
                 );
             }
             if let Some(msg) =
-                queue_cap_message(&cfg, requester, self.player.waiting_counts(requester))
+                queue_cap_message(
+                    &cfg,
+                    requester,
+                    input,
+                    self.player.waiting_counts(requester),
+                    ping,
+                )
             {
                 return finish_request(Dispatch::Json(200, Envelope::fail(msg)), search_trace);
             }
@@ -974,15 +980,13 @@ Transfer-Encoding: chunked\r\n\
                         &json!({"items": items.clone()}),
                         &self.player.current_video_id(),
                     );
-                    song_request_ok(&cfg, &video_id, &lookup, &items, &now, requester, input)
+                    song_request_ok(
+                        &cfg, &video_id, &lookup, &items, &now, requester, input, ping,
+                    )
                 }
                 Err(e) => {
-                    let vars = ChatVars {
-                        error: e,
-                        query: input.to_string(),
-                        user: requester.trim().to_string(),
-                        ..ChatVars::default()
-                    };
+                    let mut vars = request_vars(requester, input, ping);
+                    vars.error = e;
                     return finish_request(
                         Dispatch::Json(200, chat_fail(&cfg, "srError", vars, json!({}))),
                         search_trace,
@@ -2302,30 +2306,48 @@ fn finish_request(dispatch: Dispatch, trace: Option<Value>) -> Dispatch {
 
 /// A failed continuation stays `next page failed: …`. Any other Spotify search
 /// error is still the not-found line.
-fn spotify_search_failure(cfg: &Config, err: &str) -> String {
+fn request_vars(requester: &str, query: &str, ping: bool) -> ChatVars {
+    let mut vars = ChatVars {
+        user: requester.trim().to_string(),
+        query: query.to_string(),
+        ..ChatVars::default()
+    };
+    if ping {
+        vars.mention = config::chat_mention(requester);
+    }
+    vars
+}
+
+fn spotify_search_failure(
+    cfg: &Config,
+    err: &str,
+    requester: &str,
+    query: &str,
+    ping: bool,
+) -> String {
     if let Some(rest) = err.strip_prefix("next page failed:") {
-        let vars = ChatVars {
-            error: rest.trim().to_string(),
-            ..ChatVars::default()
-        };
+        let mut vars = request_vars(requester, query, ping);
+        vars.error = rest.trim().to_string();
         cfg.fill_chat("srNextPage", &vars)
     } else {
-        cfg.fill_chat("srSpotifyMiss", &ChatVars::default())
+        cfg.fill_chat("srSpotifyMiss", &request_vars(requester, query, ping))
     }
 }
 
-fn search_fail_envelope(cfg: &Config, err: &str) -> Envelope {
+fn search_fail_envelope(
+    cfg: &Config,
+    err: &str,
+    requester: &str,
+    query: &str,
+    ping: bool,
+) -> Envelope {
     if let Some(rest) = err.strip_prefix("next page failed:") {
-        let vars = ChatVars {
-            error: rest.trim().to_string(),
-            ..ChatVars::default()
-        };
+        let mut vars = request_vars(requester, query, ping);
+        vars.error = rest.trim().to_string();
         chat_fail(cfg, "srNextPage", vars, json!({}))
     } else {
-        let vars = ChatVars {
-            error: err.to_string(),
-            ..ChatVars::default()
-        };
+        let mut vars = request_vars(requester, query, ping);
+        vars.error = err.to_string();
         chat_fail(cfg, "srError", vars, json!({}))
     }
 }
@@ -2395,6 +2417,7 @@ fn song_request_ok(
     now: &Value,
     requester: &str,
     input: &str,
+    ping: bool,
 ) -> Envelope {
     let mut env = ytm::build_song_request_response(video_id, &json!({}), lookup, None);
     let title = env
@@ -2410,8 +2433,10 @@ fn song_request_ok(
         .and_then(|v| v.as_str())
         .unwrap_or(lookup.artist.as_str());
     let mut vars = song_vars(artist, title, video_id);
-    vars.user = requester.trim().to_string();
-    vars.query = input.to_string();
+    let base = request_vars(requester, input, ping);
+    vars.user = base.user;
+    vars.mention = base.mention;
+    vars.query = base.query;
     let key = if let Some((pos, wait)) = request_place_parts(items, now, video_id) {
         vars.position = pos.to_string();
         vars.wait = config::format_chat_wait(wait);
@@ -2473,20 +2498,23 @@ fn overlay_json_with_seq(layout: &OverlayLayout, seq: u64) -> Value {
     v
 }
 
-fn queue_cap_message(cfg: &Config, requester: &str, counts: (usize, usize)) -> Option<String> {
+fn queue_cap_message(
+    cfg: &Config,
+    requester: &str,
+    query: &str,
+    counts: (usize, usize),
+    ping: bool,
+) -> Option<String> {
     if requester.trim().is_empty() {
         return None;
     }
     let (waiting, mine) = counts;
     if cfg.max_queue > 0 && waiting >= cfg.max_queue as usize {
-        return Some(cfg.fill_chat("srQueueFull", &ChatVars::default()));
+        return Some(cfg.fill_chat("srQueueFull", &request_vars(requester, query, ping)));
     }
     if cfg.max_per_user > 0 && mine >= cfg.max_per_user as usize {
-        let vars = ChatVars {
-            max: cfg.max_per_user.to_string(),
-            user: requester.trim().to_string(),
-            ..ChatVars::default()
-        };
+        let mut vars = request_vars(requester, query, ping);
+        vars.max = cfg.max_per_user.to_string();
         return Some(cfg.fill_chat("srUserCap", &vars));
     }
     None
@@ -2605,8 +2633,19 @@ fn request_place_sentence(items: &[Value], now: &Value, video_id: &str) -> Optio
     ))
 }
 
-fn duplicate_song(cfg: &Config, video_id: &str, lookup: &SongLookup) -> Envelope {
-    let vars = song_vars(&lookup.artist, &lookup.title, video_id);
+fn duplicate_song(
+    cfg: &Config,
+    video_id: &str,
+    lookup: &SongLookup,
+    requester: &str,
+    query: &str,
+    ping: bool,
+) -> Envelope {
+    let mut vars = song_vars(&lookup.artist, &lookup.title, video_id);
+    let base = request_vars(requester, query, ping);
+    vars.user = base.user;
+    vars.mention = base.mention;
+    vars.query = base.query;
     let key = if !lookup.title.is_empty() && !lookup.artist.is_empty() {
         "srAlready"
     } else if !lookup.title.is_empty() {
@@ -2938,11 +2977,17 @@ mod tests {
     fn next_page_failure_reaches_spotify() {
         let cfg = crate::config::Config::default();
         assert_eq!(
-            super::spotify_search_failure(&cfg, "next page failed: innertube player 500: no"),
+            super::spotify_search_failure(
+                &cfg,
+                "next page failed: innertube player 500: no",
+                "",
+                "",
+                false,
+            ),
             "next page failed: innertube player 500: no"
         );
         assert_eq!(
-            super::spotify_search_failure(&cfg, "innertube player 500: no"),
+            super::spotify_search_failure(&cfg, "innertube player 500: no", "", "", false),
             "sound wasn't found on YouTube Music"
         );
     }
@@ -3227,12 +3272,24 @@ mod tests {
             json!({"videoId": "new", "kind": "next", "duration": 213}),
         ];
         let now = json!({"position": 40.0});
-        let env = super::song_request_ok(&cfg, "new", &lookup, &items, &now, "Ann", "artist title");
+        let env = super::song_request_ok(
+            &cfg, "new", &lookup, &items, &now, "Ann", "artist title", false,
+        );
         assert_eq!(
             env.message.as_deref(),
             Some("queued Artist - Title #3 ~4:20")
         );
         assert_eq!(env.data.as_ref().unwrap()["chatKey"], "srAdded");
+        cfg.chat_messages
+            .insert("srAdded".into(), "{mention}{query}".into());
+        let pinged = super::song_request_ok(
+            &cfg, "new", &lookup, &items, &now, "Ann", "artist title", true,
+        );
+        assert_eq!(pinged.message.as_deref(), Some("@Ann artist title"));
+        let quiet = super::song_request_ok(
+            &cfg, "new", &lookup, &items, &now, "Ann", "artist title", false,
+        );
+        assert_eq!(quiet.message.as_deref(), Some("artist title"));
     }
 
     #[test]
