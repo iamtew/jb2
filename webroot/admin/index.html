@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261221j" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261221k" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -263,11 +263,14 @@
       </header>
 
       <div id="settingsSaveScrim" class="settings-save-scrim" hidden></div>
-      <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
-        <p id="settingsSaveText">You have unsaved changes.</p>
-        <div class="settings-save-bar__actions">
-          <button id="settingsReset" type="button">Reset</button>
-          <button id="settingsSave" type="button">Save</button>
+      <!-- Zero-height slot: the bar overlays the page instead of pushing it down. -->
+      <div class="settings-save-slot">
+        <div id="settingsSaveBar" class="settings-save-bar" hidden role="status">
+          <p id="settingsSaveText">You have unsaved changes.</p>
+          <div class="settings-save-bar__actions">
+            <button id="settingsReset" type="button">Reset</button>
+            <button id="settingsSave" type="button">Save</button>
+          </div>
         </div>
       </div>
 
