@@ -16,6 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const WINDOW: usize = 1024;
 const TICK_HZ: f32 = 60.0;
 const RING_CAP: usize = 131072;
+/// Rodio may pull a 2048–4096 sample buffer in one callback. One analysis window is shorter than that gap.
+const IDLE_MS: u64 = 120;
 const FLOOR_DB: f32 = -60.0;
 const MAX_LISTENERS: usize = 8;
 const SPEC_LO_HZ: f32 = 20.0;
@@ -132,14 +134,13 @@ impl PcmTap {
         self.inner.channels.load(Ordering::Acquire).clamp(1, 8) as usize
     }
 
-    /// No samples for about one analysis window. Pause, stop, and idle look silent.
+    /// No samples for longer than a sink callback. Pause, stop, and idle look silent.
     fn idle(&self) -> bool {
         let last = self.inner.last_push_ms.load(Ordering::Acquire);
         if last == 0 {
             return true;
         }
-        let window_ms = ((WINDOW as u64) * 1000 / u64::from(self.rate())).max(20);
-        now_ms().saturating_sub(last) > window_ms
+        now_ms().saturating_sub(last) > IDLE_MS
     }
 
     fn copy_latest(&self, n: usize, out: &mut Vec<f32>) -> bool {
@@ -851,6 +852,8 @@ mod tests {
         assert!(frame.volume > 0.4, "volume {}", frame.volume);
 
         std::thread::sleep(Duration::from_millis(40));
+        assert!(!tap.idle(), "a sink callback gap is not pause");
+        std::thread::sleep(Duration::from_millis(120));
         assert!(tap.idle());
         let zeros = vec![0.0_f32; WINDOW];
         let silent = analyzer.push(&zeros, 1).expect("silence");
