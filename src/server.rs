@@ -2304,8 +2304,6 @@ fn finish_request(dispatch: Dispatch, trace: Option<Value>) -> Dispatch {
     }
 }
 
-/// A failed continuation stays `next page failed: …`. Any other Spotify search
-/// error is still the not-found line.
 fn request_vars(requester: &str, query: &str, ping: bool) -> ChatVars {
     let mut vars = ChatVars {
         user: requester.trim().to_string(),
@@ -2318,6 +2316,8 @@ fn request_vars(requester: &str, query: &str, ping: bool) -> ChatVars {
     vars
 }
 
+/// A failed continuation stays `next page failed: …`. Any other Spotify search
+/// error is still the not-found line.
 fn spotify_search_failure(
     cfg: &Config,
     err: &str,
@@ -2586,7 +2586,6 @@ fn announce_track(app: &App, track: &ytplay::Track) {
         return;
     }
     let mut vars = song_vars(&track.artist, &track.title, &track.video_id);
-    vars.song = track.label();
     vars.user = track.requester.trim().to_string();
     let key = if vars.user.is_empty() {
         "announce"
