@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221a";
+  var WORKER_URL = "/live.js?v=20261221b";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -67,6 +67,18 @@
       };
       src.onerror = function () {
         fan({ op: "error", url: url, readyState: src.readyState }, url);
+        // A fatal close leaves readyState CLOSED. Drop that hold so the next
+        // sync can open again. CONNECTING is the browser's own retry.
+        if (src.readyState !== 2) return;
+        if (url === EVENTS && eventsHold && eventsHold.src === src) {
+          closeHold(eventsHold);
+          eventsHold = null;
+        }
+        if (url === AUDIO && audioHold && audioHold.src === src) {
+          closeHold(audioHold);
+          audioHold = null;
+        }
+        setTimeout(syncHolds, 1000);
       };
       function onNamed(ev) {
         fan({ op: "event", url: url, type: ev.type, data: ev.data }, url);
@@ -117,6 +129,7 @@
       ports.push(slot);
       port.onmessage = function (msg) {
         var data = msg.data || {};
+        if (ports.indexOf(slot) < 0) ports.push(slot);
         if (data.op === "sub" && allowed(data.url)) {
           slot.want[data.url] += 1;
           syncHolds();
@@ -292,21 +305,59 @@
       });
     };
 
+    LiveSource.prototype.sleep = function () {
+      if (this._closed) return;
+      this.readyState = 0;
+      this._opened = false;
+      if (this._direct) {
+        this._direct.close();
+        this._direct = null;
+        return;
+      }
+      if (worker && allowed(this.url)) {
+        try {
+          worker.port.postMessage({ op: "unsub", url: this.url });
+        } catch (_) {}
+      }
+    };
+
+    LiveSource.prototype.wake = function () {
+      if (this._closed || this._direct) return;
+      var w = getWorker();
+      if (!w || !allowed(this.url)) {
+        this.fallback();
+        return;
+      }
+      w.port.postMessage({ op: "sub", url: this.url });
+    };
+
     window.JB2Live = {
       open: function (url) {
         return new LiveSource(url);
       },
     };
 
+    // pagehide can be a bfcache freeze, not a real unload. Sleep the worker
+    // subs so a closed tab drops its share, then wake the same handles on
+    // pageshow. Callers keep the object they already listen on.
+    var slept = false;
     window.addEventListener("pagehide", function () {
+      slept = true;
       sources.slice().forEach(function (src) {
-        src.close();
+        src.sleep();
       });
       if (worker) {
         try {
           worker.port.postMessage({ op: "bye" });
         } catch (_) {}
       }
+    });
+    window.addEventListener("pageshow", function () {
+      if (!slept) return;
+      slept = false;
+      sources.slice().forEach(function (src) {
+        src.wake();
+      });
     });
   }
 })();
