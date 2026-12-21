@@ -127,7 +127,7 @@ Fix order:
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing) (landed)
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels) (landed)
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded) (landed)
-21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview)
+21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview) (landed)
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor)
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice)
 24. [Nested video id walk](#nested-video-id-walk)
@@ -379,15 +379,9 @@ Rejected. Do not bring these back:
 
 ### Restart the hidden sig WebView
 
-[`sig::boot`](src/ytplay/sig.rs) sets `JOBS` once and spawns `jb2-sig`. If `run_webview` fails, it logs and returns. Later jobs get `sig thread gone`. Installing the Runtime after a failed boot, or a later WebView crash, leaves High unwrap dead until process restart.
+Landed 2026-12-21. [`JOBS`](src/ytplay/sig.rs) is a replaceable sender. When `run_webview` fails or the thread dies, the slot clears. The next unwrap starts one new `jb2-sig` with the origin from [`boot`](src/ytplay/sig.rs). A live thread is not spawned twice.
 
-If send fails, let boot create a new thread, or set `JOBS` only after the environment succeeds. One environment, one job queue. Pair with **Missing WebView2 runtime**.
-
-**Files:** [`src/ytplay/sig.rs`](src/ytplay/sig.rs) (`boot`, `run_webview`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`.
-
-**Done when:** a failed or dead cipher thread can start again without a process restart, and two hidden views are not left running.
+**Checked:** `unwrap_without_boot_is_not_started` and `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`. Live check still owed: install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart.
 
 Rejected. Do not bring these back:
 

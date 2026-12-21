@@ -1,8 +1,9 @@
 //! Hidden WebView2 runs YouTube player JS to unwrap `s` / `n`. Not the music player.
 
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const POT_JS: &str = include_str!("../../webroot/pot.js");
@@ -37,7 +38,16 @@ struct Job {
     >,
 }
 
-static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+/// Live job sender. Replaced when the cipher thread dies so a later unwrap can boot again.
+static JOBS: Mutex<Option<Sender<Job>>> = Mutex::new(None);
+/// Origin passed to [`boot`]. A restart uses the same `sig.html` URL.
+static ORIGIN: Mutex<String> = Mutex::new(String::new());
+/// One spawn at a time. Two hidden views must not run.
+static BOOT: Mutex<()> = Mutex::new(());
+/// True while `jb2-sig` is inside [`run_webview`] or still starting.
+static THREAD_LIVE: AtomicBool = AtomicBool::new(false);
+/// Bumped on each spawn so a dying thread does not clear a newer sender.
+static THREAD_GEN: AtomicU64 = AtomicU64::new(0);
 /// Empty when a WebView2 environment started. The YouTube tab sentence when it did not.
 static RUNTIME_NOTE: Mutex<String> = Mutex::new(String::new());
 
@@ -162,10 +172,20 @@ pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, Strin
         .ok_or_else(|| "pot: empty token".to_string())
 }
 
-fn run_job(
-    payload: &str,
-    timeout_secs: u64,
-) -> Result<
+fn run_job(payload: &str, timeout_secs: u64) -> JobReply {
+    match send_job(payload) {
+        Ok(rx) => recv_job(rx, timeout_secs),
+        Err(err) if err.contains("sig thread gone") || err.contains("WebView2 not started") => {
+            // Runtime install or a crashed view: start one new thread, then send again.
+            ensure_sig_thread();
+            let rx = send_job(payload)?;
+            recv_job(rx, timeout_secs)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+type JobReply = Result<
     (
         Option<String>,
         Option<String>,
@@ -173,18 +193,27 @@ fn run_job(
         Option<String>,
     ),
     String,
-> {
-    let tx = JOBS
-        .get()
+>;
+
+fn send_job(payload: &str) -> Result<mpsc::Receiver<JobReply>, String> {
+    ensure_sig_thread();
+    let jobs = JOBS.lock().map_err(|_| "cipher unwrap: lock")?;
+    let tx = jobs
+        .as_ref()
         .ok_or_else(|| "cipher unwrap: WebView2 not started".to_string())?;
-    let tx = tx.lock().map_err(|_| "cipher unwrap: lock")?;
     let (reply, rx) = mpsc::channel();
     tx.send(Job {
         payload: payload.to_string(),
         reply,
     })
     .map_err(|_| "cipher unwrap: sig thread gone")?;
-    drop(tx);
+    Ok(rx)
+}
+
+fn recv_job(
+    rx: mpsc::Receiver<JobReply>,
+    timeout_secs: u64,
+) -> JobReply {
     rx.recv_timeout(Duration::from_secs(timeout_secs))
         .map_err(|e| match e {
             mpsc::RecvTimeoutError::Timeout => "cipher unwrap: timeout".to_string(),
@@ -193,20 +222,62 @@ fn run_job(
 }
 
 #[cfg(windows)]
-pub fn boot(hwnd: HWND, origin: &str) {
-    let (tx, rx) = mpsc::channel();
-    let _ = JOBS.set(Mutex::new(tx));
-    let origin = origin.trim_end_matches('/').to_string();
-    let parent = hwnd;
-    let _ = parent;
-    std::thread::Builder::new()
-        .name("jb2-sig".into())
-        .spawn(move || {
-            if let Err(e) = run_webview(&origin, rx) {
-                crate::log(format!("internal player sig: {e}"));
+pub fn boot(_hwnd: HWND, origin: &str) {
+    if let Ok(mut slot) = ORIGIN.lock() {
+        *slot = origin.trim_end_matches('/').to_string();
+    }
+    ensure_sig_thread();
+}
+
+/// Start `jb2-sig` when no live thread holds the job queue.
+fn ensure_sig_thread() {
+    #[cfg(not(windows))]
+    {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let _boot = BOOT.lock().unwrap_or_else(|e| e.into_inner());
+        if THREAD_LIVE.load(Ordering::SeqCst) {
+            return;
+        }
+        let origin = ORIGIN
+            .lock()
+            .map(|slot| slot.clone())
+            .unwrap_or_default();
+        if origin.is_empty() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        if let Ok(mut jobs) = JOBS.lock() {
+            *jobs = Some(tx);
+        }
+        let gen = THREAD_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+        THREAD_LIVE.store(true, Ordering::SeqCst);
+        let spawned = std::thread::Builder::new()
+            .name("jb2-sig".into())
+            .spawn(move || {
+                if let Err(e) = run_webview(&origin, rx) {
+                    crate::log(format!("internal player sig: {e}"));
+                }
+                // Same lock as spawn. A newer boot must not lose its sender.
+                let _boot = BOOT.lock().unwrap_or_else(|e| e.into_inner());
+                if THREAD_GEN.load(Ordering::SeqCst) == gen {
+                    THREAD_LIVE.store(false, Ordering::SeqCst);
+                    if let Ok(mut jobs) = JOBS.lock() {
+                        *jobs = None;
+                    }
+                }
+            });
+        if spawned.is_err() {
+            THREAD_LIVE.store(false, Ordering::SeqCst);
+            if THREAD_GEN.load(Ordering::SeqCst) == gen {
+                if let Ok(mut jobs) = JOBS.lock() {
+                    *jobs = None;
+                }
             }
-        })
-        .ok();
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -730,6 +801,14 @@ mod tests {
             MISSING_RUNTIME,
             "The WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/. Play still works at Normal."
         );
+    }
+
+    #[test]
+    fn unwrap_without_boot_is_not_started() {
+        // Tests must not call CreateCoreWebView2Environment. No origin means no thread.
+        let err = unwrap(Some("s"), None).unwrap_err();
+        assert!(err.contains("WebView2 not started"));
+        assert!(!THREAD_LIVE.load(Ordering::SeqCst));
     }
 
     #[test]
