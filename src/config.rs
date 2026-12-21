@@ -952,6 +952,9 @@ pub struct Config {
     /// Speaker AAC preset: "" (Premium → high, else normal), "low", "normal", "high".
     #[serde(rename = "audioQuality", default)]
     pub audio_quality: String,
+    /// Speaker output name. Empty follows the Windows default.
+    #[serde(rename = "speakerDevice", default)]
+    pub speaker_device: String,
 }
 
 impl Default for Config {
@@ -988,6 +991,7 @@ impl Default for Config {
             allow_user_video: false,
             internal_volume: 100,
             audio_quality: String::new(),
+            speaker_device: String::new(),
         }
     }
 }
@@ -1037,6 +1041,7 @@ pub fn normalize(mut cfg: Config) -> Config {
     cfg.banned_video_ids = normalize_video_ids(cfg.banned_video_ids);
     cfg.internal_volume = cfg.internal_volume.clamp(0, 100);
     cfg.audio_quality = normalize_audio_quality(&cfg.audio_quality).to_string();
+    cfg.speaker_device = cfg.speaker_device.trim().to_string();
     cfg.internal_player = true;
     let mut seen_seed = std::collections::HashSet::new();
     let mut seeds = Vec::new();
@@ -1227,6 +1232,9 @@ pub fn apply_patch(cfg: &mut Config, parsed: &Value) {
     }
     if let Some(s) = parsed.get("audioQuality").and_then(|v| v.as_str()) {
         cfg.audio_quality = normalize_audio_quality(s).to_string();
+    }
+    if let Some(s) = parsed.get("speakerDevice").and_then(|v| v.as_str()) {
+        cfg.speaker_device = s.trim().to_string();
     }
     if let Some(s) = parsed.get("twitchChannel").and_then(|v| v.as_str()) {
         cfg.twitch_channel = s.trim().trim_start_matches('#').to_string();
@@ -1546,6 +1554,7 @@ mod tests {
         .expect("legacy allowVideos");
         assert!(legacy.allow_official_video && legacy.allow_user_video);
         assert!(bare.play_when_silent);
+        assert!(bare.speaker_device.is_empty());
         let migrated = normalize(
             serde_json::from_value(json!({
                 "blacklist": ["Rick Astley"],
@@ -1573,6 +1582,10 @@ mod tests {
         assert_eq!(cfg.audio_quality, "high");
         apply_patch(&mut cfg, &json!({"audioQuality": "nope"}));
         assert_eq!(cfg.audio_quality, "");
+        apply_patch(&mut cfg, &json!({"speakerDevice": "  Speakers (ESI)  "}));
+        assert_eq!(cfg.speaker_device, "Speakers (ESI)");
+        apply_patch(&mut cfg, &json!({"speakerDevice": "  "}));
+        assert!(cfg.speaker_device.is_empty());
         assert_eq!(effective_audio_quality("high", Some(false)), "normal");
         assert_eq!(effective_audio_quality("high", None), "normal");
         assert_eq!(effective_audio_quality("high", Some(true)), "high");
