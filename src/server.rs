@@ -347,10 +347,9 @@ Transfer-Encoding: chunked\r\n\
     /// Publish `{rev, items, status}` when the hub list changed.
     /// Callers that already hold `queue_lock` must not lock it again.
     ///
-    /// Next, move, and the playhead thread publish without that lock. They can
-    /// copy the rows, then a clear publishes empty, then they publish the copy
-    /// with a newer rev. Re-read after the publish and send the list that is
-    /// there now.
+    /// The playhead thread still publishes without that lock. It can copy the
+    /// rows, then a clear publishes empty, then it publishes the copy with a
+    /// newer rev. Re-read after the publish and send the list that is there now.
     fn read_queue_view(&self) -> Result<Value, String> {
         // ponytail: loops while edits keep landing in the gap. A person cannot
         // click that fast; the playhead skip is one extra pass.
@@ -1813,6 +1812,7 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn skip_player(&self, endpoint: &str) -> Dispatch {
+        let _guard = self.queue_lock.lock().expect("queue");
         let delta = if endpoint.contains("previous") { -1 } else { 1 };
         return match self.player.skip(delta) {
             Ok(()) => {
@@ -1856,6 +1856,7 @@ Transfer-Encoding: chunked\r\n\
             };
         }
         if m == "POST" && (upstream == "/api/v1/next" || upstream == "/api/v1/previous") {
+            let _guard = self.queue_lock.lock().expect("queue");
             let d = if upstream.ends_with("previous") {
                 -1
             } else {
@@ -1955,6 +1956,7 @@ Transfer-Encoding: chunked\r\n\
                 .parse::<usize>()
             {
                 let video_id = patch_queue_play_id(body).unwrap_or_default();
+                let _guard = self.queue_lock.lock().expect("queue");
                 return match self.resolve_queue_index(shown as i32, &video_id) {
                     Ok(i) => match self.player.remove_at(i) {
                         Ok(()) => {
@@ -1975,6 +1977,7 @@ Transfer-Encoding: chunked\r\n\
                 .and_then(|x| x.as_u64())
                 .map(|n| n as i32);
             let video_id = patch_queue_play_id(body).unwrap_or_default();
+            let _guard = self.queue_lock.lock().expect("queue");
             let play = if let Some(shown) = index {
                 match self.resolve_queue_index(shown, &video_id) {
                     Ok(i) => self.player.play_at(i),
@@ -2017,6 +2020,7 @@ Transfer-Encoding: chunked\r\n\
                 .and_then(|v| v.get("toVideoId").and_then(|x| x.as_str()))
                 .unwrap_or("")
                 .trim();
+            let _guard = self.queue_lock.lock().expect("queue");
             let from = match self.resolve_queue_index(shown_from, from_id) {
                 Ok(i) => i,
                 Err(e) => return Envelope::fail(e),
@@ -3233,6 +3237,76 @@ mod tests {
             }
         }
         assert!(saw_empty, "empty queue event");
+    }
+
+    #[test]
+    fn queue_read_keeps_the_list_after_skip_delete_move() {
+        use crate::config::Store;
+        use crate::server::App;
+        use std::path::PathBuf;
+        use std::thread;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-queue-lock-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        app.player
+            .restore_queue(
+                r#"{"index":0,"paused":true,"items":[{"videoId":"aa","title":"A","artist":"AA","duration":30,"kind":"seed","requester":""},{"videoId":"bb","title":"B","artist":"BB","duration":40,"kind":"seed","requester":""},{"videoId":"cc","title":"C","artist":"CC","duration":50,"kind":"seed","requester":""}]}"#,
+            )
+            .expect("restore");
+        let reader = app.clone();
+        let reads = thread::spawn(move || {
+            for _ in 0..40 {
+                let _ = reader.admin_queue();
+            }
+        });
+        let moved = app.handle_internal_cmd(
+            "PATCH",
+            "/api/v1/queue/1",
+            &[],
+            br#"{"toIndex":2,"videoId":"bb","toVideoId":"cc"}"#,
+        );
+        assert_eq!(moved.exit_code, 0);
+        let deleted = app.handle_internal_cmd(
+            "DELETE",
+            "/api/v1/queue/2",
+            &[],
+            br#"{"videoId":"cc"}"#,
+        );
+        assert_eq!(deleted.exit_code, 0);
+        // Drop the leftover upcoming row so Next pauses instead of opening YouTube.
+        let leftover = app.player.queue_ids();
+        if leftover.len() > 1 {
+            let id = leftover.last().cloned().unwrap_or_default();
+            let body = format!(r#"{{"videoId":"{id}"}}"#);
+            let gone = app.handle_internal_cmd(
+                "DELETE",
+                &format!("/api/v1/queue/{}", leftover.len() - 1),
+                &[],
+                body.as_bytes(),
+            );
+            assert_eq!(gone.exit_code, 0);
+        }
+        assert_eq!(app.skip_player("/api/v1/next").envelope().exit_code, 0);
+        reads.join().expect("reads");
+        let _ = app.admin_queue();
+        let live: Vec<String> = app.player.queue_ids();
+        let feed = app.queue_feed.lock().expect("feed");
+        let published: Vec<String> = feed.body.as_ref().unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row.get("videoId").and_then(|v| v.as_str()).map(str::to_string))
+            .collect();
+        assert_eq!(published, live);
     }
 
     #[test]

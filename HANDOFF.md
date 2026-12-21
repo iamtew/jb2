@@ -112,7 +112,7 @@ Fix order:
 3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams) (landed)
 4. [Junk words reject real titles](#junk-words-reject-real-titles) (landed)
 5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids) (landed)
-6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock)
+6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock) (landed)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length)
 8. [Continuation token is untyped](#continuation-token-is-untyped)
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only)
@@ -207,15 +207,9 @@ Rejected. Do not bring these back:
 
 ### HTTP skip delete move skip queue_lock
 
-Clear, chat skip, song request, seed enqueue, `!wrongsong`, and `GET /api/queue` hold [`queue_lock`](src/server.rs). Dock Next ([`skip_player`](src/server.rs) and the `/api/v1/next` arm), queue delete, play-from-row, and drag do not. [`read_queue_view`](src/server.rs) can copy the old rows, a skip can publish, then the read can publish the copy with a newer `rev`. That is the race Clear already fixed by holding the lock.
+Landed 2026-12-21. Dock Next, `/api/v1/next` and `previous`, queue delete, play-from-row, and drag hold [`queue_lock`](src/server.rs) the same way Clear and chat skip do. A concurrent `GET /api/queue` cannot republish the old list with a newer `rev`.
 
-Hold `queue_lock` on those HTTP writes the same way `chat_skip` does. Callers that already hold it must not lock it again.
-
-**Files:** [`src/server.rs`](src/server.rs) (`skip_player`, `handle_internal_cmd` next/previous/delete/patch/move). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Keep `clear_queue_publishes_an_empty_list`. Add a check that skip/delete/move take the same lock path, or that a read cannot publish a stale list after those writes.
-
-**Done when:** a concurrent `GET /api/queue` cannot republish the old list with a newer `rev` after Next, delete, play-from-row, or drag.
+**Checked:** `clear_queue_publishes_an_empty_list`, `queue_read_keeps_the_list_after_skip_delete_move`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
