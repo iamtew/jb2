@@ -34,7 +34,14 @@
   const layers = new Map();
   let enabled = false;
   let hideForStatus = true;
-  let reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let reduced = motionQuery.matches;
+  function onReducedMotion() {
+    reduced = motionQuery.matches;
+    layers.forEach((layer) => syncLayerTicker(layer));
+  }
+  if (motionQuery.addEventListener) motionQuery.addEventListener("change", onReducedMotion);
+  else if (motionQuery.addListener) motionQuery.addListener(onReducedMotion);
   let spectrum = [];
   let bass = 0;
   let punch = 0;

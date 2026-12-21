@@ -524,7 +524,7 @@ Rejected. Do not bring these back:
 
 ### Overlay playhead rAF never rests
 
-Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. Live check still owed: pause, and the overlay bar stays still.
+Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. A later reduced-motion change stops those tickers too. Live check still owed: pause, and the overlay bar stays still.
 
 Rejected. Do not bring these back:
 

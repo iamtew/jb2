@@ -311,7 +311,15 @@
     if (app || typeof PIXI === "undefined" || !hostEl) return;
     panel = hostEl.querySelector("#songInfo") || document.getElementById("songInfo");
     if (!panel) return;
-    reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reduced = motionQuery.matches;
+    const onMotion = function () {
+      reduced = motionQuery.matches;
+      syncTicker();
+      if (!wantTicker()) paint(0);
+    };
+    if (motionQuery.addEventListener) motionQuery.addEventListener("change", onMotion);
+    else if (motionQuery.addListener) motionQuery.addListener(onMotion);
     app = new PIXI.Application();
     app
       .init({
