@@ -1177,7 +1177,11 @@ impl Hub {
         let spawned = thread::Builder::new()
             .name("jb2-prepare".into())
             .spawn(move || {
-                let prepared = hub.resolve_prepared(&video_id);
+                // A panic must still clear inflight, or play waits forever.
+                let prepared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    hub.resolve_prepared(&video_id)
+                }))
+                .unwrap_or(None);
                 hub.store_prepared(gen, prepared);
             })
             .is_ok();
