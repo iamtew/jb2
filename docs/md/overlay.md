@@ -20,7 +20,7 @@ Each theme paints a small PixiJS effect behind the widget (scan, motes, neon, an
 
 Each visualizer is a Pixi `.viz-layer` box from `overlayLayout.vizLayers` (position, look, hide). They share `GET /sse/audio`, a live stream of the levels from JB2 playback. Style is `bands`, `wave`, `dots`, `trail`, or `warp`, colored by that layer’s `color` (or the live seek when empty). `colorDir` is `lr`, `rl`, `tb`, or `bt`. Overlay Stage shows those as left to right, right to left, bottom to top, and top to bottom. Peak caps follow `peakFall` (0 off, positive drops, negative flies up); on Trail the absolute value is wake length. Overlay Stage owns the stack. This page follows `event: overlay` on `GET /api/events` for look and boxes, and `event: audioVisualizer` for capture on/off. Capture errors and a hidden layer skip drawing. `overlayHidden` hides the now-playing panel. The panel does not move the drawing.
 
-Overlay, Overlay Stage, and the Control Panel in the same browser share one `GET /api/events` and, while a visualizer is on, one `GET /sse/audio`. Extra copies of those pages do not open another live stream. If that share is missing, the page opens the same URLs itself.
+Overlay, Overlay Stage, and the Control Panel in the same browser share one `GET /api/events` and, while a visualizer is on, one `GET /sse/audio`. Extra copies of those pages do not open another live stream. If that share is missing, the page opens the same URLs itself, still one `/api/events` per page.
 
 Playback comes from JB2: `GET /api/events` (`event: song`) and `GET /api/internal/now`. The progress bar moves on its own between song events. A song event corrects the time. Pause holds the bar.
 

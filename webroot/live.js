@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221e";
+  var WORKER_URL = "/live.js?v=20261221f";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -337,8 +337,17 @@
       w.port.postMessage({ op: "sub", url: this.url });
     };
 
+    // Overlay opens /api/events from now.js and viz.js. One LiveSource
+    // keeps a missing worker from opening two EventSources on that page.
+    var eventsPage = null;
     window.JB2Live = {
       open: function (url) {
+        if (url === EVENTS) {
+          if (!eventsPage || eventsPage._closed) {
+            eventsPage = new LiveSource(url);
+          }
+          return eventsPage;
+        }
         return new LiveSource(url);
       },
     };

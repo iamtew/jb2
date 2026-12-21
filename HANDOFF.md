@@ -120,7 +120,7 @@ Fix order:
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads) (landed)
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap) (landed)
 13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140) (landed)
-14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams)
+14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams) (landed)
 15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab)
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub)
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality)
@@ -300,15 +300,9 @@ Rejected. Do not bring these back:
 
 ### SharedWorker fallback opens two event streams
 
-With the worker, Overlay still opens two LiveSources on `/api/events`: [`openInternalEvents`](webroot/overlay/now.js) for `song`, and [`bindControls`](webroot/overlay/viz.js) for `overlay` / `audioVisualizer` / `commands`. The worker holds one HTTP stream. If `SharedWorker` is missing or [`failWorker`](webroot/live.js) runs, each LiveSource becomes its own `EventSource`. Overlay plus Stage plus Control Panel in one OBS process can fill Edge’s six connections again. Fallback must still avoid **NO SIGNAL**.
+Landed 2026-12-21. [`JB2Live.open`](webroot/live.js) returns one `/api/events` LiveSource per page. Overlay `now.js` and `viz.js` share it. `/sse/audio` stays separate. A missing worker still falls back to one EventSource on that page.
 
-One LiveSource per page for `/api/events`. `viz.js` already rebroadcasts `jb2-overlay`, `jb2-viz`, and `jb2-commands`. `now.js` already hears `jb2-commands`. Keep `/sse/audio` separate. Confirm whether OBS CEF constructs `SharedWorker` on the owed live check.
-
-**Files:** [`webroot/overlay/now.js`](webroot/overlay/now.js), [`webroot/overlay/viz.js`](webroot/overlay/viz.js), [`webroot/live.js`](webroot/live.js) if the share helper needs a page-level singleton. Bump `?v=`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean, including `overlay_get_works_while_events_sse_is_open`. No JS test file. Live check: Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`.
-
-**Done when:** one Overlay page uses one `/api/events` LiveSource, audio stays on `/sse/audio`, and a missing worker still paints.
+**Checked:** `overlay_get_works_while_events_sse_is_open` and `cargo test` warning-clean. Live check still owed: Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. OBS SharedWorker stays on **Owed live checks**.
 
 Rejected. Do not bring these back:
 
