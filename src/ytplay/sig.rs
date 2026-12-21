@@ -206,16 +206,19 @@ pub fn obtain_po_token(video_id: &str, integrity: &[u8]) -> Result<String, Strin
 }
 
 fn run_job(payload: &str, timeout_secs: u64) -> JobReply {
-    match send_job(payload) {
-        Ok(rx) => recv_job(rx, timeout_secs),
+    match send_and_recv(payload, timeout_secs) {
         Err(err) if err.contains("sig thread gone") || err.contains("WebView2 not started") => {
             // Runtime install or a crashed view: start one new thread, then send again.
             ensure_sig_thread();
-            let rx = send_job(payload)?;
-            recv_job(rx, timeout_secs)
+            send_and_recv(payload, timeout_secs)
         }
-        Err(err) => Err(err),
+        other => other,
     }
+}
+
+fn send_and_recv(payload: &str, timeout_secs: u64) -> JobReply {
+    let rx = send_job(payload)?;
+    recv_job(rx, timeout_secs)
 }
 
 type JobReply = Result<

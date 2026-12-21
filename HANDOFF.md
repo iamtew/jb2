@@ -377,7 +377,7 @@ Rejected. Do not bring these back:
 
 ### Restart the hidden sig WebView
 
-Landed 2026-12-21. [`JOBS`](src/ytplay/sig.rs) is a replaceable sender. When `run_webview` fails or the thread dies, the slot clears. The next unwrap starts one new `jb2-sig` with the origin from [`boot`](src/ytplay/sig.rs). A live thread is not spawned twice.
+Landed 2026-12-21. [`JOBS`](src/ytplay/sig.rs) is a replaceable sender. When `run_webview` fails or the thread dies, the slot clears. The next unwrap starts one new `jb2-sig` with the origin from [`boot`](src/ytplay/sig.rs). A live thread is not spawned twice. A job whose reply channel dies with the thread retries once after that restart.
 
 **Checked:** `unwrap_without_boot_is_not_started` and `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`. Live check still owed: install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart.
 
