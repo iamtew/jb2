@@ -487,6 +487,42 @@ a { color: var(--cyan); }
 
 .muted { color: var(--muted); }
 
+.dl-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 1.4rem 1.3rem 1.2rem;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.dl-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+
+.dl-dialog h2 {
+  margin: 0 4.5rem 0 0;
+  font-family: "Better VCR", sans-serif;
+  font-size: 1.4rem;
+  font-weight: 400;
+}
+
+.dl-close {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dl-close:hover { color: var(--cyan); border-color: var(--cyan); }
+
+.dl-kind { margin-top: 1rem; }
+.dl-kind p { margin: 0 0 0.6rem; color: var(--muted); }
+
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; }
   .nav {

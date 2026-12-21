@@ -43,7 +43,7 @@
         and a now-playing panel sits on stream. JB2 plays the audio itself.
       </p>
       <p class="actions">
-        <a class="button" href="https://github.com/iamtew/jb2/releases/latest"><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Download</a>
+        <a class="button download" href="https://github.com/iamtew/jb2/releases/latest"><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Download</a>
         <a class="button" href="docs.html"><svg class="icon" aria-hidden="true"><use href="icons.svg#book"></use></svg>Documentation</a>
         <a class="button secondary" href="docs.html#credits"><svg class="icon" aria-hidden="true"><use href="icons.svg#certificate"></use></svg>Credits</a>
         <a class="button secondary" href="https://github.com/iamtew/jb2"><svg class="icon" aria-hidden="true"><use href="icons.svg#brand-github"></use></svg>GitHub</a>
@@ -81,7 +81,20 @@
         </figure>
       </article>
     </section>
+    <dialog id="dl" class="dl-dialog" aria-labelledby="dl-title">
+      <button type="button" class="dl-close" data-dl-close>Close</button>
+      <h2 id="dl-title">Download JB2</h2>
+      <div class="dl-kind" data-kind="installer" hidden>
+        <p>The Windows installer is the easy path. It does not ask for an admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.</p>
+        <a class="button" data-file="installer" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Windows installer</a>
+      </div>
+      <div class="dl-kind" data-kind="zip" hidden>
+        <p>The zip is the folder. Unpack it, then run <code>jb2.exe</code>. Leave the <code>webroot</code> folder next to that file.</p>
+        <a class="button secondary" data-file="zip" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Zip</a>
+      </div>
+    </dialog>
     <script src="icons.js"></script>
+    <script src="download.js"></script>
     <script src="vendor/pixi.min.js"></script>
     <script src="hero.js"></script>
   </body>

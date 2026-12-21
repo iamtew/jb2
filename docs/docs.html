@@ -24,7 +24,20 @@
         <p class="muted">Loading…</p>
       </main>
     </div>
+    <dialog id="dl" class="dl-dialog" aria-labelledby="dl-title">
+      <button type="button" class="dl-close" data-dl-close>Close</button>
+      <h2 id="dl-title">Download JB2</h2>
+      <div class="dl-kind" data-kind="installer" hidden>
+        <p>The Windows installer is the easy path. It does not ask for an admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.</p>
+        <a class="button" data-file="installer" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Windows installer</a>
+      </div>
+      <div class="dl-kind" data-kind="zip" hidden>
+        <p>The zip is the folder. Unpack it, then run <code>jb2.exe</code>. Leave the <code>webroot</code> folder next to that file.</p>
+        <a class="button secondary" data-file="zip" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>Zip</a>
+      </div>
+    </dialog>
     <script src="icons.js"></script>
+    <script src="download.js"></script>
     <script src="vendor/marked.min.js"></script>
     <script src="docs.js"></script>
     <script src="vendor/pixi.min.js"></script>

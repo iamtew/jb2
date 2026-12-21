@@ -1,5 +1,6 @@
 # Windows release zip and per-user MSI. One artifact named dist.
 # Push a numeric tag such as 0.0.1 to build and publish a GitHub Release.
+# A tag also writes docs/releases.json so the site can link those files.
 # workflow_dispatch builds artifacts only.
 name: dist
 
@@ -51,3 +52,45 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.msi --notes "$(git log --pretty=format:'- %h %s' $(git describe --tags --abbrev=0 --match '[0-9]*' HEAD^ 2>/dev/null)..HEAD)"
+
+      # Site reads docs/releases.json. Latest API after the release; skip source tarballs.
+      - name: Site download list
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $headers = @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $data = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$env:REPO/releases/latest"
+          $files = @($data.assets | ForEach-Object { $_.name } | Where-Object {
+            $n = "$_".ToLower()
+            $n -and -not $n.EndsWith(".tar") -and -not $n.EndsWith(".tar.gz")
+          } | Sort-Object)
+          $lines = @($files | ForEach-Object { '    "{0}"' -f $_ })
+          $body = "{`n  `"tag`": `"$($data.tag_name)`",`n  `"files`": [`n$($lines -join ",`n")`n  ]`n}`n"
+          $path = Join-Path $env:RUNNER_TEMP "releases.json"
+          [System.IO.File]::WriteAllText($path, $body)
+          git fetch origin $env:DEFAULT_BRANCH
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git switch -C _releases-json "origin/$env:DEFAULT_BRANCH"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path docs | Out-Null
+          Copy-Item $path docs/releases.json -Force
+          git add docs/releases.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "releases.json unchanged"
+            exit 0
+          }
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "update docs download list" -m "- write latest release filenames for the site"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin "HEAD:$env:DEFAULT_BRANCH"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
