@@ -109,7 +109,7 @@ msi: package
 # msi from existing dist
 msi-only:
     if (-not (Get-Command wix -ErrorAction SilentlyContinue)) { Write-Error "wix not on PATH. Install: dotnet tool install -g wix"; exit 1 }
-    $ver = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"')).Groups[1].Value; if (-not $ver) { Write-Error "no version in Cargo.toml"; exit 1 }; $payload = (Resolve-Path '{{output_dir}}').Path; wix build -wx -arch x64 -ext WixToolset.UI.wixext -b "payload=$payload" -d Version=$ver -o "{{output_dir}}\jb2-$ver-win-x64.msi" packaging/jb2.wxs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $ver = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"')).Groups[1].Value; if (-not $ver) { Write-Error "no version in Cargo.toml"; exit 1 }; $payload = (Resolve-Path '{{output_dir}}').Path; wix build -wx -arch x64 -ext WixToolset.UI.wixext -b "payload=$payload" -d Version=$ver -o "{{output_dir}}\jb2-$ver-win-x64-installer.msi" packaging/jb2.wxs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # package then check dist files
 verify-package:
