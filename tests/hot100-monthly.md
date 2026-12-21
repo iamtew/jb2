@@ -10,9 +10,18 @@ just hot100 n=20
 just hot100 n=20 official=1 user=0 seed=1 delay=1 fresh=1
 ```
 
-`n=0` is this whole file. `n` above 0 runs [`scripts/hot100-sample.ps1`](../scripts/hot100-sample.ps1), which draws that many rows into `target/hot100-sample.jsonl`. The same `seed` and `n` repeat the same songs. A sample writes `target/hot100-sample-results.jsonl`. The full run writes `target/hot100-10y-results.jsonl`. `fresh=1` deletes that run's results file first. A finished run prints the pass and miss counts and exits 0. Misses stay in the results file.
+Arguments are `name=value`. Leave one out to keep its default. `just --list` shows the names.
 
-`official` and `user` are `allowOfficialVideo` and `allowUserVideo`. Leave them empty to use the values in `dev/jb2.sqlite`. `0` or `1` overrides that run and does not write sqlite.
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `n` | `0` | `0` searches this whole file (3,870 songs). `n` above 0 draws that many rows with [`scripts/hot100-sample.ps1`](../scripts/hot100-sample.ps1) into `target/hot100-sample.jsonl`. |
+| `official` | sqlite | `allowOfficialVideo`. Empty keeps `dev/jb2.sqlite`. `0` or `1` overrides this run and does not write sqlite. |
+| `user` | sqlite | `allowUserVideo`. Same rule as `official`. |
+| `seed` | `1` | Sample draw. The same `seed` and `n` repeat the same songs. Unused when `n=0`. |
+| `delay` | `1` | Seconds to wait after each live search. A row already in the results file does not wait. |
+| `fresh` | `0` | `1` deletes that run's results file first. `0` resumes: a row already there is not searched again. |
+
+A sample writes `target/hot100-sample-results.jsonl`. The full run writes `target/hot100-10y-results.jsonl`. A finished run prints the pass and miss counts and exits 0. Misses stay in the results file.
 
 Each row was read from the Billboard Hot 100 page for that chart date, on 2026-12-17:
 

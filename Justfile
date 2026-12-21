@@ -52,7 +52,7 @@ screenshots:
 test:
     cargo test
 
-# Hot 100 search on the dev session. n=0 is the full list
+# Hot 100 search. n=0|N official=0|1 user=0|1 seed=1 delay=1 fresh=0|1
 hot100 *args='':
     $n = '0'; $official = ''; $user = ''; $seed = '1'; $delay = '1'; $fresh = '0'; \
     if ('{{args}}' -ne '') { \
