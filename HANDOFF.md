@@ -137,7 +137,7 @@ Fix order:
 28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
 29. [Bind error and listen log](#bind-error-and-listen-log) (landed)
 30. [Handler thread cap](#handler-thread-cap) (landed)
-31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp)
+31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp) (landed)
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
 33. [Overlay reduced motion](#overlay-reduced-motion)
 34. [Search thumb inline onerror](#search-thumb-inline-onerror)
@@ -496,15 +496,7 @@ Rejected. Do not bring these back:
 
 ### Overlay app.js cache stamp
 
-[`webroot/overlay/index.html`](webroot/overlay/index.html) loads `app.js?v=20261101a`. Live layout follow (`seq`, `sawOverlayEvent`, `jb2-overlay`) landed after that stamp. Other live scripts were bumped (`live.js` `20261221e`, `viz.js` `20261221b`, `now.js` `20261221a`). The server sends `Cache-Control: no-cache`. OBS browser sources often key on the URL.
-
-Bump overlay `app.js?v=` (and Stage if that page loads a stale stamp). Keep `live.js` query identical to `WORKER_URL`.
-
-**Files:** [`webroot/overlay/index.html`](webroot/overlay/index.html). [`webroot/stage/index.html`](webroot/stage/index.html) if needed.
-
-**Tests:** none. Live check: OBS Overlay picks up the current `app.js`.
-
-**Done when:** the overlay `app.js` query is not older than the file’s live-layout work.
+Landed 2026-12-21. Overlay loads `app.js?v=20261221a`. Stage does not load that file. `live.js` query stays identical to `WORKER_URL`. Live check still owed: OBS Overlay picks up the current `app.js`.
 
 Rejected. Do not bring these back:
 
