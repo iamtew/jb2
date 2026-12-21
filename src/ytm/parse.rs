@@ -1144,28 +1144,43 @@ fn artist_only_prefix(query: &str, title: &str, artist: &str) -> usize {
 }
 
 /// Karaoke, tribute, cover, and the same stand-ins. Whole words, already normalized.
+const JUNK_PHRASES: &[&[&str]] = &[
+    &["karaoke"],
+    &["originally", "performed"],
+    &["performed", "by"],
+    &["in", "the", "style"],
+    &["tribute"],
+    &["homage"],
+    &["instrumental"],
+    &["sped", "up"],
+    &["nightcore"],
+    &["type", "beat"],
+    &["reproduction"],
+    &["cover"],
+    &["parody"],
+    &["remix"],
+    &["rmx"],
+];
+
 fn has_junk_marker(normalized: &str) -> bool {
+    junk_phrase_hit(normalized, |_| true)
+}
+
+/// A junk phrase the query already named is the song, not a stand-in.
+fn has_unasked_junk(query: &str, text: &str) -> bool {
+    let asked_norm = normalize_match_text(query);
+    let asked: HashSet<&str> = asked_norm.split_whitespace().collect();
+    let normalized = normalize_match_text(text);
+    junk_phrase_hit(&normalized, |phrase| {
+        !phrase.iter().all(|word| asked.contains(word))
+    })
+}
+
+fn junk_phrase_hit(normalized: &str, keep: impl Fn(&[&str]) -> bool) -> bool {
     let words: Vec<&str> = normalized.split_whitespace().collect();
-    const PHRASES: &[&[&str]] = &[
-        &["karaoke"],
-        &["originally", "performed"],
-        &["performed", "by"],
-        &["in", "the", "style"],
-        &["tribute"],
-        &["homage"],
-        &["instrumental"],
-        &["sped", "up"],
-        &["nightcore"],
-        &["type", "beat"],
-        &["reproduction"],
-        &["cover"],
-        &["parody"],
-        &["remix"],
-        &["rmx"],
-    ];
-    PHRASES
-        .iter()
-        .any(|phrase| words.windows(phrase.len()).any(|window| window == *phrase))
+    JUNK_PHRASES.iter().any(|phrase| {
+        keep(phrase) && words.windows(phrase.len()).any(|window| window == *phrase)
+    })
 }
 
 fn is_edition_token(token: &str) -> bool {
@@ -1264,9 +1279,8 @@ fn without_parens(title: &str) -> String {
 /// Words outside parentheses are the song. A subtitle in parentheses is not a
 /// different song. Words that are the title itself still have to be in the query.
 fn is_this_song(query: &str, title: &str, artist: &str) -> bool {
-    let title_norm = normalize_match_text(title);
     let artist_norm = normalize_match_text(artist);
-    if has_junk_marker(&title_norm) || has_junk_marker(&artist_norm) {
+    if has_unasked_junk(query, title) || has_unasked_junk(query, artist) {
         return false;
     }
     let cleaned = normalize_match_text(&song_title_text(title));
@@ -3523,6 +3537,21 @@ mod tests {
                 .0
                 .is_none()
         );
+    }
+
+    #[test]
+    fn cover_me_keeps_the_real_title() {
+        assert!(is_this_song("cover me", "Cover Me", "Bruce Springsteen"));
+        assert!(!is_this_song(
+            "tate mcrae housewife",
+            "Housewife (Karaoke Version)",
+            "karaoke SESH"
+        ));
+        assert!(!is_this_song(
+            "cover me",
+            "Cover Me (Karaoke Version)",
+            "karaoke SESH"
+        ));
     }
 
     #[test]

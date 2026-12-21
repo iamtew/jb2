@@ -110,7 +110,7 @@ Fix order:
 1. [GET mutations skip Origin](#get-mutations-skip-origin) (landed)
 2. [Missing WebView2 runtime](#missing-webview2-runtime) (landed)
 3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams) (landed)
-4. [Junk words reject real titles](#junk-words-reject-real-titles)
+4. [Junk words reject real titles](#junk-words-reject-real-titles) (landed)
 5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids)
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length)
@@ -183,15 +183,9 @@ Rejected. Do not bring these back:
 
 ### Junk words reject real titles
 
-[`is_this_song`](src/ytm/parse.rs) returns false when [`has_junk_marker`](src/ytm/parse.rs) finds `cover`, `remix`, `karaoke`, `tribute`, `instrumental`, `parody`, and the rest as whole words in the title or artist. That fires even when the query is that title. `!sr cover me` cannot match Springsteen *Cover Me*. An artist named with one of those words never passes. An official remix title is dropped before scoring.
+Landed 2026-12-21. [`is_this_song`](src/ytm/parse.rs) ignores a junk phrase when every word of it is already in the query. `cover me` keeps *Cover Me*. A karaoke SESH row still loses. Score weights are unchanged.
 
-Ignore a junk phrase when every word of it is already in the query, or only treat `cover` / `remix` as junk when they sit in a parenthetical or after `-`, not as the title itself. Karaoke stand-in artists still lose. Do not retune +15/+5/−20.
-
-**Files:** [`src/ytm/parse.rs`](src/ytm/parse.rs) (`has_junk_marker`, `is_this_song`). Not [`search_decision`](src/ytm/parse.rs) weights. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Beside the existing karaoke tests: query `cover me` keeps title `Cover Me`. A karaoke SESH row still loses. Do not run `hot100_mixed_search_picks_the_chart_artist`.
-
-**Done when:** Cover Me matches, a karaoke stand-in still loses, and `cargo test` is warning-clean.
+**Checked:** `cover_me_keeps_the_real_title`, `karaoke_does_not_beat_the_song`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
