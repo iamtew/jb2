@@ -572,6 +572,8 @@ impl Hub {
             if g.queue.is_empty() {
                 g.index = None;
                 pause_end(&mut g);
+                // A retarget still resolving must not reload the row we just dropped.
+                g.generation = g.generation.wrapping_add(1);
                 drop(g);
                 self.emit_song();
                 self.changed();
@@ -890,6 +892,8 @@ impl Hub {
             if n < 0 || n as usize >= g.queue.len() {
                 if delta > 0 {
                     pause_end(&mut g);
+                    // A retarget still resolving must not reload the row we just left.
+                    g.generation = g.generation.wrapping_add(1);
                     drop(g);
                     self.emit_song();
                 }
@@ -1903,6 +1907,7 @@ mod tests {
         assert_eq!(now["paused"], true);
         assert_eq!(now["videoId"], "a");
         assert!(hub.is_silent());
+        assert!(hub.inner.lock().expect("player").generation > 1);
     }
 
     #[test]
