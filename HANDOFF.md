@@ -140,7 +140,7 @@ Fix order:
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp) (landed)
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
 33. [Overlay reduced motion](#overlay-reduced-motion) (landed)
-34. [Search thumb inline onerror](#search-thumb-inline-onerror)
+34. [Search thumb inline onerror](#search-thumb-inline-onerror) (landed)
 35. [Search combobox a11y](#search-combobox-a11y)
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
 37. [cargo test workflow](#cargo-test-workflow)
@@ -528,15 +528,7 @@ Rejected. Do not bring these back:
 
 ### Search thumb inline onerror
 
-Search hits in [`webroot/admin/app.js`](webroot/admin/app.js) use `onerror="this.remove()"` on the thumb. `src` is escaped. Inline handlers are still the wrong shape.
-
-Use `addEventListener` after the row exists, or drop the handler.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js). Bump `app.js?v=`.
-
-**Tests:** none.
-
-**Done when:** search thumbs have no inline `onerror`.
+Landed 2026-12-21. Search hit thumbs drop a failed image with `addEventListener('error')`. No inline `onerror`.
 
 Rejected. Do not bring these back:
 

@@ -4398,7 +4398,7 @@ function renderPageSearch() {
       : '';
     const thumb = searchThumbUrl(item);
     const art = thumb
-      ? `<img src="${escapeHtml(thumb)}" alt="" onerror="this.remove()">`
+      ? `<img src="${escapeHtml(thumb)}" alt="">`
       : icon('search');
     const actions = song
       ? `<div class="search-hit__actions">
@@ -4415,6 +4415,9 @@ function renderPageSearch() {
       </div>
     </div>`;
   }).join('');
+  pageSearchList.querySelectorAll('.search-hit__art img').forEach((img) => {
+    img.addEventListener('error', () => img.remove());
+  });
 }
 
 async function runPageSearch(query) {
