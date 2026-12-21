@@ -419,6 +419,11 @@ impl Hub {
         }
     }
 
+    #[cfg(test)]
+    pub fn stored_audio_quality(&self) -> String {
+        self.inner.lock().expect("player").audio_quality.clone()
+    }
+
     /// Stored preset for the next track. Does not reopen the stream that is playing.
     pub fn set_audio_quality(&self, stored: &str) {
         let next = crate::config::normalize_audio_quality(stored).to_string();

@@ -123,7 +123,7 @@ Fix order:
 14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams) (landed)
 15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab) (landed)
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub) (landed)
-17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality)
+17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality) (landed)
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing)
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels)
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded)
@@ -335,15 +335,9 @@ Rejected. Do not bring these back:
 
 ### Config import does not apply audio quality
 
-[`config_save`](src/server.rs) clamps High to Normal when the session is not Premium, then calls `set_audio_quality` and `set_speaker_device` when those keys are in the patch. [`config_import`](src/server.rs) applies speaker device and skips quality. A JB2 dump with `audioQuality: high` can persist High while unsigned, and the player itag until restart may stay old.
+Landed 2026-12-21. Import uses the same High clamp as Save, then `set_audio_quality` and `set_speaker_device` when those keys are in the dump. Unsigned High still stores Normal.
 
-Share one after-write helper: twitch bump, speaker, quality, overlay, viz. Import uses the same High clamp as Save.
-
-**Files:** [`src/server.rs`](src/server.rs) (`config_save`, `config_import`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. An import that sets `audioQuality` updates the player ceiling the same way Save does. Unsigned High still stores Normal.
-
-**Done when:** import and Save apply the same speaker and quality side effects.
+**Checked:** `import_applies_audio_quality_like_save` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

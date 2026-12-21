@@ -1166,18 +1166,7 @@ Transfer-Encoding: chunked\r\n\
                 return Dispatch::Json(200, Envelope::fail(format!("failed to decode config: {e}")))
             }
         };
-        // High is a Premium stream. A free or signed-out save stores Normal.
-        if ytplay::session::snapshot().premium != Some(true) {
-            if let Some(obj) = parsed.as_object_mut() {
-                if obj
-                    .get("audioQuality")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|s| s.eq_ignore_ascii_case("high"))
-                {
-                    obj.insert("audioQuality".into(), json!("normal"));
-                }
-            }
-        }
+        clamp_high_quality(&mut parsed);
         // Speaker before sqlite. A config patch that includes the level must
         // not wait on the write for the sound to move.
         let patch_volume = parsed.get("internalVolume").and_then(|v| v.as_i64());
@@ -1212,25 +1201,30 @@ Transfer-Encoding: chunked\r\n\
             let _ = self.publish_overlay(saved.overlay_layout.clone(), false);
         }
         self.sync_audio(&saved, &parsed);
-        if parsed.get("audioQuality").is_some() {
-            self.player.set_audio_quality(&saved.audio_quality);
-        }
-        if parsed.get("speakerDevice").is_some() {
-            self.player.set_speaker_device(&saved.speaker_device);
-        }
+        self.apply_saved_player(&saved, &parsed);
         Dispatch::Json(
             200,
             Envelope::ok_msg("config saved", config::public_json(&saved)),
         )
     }
 
+    fn apply_saved_player(&self, saved: &Config, parsed: &Value) {
+        if parsed.get("audioQuality").is_some() {
+            self.player.set_audio_quality(&saved.audio_quality);
+        }
+        if parsed.get("speakerDevice").is_some() {
+            self.player.set_speaker_device(&saved.speaker_device);
+        }
+    }
+
     fn config_import(&self, body: &[u8]) -> Dispatch {
-        let parsed: Value = match serde_json::from_slice(body) {
+        let mut parsed: Value = match serde_json::from_slice(body) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(200, Envelope::fail(format!("failed to decode import: {e}")))
             }
         };
+        clamp_high_quality(&mut parsed);
         let source = match config::detect_import(&parsed) {
             Ok(s) => s,
             Err(e) => return Dispatch::Json(200, Envelope::fail(e)),
@@ -1257,9 +1251,7 @@ Transfer-Encoding: chunked\r\n\
             let _ = self.publish_overlay(saved.overlay_layout.clone(), false);
         }
         self.sync_audio(&saved, &parsed);
-        if parsed.get("speakerDevice").is_some() {
-            self.player.set_speaker_device(&saved.speaker_device);
-        }
+        self.apply_saved_player(&saved, &parsed);
         let mut data = config::public_json(&saved);
         if let Some(obj) = data.as_object_mut() {
             obj.insert("source".into(), json!(source.as_str()));
@@ -2283,6 +2275,21 @@ fn search_limit(query: &[(String, String)]) -> usize {
     {
         None => 8,
         Some(raw) => raw.parse::<usize>().unwrap_or(8).clamp(1, 40),
+    }
+}
+
+/// High is a Premium stream. A free or signed-out save or import stores Normal.
+fn clamp_high_quality(parsed: &mut Value) {
+    if ytplay::session::snapshot().premium != Some(true) {
+        if let Some(obj) = parsed.as_object_mut() {
+            if obj
+                .get("audioQuality")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("high"))
+            {
+                obj.insert("audioQuality".into(), json!("normal"));
+            }
+        }
     }
 }
 
@@ -3571,6 +3578,36 @@ mod tests {
         assert!(!origin_allowed("https://evil.example", "localhost:42420"));
         assert!(!origin_allowed("http://localhost:42421", "localhost:42420"));
         assert!(!origin_allowed("null", "localhost:42420"));
+    }
+
+    #[test]
+    fn import_applies_audio_quality_like_save() {
+        use crate::config::Store;
+        use crate::server::App;
+        use std::path::PathBuf;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-import-quality-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        app.player.set_audio_quality("low");
+        let body = br#"{"blacklist":["Rick Astley"],"audioQuality":"high","speakerDevice":""}"#;
+        let env = match app.config_import(body) {
+            crate::server::Dispatch::Json(_, env) => env,
+            _ => panic!("import json"),
+        };
+        assert_eq!(env.exit_code, 0, "{:?}", env.message);
+        let saved = app.store.get().expect("saved");
+        assert_eq!(saved.audio_quality, "normal");
+        assert_eq!(app.player.stored_audio_quality(), "normal");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
