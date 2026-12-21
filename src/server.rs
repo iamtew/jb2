@@ -2138,7 +2138,7 @@ Transfer-Encoding: chunked\r\n\
         let idle = self.player.current_video_id().is_empty();
         // One listener run for the whole playlist. A single enqueue still notifies itself.
         let _batch = self.player.queue_batch();
-        for (i, track) in lookup.tracks.iter().enumerate() {
+        for track in lookup.tracks.iter() {
             let id = track.video_id.trim();
             if id.is_empty() {
                 skipped += 1;
@@ -2165,7 +2165,9 @@ Transfer-Encoding: chunked\r\n\
             }
             let row =
                 ytplay::Track::from_ids(id, &track.title, &track.artist, track.duration).as_seed();
-            let now = idle && i == 0;
+            // First row that actually lands starts playback when nothing is current.
+            // A banned or blocked first row must not leave the idle player silent.
+            let now = idle && landed.is_empty();
             if self.player.enqueue(row, now).is_err() {
                 skipped += 1;
                 continue;
