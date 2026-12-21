@@ -60,14 +60,14 @@
 [data-theme="dark"] {
   --page-bg: #000000;
   --panel-bg: #000000;
-  --border: rgba(186, 214, 236, 0.22);
+  --border: rgba(186, 214, 236, 0.38);
   --text: #d4d0da;
   --muted: #8a8494;
   --cyan: #5ad4ff;
   --orange: #c86b98;
   --ink: #0a060c;
-  --control: #100c14;
-  --field: #000000;
+  --control: #16141a;
+  --field: #1a1a1a;
   --row: #000000;
   --wash-a: 0%;
   --wash-b: 0%;
@@ -2339,7 +2339,7 @@ select,
 input,
 button {
   font: inherit;
-  border: 1px solid rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
 }
