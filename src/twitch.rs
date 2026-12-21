@@ -1,4 +1,4 @@
-use crate::config::{Config, Store};
+use crate::config::{self, ChatVars, Config, Store};
 use crate::envelope::Envelope;
 use crate::events::EventBus;
 use crate::server::App;
@@ -689,19 +689,54 @@ fn cmd_worker(app: Arc<App>) {
 }
 
 fn mention(nick: &str) -> String {
-    let nick = nick.trim();
-    if nick.is_empty() {
-        String::new()
-    } else {
-        format!("@{nick} ")
-    }
+    config::chat_mention(nick)
 }
 
 fn jb_reply(nick: &str) -> String {
-    format!(
-        "{}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip",
-        mention(nick)
-    )
+    Config::default().fill_chat("jb", &{
+        let mut vars = ChatVars::default();
+        vars.user = nick.trim().to_string();
+        vars.mention = mention(nick);
+        vars
+    })
+}
+
+fn chat_sr_text(app: &App, env: &Envelope, nick: &str) -> String {
+    let cfg = app.store.get().unwrap_or_default();
+    let data = env.data.as_ref();
+    if env.exit_code == 0 {
+        let title = data
+            .and_then(|d| d.get("title"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let artist = data
+            .and_then(|d| d.get("artist"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let video_id = data
+            .and_then(|d| d.get("videoId"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let mut vars = ChatVars {
+            user: nick.trim().to_string(),
+            mention: mention(nick),
+            song: config::request_song_label(artist, title, video_id),
+            artist: artist.to_string(),
+            title: title.to_string(),
+            video_id: video_id.to_string(),
+            ..ChatVars::default()
+        };
+        if let (Some(pos), Some(wait)) = (
+            data.and_then(|d| d.get("position")).and_then(|v| v.as_u64()),
+            data.and_then(|d| d.get("wait")).and_then(|v| v.as_str()),
+        ) {
+            vars.position = pos.to_string();
+            vars.wait = wait.to_string();
+            return cfg.fill_chat("srAdded", &vars);
+        }
+        return cfg.fill_chat("srAddedNoPlace", &vars);
+    }
+    envelope_text(env.clone())
 }
 
 fn run_chat_command(
@@ -715,7 +750,7 @@ fn run_chat_command(
         "jb" => (jb_reply(nick), None, None, true),
         "sr" => {
             if args.is_empty() {
-                ("usage: !sr <song>".to_string(), None, None, false)
+                (app.fill_chat_line("srUsage", &ChatVars::default()), None, None, false)
             } else {
                 let env = app.song_request(args, false, nick, false).envelope();
                 let ok = env.exit_code == 0;
@@ -725,10 +760,7 @@ fn run_chat_command(
                     .and_then(|d| d.get("searchTrace"))
                     .cloned();
                 let preview = sr_preview(args, &env);
-                let mut text = envelope_text(env);
-                if ok {
-                    text = format!("{}{text}", mention(nick));
-                }
+                let text = chat_sr_text(app, &env, nick);
                 (text, preview, trace, ok)
             }
         }
@@ -742,28 +774,55 @@ fn run_chat_command(
             let ok = env.exit_code == 0;
             (envelope_text(env), None, None, ok)
         }
-        "when" => (
-            format!("{}{}", mention(nick), app.when_line(nick)),
-            None,
-            None,
-            true,
-        ),
+        "when" => (app.when_line(nick), None, None, true),
         "wrongsong" => match app.remove_own_request(nick) {
-            Ok(track) => (
-                format!("{}removed {} from the queue.", mention(nick), track.label()),
+            Ok(track) => {
+                let mut vars = app.chat_reply_vars(nick);
+                vars.song = track.label();
+                vars.artist = track.artist;
+                vars.title = track.title;
+                vars.video_id = track.video_id;
+                (app.fill_chat_line("wrongsongRemoved", &vars), None, None, true)
+            }
+            Err(e) if e == "you have no song waiting." => (
+                app.fill_chat_line("noSongWaiting", &app.chat_reply_vars(nick)),
                 None,
                 None,
-                true,
+                false,
             ),
-            Err(e) => (format!("{}{e}", mention(nick)), None, None, false),
+            Err(e) => {
+                let mut vars = app.chat_reply_vars(nick);
+                vars.error = e;
+                (app.fill_chat_line("skipError", &vars), None, None, false)
+            }
         },
         "skip" => {
             if !staff {
-                (format!("{}mods only.", mention(nick)), None, None, false)
+                (
+                    app.fill_chat_line("skipMods", &app.chat_reply_vars(nick)),
+                    None,
+                    None,
+                    false,
+                )
             } else {
                 match app.chat_skip() {
-                    Ok(()) => (format!("{}skipped.", mention(nick)), None, None, true),
-                    Err(e) => (format!("{}{e}", mention(nick)), None, None, false),
+                    Ok(()) => (
+                        app.fill_chat_line("skipOk", &app.chat_reply_vars(nick)),
+                        None,
+                        None,
+                        true,
+                    ),
+                    Err(e) if e == "nothing is playing." => (
+                        app.fill_chat_line("skipNothing", &app.chat_reply_vars(nick)),
+                        None,
+                        None,
+                        false,
+                    ),
+                    Err(e) => {
+                        let mut vars = app.chat_reply_vars(nick);
+                        vars.error = e;
+                        (app.fill_chat_line("skipError", &vars), None, None, false)
+                    }
                 }
             }
         }
@@ -1975,11 +2034,16 @@ mod tests {
             jb_reply("tew020"),
             "@tew020 Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip"
         );
+        let vars = ChatVars {
+            song: "Artist - Title".into(),
+            position: "3".into(),
+            wait: "4:20".into(),
+            mention: mention("user"),
+            user: "user".into(),
+            ..ChatVars::default()
+        };
         assert_eq!(
-            format!(
-                "{}Added to queue: Artist - Title. #3 in queue ~4:20 until play.",
-                mention("user")
-            ),
+            Config::default().fill_chat("srAdded", &vars),
             "@user Added to queue: Artist - Title. #3 in queue ~4:20 until play."
         );
     }

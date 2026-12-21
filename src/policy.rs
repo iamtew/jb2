@@ -1,12 +1,37 @@
 use crate::config::Config;
 use serde_json::Value;
 
-pub fn check_content(
+/// Why a request failed the blacklist or duration gate. Chat fills a template from this.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContentBlock {
+    Blacklist(String),
+    DurationUnknown,
+    DurationTooLong { duration: i32, max_duration: i32 },
+}
+
+impl ContentBlock {
+    pub fn default_message(&self) -> String {
+        match self {
+            Self::Blacklist(entry) => {
+                format!("request blocked by blacklist entry \"{entry}\"")
+            }
+            Self::DurationUnknown => {
+                "request blocked because song duration could not be verified".into()
+            }
+            Self::DurationTooLong {
+                duration,
+                max_duration,
+            } => format!("request blocked because duration {duration} exceeds maxDuration {max_duration}"),
+        }
+    }
+}
+
+pub fn content_block(
     cfg: &Config,
     duration_seconds: i32,
     require_duration: bool,
     candidates: &[&str],
-) -> Result<(), String> {
+) -> Option<ContentBlock> {
     for candidate in candidates {
         let trimmed = candidate.trim();
         if trimmed.is_empty() {
@@ -17,29 +42,41 @@ pub fn check_content(
             if trimmed.eq_ignore_ascii_case(entry_trim)
                 || trimmed.to_lowercase().contains(&entry_trim.to_lowercase())
             {
-                return Err(format!("request blocked by blacklist entry \"{entry}\""));
+                return Some(ContentBlock::Blacklist(entry.to_string()));
             }
         }
     }
     if require_duration {
         if duration_seconds <= 0 {
-            return Err("request blocked because song duration could not be verified".into());
+            return Some(ContentBlock::DurationUnknown);
         }
         if duration_seconds > cfg.max_duration {
-            return Err(format!(
-                "request blocked because duration {duration_seconds} exceeds maxDuration {}",
-                cfg.max_duration
-            ));
+            return Some(ContentBlock::DurationTooLong {
+                duration: duration_seconds,
+                max_duration: cfg.max_duration,
+            });
         }
-        return Ok(());
+        return None;
     }
     if duration_seconds > cfg.max_duration {
-        return Err(format!(
-            "request blocked because duration {duration_seconds} exceeds maxDuration {}",
-            cfg.max_duration
-        ));
+        return Some(ContentBlock::DurationTooLong {
+            duration: duration_seconds,
+            max_duration: cfg.max_duration,
+        });
     }
-    Ok(())
+    None
+}
+
+pub fn check_content(
+    cfg: &Config,
+    duration_seconds: i32,
+    require_duration: bool,
+    candidates: &[&str],
+) -> Result<(), String> {
+    match content_block(cfg, duration_seconds, require_duration, candidates) {
+        Some(block) => Err(block.default_message()),
+        None => Ok(()),
+    }
 }
 
 pub fn video_banned(cfg: &Config, video_id: &str) -> bool {
