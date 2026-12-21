@@ -206,15 +206,29 @@ pub fn post_innertube_browse(browse_id: &str) -> Result<Value, String> {
 }
 
 pub fn post_innertube_browse_with(browse_id: &str, params: Option<&str>) -> Result<Value, String> {
-    let body = innertube_browse_body(browse_id, params);
-    let resp = ureq::post(INNERTUBE_BROWSE)
-        .set("Content-Type", "application/json")
-        .set("User-Agent", INNERTUBE_UA)
-        .set("Origin", "https://music.youtube.com")
-        .set("X-Goog-Api-Format-Version", "2")
-        .timeout(Duration::from_secs(15))
-        .send_json(body)
-        .map_err(|e| e.to_string())?;
+    post_innertube_browse_body(innertube_browse_body(browse_id, params))
+}
+
+/// Next playlist page. Same signed POST as browse, continuation instead of `browseId`.
+pub fn post_innertube_browse_continuation(continuation: &str) -> Result<Value, String> {
+    let mut body = innertube_browse_body("", None);
+    if let Some(obj) = body.as_object_mut() {
+        obj.remove("browseId");
+        obj.insert("continuation".into(), json!(continuation));
+    }
+    post_innertube_browse_body(body)
+}
+
+fn post_innertube_browse_body(body: Value) -> Result<Value, String> {
+    let resp = crate::ytplay::session::attach_innertube(
+        ureq::post(INNERTUBE_BROWSE)
+            .set("Content-Type", "application/json")
+            .set("User-Agent", INNERTUBE_UA)
+            .set("X-Goog-Api-Format-Version", "2")
+            .timeout(Duration::from_secs(15)),
+    )
+    .send_json(body)
+    .map_err(|e| e.to_string())?;
     if resp.status() >= 400 {
         let status = resp.status();
         let text = resp.into_string().unwrap_or_default();
@@ -228,15 +242,22 @@ pub fn post_innertube_browse_with(browse_id: &str, params: Option<&str>) -> Resu
 }
 
 fn innertube_browse_body(browse_id: &str, params: Option<&str>) -> Value {
-    let mut body = json!({
-        "context": {
-            "client": {
+    // Homepage client when the Music page parse stored one. Player stays gl=US.
+    let (client, user) = crate::ytplay::innertube::homepage_browse_context().unwrap_or_else(|| {
+        (
+            json!({
                 "clientName": "WEB_REMIX",
                 "clientVersion": innertube_client_version(),
                 "hl": "en",
                 "gl": "US"
-            },
-            "user": {}
+            }),
+            json!({}),
+        )
+    });
+    let mut body = json!({
+        "context": {
+            "client": client,
+            "user": user
         },
         "browseId": browse_id
     });
@@ -258,6 +279,34 @@ fn lookup_playlist_via_innertube(playlist_id: &str) -> Result<PlaylistLookup, St
         return Err(format!(
             "innertube returned no tracks for playlist \"{playlist_id}\""
         ));
+    }
+    let mut token = playlist_continuation_token(&payload);
+    let mut seen_tokens = std::collections::HashSet::new();
+    while let Some(next) = token {
+        if !seen_tokens.insert(next.clone()) {
+            break;
+        }
+        let Ok(more) = post_innertube_browse_continuation(&next) else {
+            break;
+        };
+        let Some(page) = parse_playlist_payload(playlist_id, &more) else {
+            break;
+        };
+        let before = lookup.tracks.len();
+        let mut seen: std::collections::HashSet<String> = lookup
+            .tracks
+            .iter()
+            .map(|t| t.video_id.to_lowercase())
+            .collect();
+        for track in page.tracks {
+            if seen.insert(track.video_id.to_lowercase()) {
+                lookup.tracks.push(track);
+            }
+        }
+        if lookup.tracks.len() == before {
+            break;
+        }
+        token = playlist_continuation_token(&more);
     }
     if lookup.name.trim().eq_ignore_ascii_case(playlist_id) {
         if let Some(album_id) = extract_album_browse_id(&payload) {

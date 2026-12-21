@@ -18,6 +18,23 @@ const CLIENT_VER: &str = "1.20250409.01.00";
 const JS_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// Cipher page patches this export. A body without it is not the player script.
 const PLAYER_JS_EXPORT: &str = "})(_yt_player)";
+/// Homepage `client` and `user` for browse. Search keeps its own copy on Innertube.
+static BROWSE_CTX: Mutex<Option<(Value, Value)>> = Mutex::new(None);
+
+/// Stored homepage client and user. None until the Music page parse succeeds.
+pub(crate) fn homepage_browse_context() -> Option<(Value, Value)> {
+    BROWSE_CTX.lock().ok().and_then(|slot| slot.clone())
+}
+
+fn store_browse_context(ctx: &Value) {
+    let Some(client) = ctx.get("client").cloned() else {
+        return;
+    };
+    let user = ctx.get("user").cloned().unwrap_or_else(|| json!({}));
+    if let Ok(mut slot) = BROWSE_CTX.lock() {
+        *slot = Some((client, user));
+    }
+}
 pub const UA_WEB: &str = crate::ytm::INNERTUBE_UA;
 const UA_ANDROID_YT: &str = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip";
 const UA_ANDROID_VR: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
@@ -425,6 +442,7 @@ impl Innertube {
         }
         // Search posts this even when the script GET fails. Do not log the token or the key.
         if let Some(ctx) = homepage_search_context(&text) {
+            store_browse_context(&ctx);
             if let Ok(mut slot) = self.page_ctx.lock() {
                 *slot = Some(ctx);
                 crate::log("search: homepage context");

@@ -115,7 +115,7 @@ Fix order:
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock) (landed)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length) (landed)
 8. [Continuation token is untyped](#continuation-token-is-untyped) (landed)
-9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (youtu.be landed; private lists and paging wait)
+9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (landed)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies) (landed)
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads) (landed)
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap) (landed)
@@ -242,11 +242,9 @@ Rejected. Do not bring these back:
 
 ### Seed browse is unsigned and first page only
 
-Landed 2026-12-21 for `youtu.be`. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be` as well as `youtube.com` and `music.youtube.com`. [`docs/md/seed.md`](docs/md/seed.md) says lookup is the first browse page of a public list.
+Landed 2026-12-21. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be`. Browse posts stored cookies and SAPISIDHASH, and the homepage `client` when that parse stored one. [`lookup_playlist_by_id`](src/ytm/mod.rs) follows the playlist-shelf continuation until the last page. Search browse keeps its 100-song cap. The player client is unchanged.
 
-Still open, Meat Bag call: [`lookup_playlist_by_id`](src/ytm/mod.rs) calls [`post_innertube_browse`](src/ytm/mod.rs) with no cookies, so private and liked playlists fail. Long playlists stop at the first browse page. If private lists are wanted, reuse the stored homepage client and cookies for browse. Continuation only if full long lists are wanted. Do not put this context on the player.
-
-**Checked:** `youtu_be_list_is_the_playlist_id` and `cargo test` warning-clean.
+**Checked:** `playlist_continuation_is_the_shelf_token`, `youtu_be_list_is_the_playlist_id`, and `cargo test` warning-clean. Live check still owed: a private or liked list, and a playlist longer than one browse page.
 
 Rejected. Do not bring these back:
 

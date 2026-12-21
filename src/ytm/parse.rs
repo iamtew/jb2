@@ -896,6 +896,37 @@ fn query_is_title_prefix(query: &str, title: &str) -> bool {
 /// posting it returned the library shelf. A command token counts when `request`
 /// is `CONTINUATION_REQUEST_TYPE_SEARCH`, or when the command sits on a results
 /// shelf and has no request type.
+/// Next playlist page. Search tokens stay on [`continuation_token`].
+pub fn playlist_continuation_token(payload: &Value) -> Option<String> {
+    let mut token = None;
+    walk_values(payload, &mut |value| {
+        if token.is_some() {
+            return;
+        }
+        let Some(shelf) = nested_map(value, "musicPlaylistShelfRenderer")
+            .or_else(|| nested_map(value, "musicPlaylistShelfContinuation"))
+        else {
+            return;
+        };
+        if let Some(found) = shelf
+            .get("continuations")
+            .and_then(|c| c.as_array())
+            .and_then(|rows| rows.first())
+            .and_then(|row| text_token(row.get("nextContinuationData"), "continuation"))
+        {
+            token = Some(found);
+            return;
+        }
+        if let Some(cmd) = shelf
+            .pointer("/continuations/0/nextContinuationData/continuationCommand")
+            .or_else(|| shelf.get("continuationCommand"))
+        {
+            token = text_token(Some(cmd), "token");
+        }
+    });
+    token
+}
+
 pub fn continuation_token(payload: &Value) -> Option<String> {
     let mut next_page = None;
     let mut command = None;
@@ -2168,14 +2199,16 @@ fn extract_song_metadata(payload: &Value) -> (String, String) {
     (title, artist)
 }
 
-/// Tracks on `musicPlaylistShelfRenderer.contents` only. None when that shelf is absent.
+/// Tracks on the playlist shelf or its continuation. None when neither is present.
 fn collect_playlist_shelf_entries(payload: &Value) -> Option<Vec<QueueEntrySummary>> {
     let mut shelf = None;
     walk_values(payload, &mut |value| {
         if shelf.is_some() {
             return;
         }
-        if let Some(found) = nested_map(value, "musicPlaylistShelfRenderer") {
+        if let Some(found) = nested_map(value, "musicPlaylistShelfRenderer")
+            .or_else(|| nested_map(value, "musicPlaylistShelfContinuation"))
+        {
             shelf = Some(found.clone());
         }
     });
@@ -2719,6 +2752,34 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["vidA", "vidB"]
         );
+        assert!(playlist_continuation_token(&payload).is_none());
+    }
+
+    #[test]
+    fn playlist_continuation_is_the_shelf_token() {
+        let payload = json!({
+            "musicPlaylistShelfRenderer": {
+                "contents": [list_item("vidA", "Track A", "Artist A")],
+                "continuations": [{
+                    "nextContinuationData": { "continuation": "page-2" }
+                }]
+            },
+            "reloadContinuationData": { "continuation": "library" }
+        });
+        assert_eq!(
+            playlist_continuation_token(&payload).as_deref(),
+            Some("page-2")
+        );
+        let more = json!({
+            "continuationContents": {
+                "musicPlaylistShelfContinuation": {
+                    "contents": [list_item("vidB", "Track B", "Artist B")]
+                }
+            }
+        });
+        let lookup = parse_playlist_payload("PL1", &more).expect("page 2");
+        assert_eq!(lookup.tracks[0].video_id, "vidB");
+        assert!(playlist_continuation_token(&more).is_none());
     }
 
     #[test]
