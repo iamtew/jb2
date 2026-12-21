@@ -2697,10 +2697,6 @@ function wsMaySetPaused(paused) {
   return false;
 }
 
-function isNowPlayingSocketOpen() {
-  return window.__jukeboksSocket?.readyState === WebSocket.OPEN;
-}
-
 // One follow-up read: track change, or a drag still in progress.
 function scheduleQueueRefreshFromWS(delayMs = 800) {
   window.clearTimeout(queueRefreshDebounceTimer);
@@ -2780,7 +2776,8 @@ function escapeHtml(value) {
 }
 
 function refreshPlaybackFromProxyIfNeeded() {
-  if (!isNowPlayingSocketOpen()) {
+  // LiveSource OPEN and EventSource OPEN are both 1. Song comes from the stream.
+  if (!adminEvents || adminEvents.readyState !== 1) {
     refreshNowPlayingFromProxy();
   }
 }

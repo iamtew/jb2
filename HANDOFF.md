@@ -124,7 +124,7 @@ Fix order:
 15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab) (landed)
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub) (landed)
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality) (landed)
-18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing)
+18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing) (landed)
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels)
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded)
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview)
@@ -345,15 +345,9 @@ Rejected. Do not bring these back:
 
 ### Control Panel focus always GETs now-playing
 
-[`isNowPlayingSocketOpen`](webroot/admin/app.js) reads `window.__jukeboksSocket`, which is never set. [`refreshPlaybackFromProxyIfNeeded`](webroot/admin/app.js) therefore always GETs `/cmd/ytmd/song/get`. Focus and unhide call [`snapshotAdminLive`](webroot/admin/app.js), which uses that helper, even while `adminEvents` is OPEN. [`docs/md/admin.md`](docs/md/admin.md) says leftover poll GETs are omitted and song comes from `event: song`.
+Landed 2026-12-21. [`refreshPlaybackFromProxyIfNeeded`](webroot/admin/app.js) treats `adminEvents.readyState === 1` as live and skips the song GET. A closed stream still GETs. The unused `__jukeboksSocket` helper is gone.
 
-Treat `adminEvents.readyState === OPEN` (LiveSource OPEN is 1) as live. Drop the socket helper. Keep GET for a closed stream and for reconnect.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`isNowPlayingSocketOpen`, `refreshPlaybackFromProxyIfNeeded`, `snapshotAdminLive`). Bump `app.js?v=`. [`docs/md/admin.md`](docs/md/admin.md) if the poll sentence needs to match. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No admin JS test file. Live check: focus the Control Panel with the event stream open, and the request log does not grow a song GET.
-
-**Done when:** an open event stream does not GET now-playing on focus, and a closed stream still does.
+**Checked:** `cargo test` warning-clean. Live check: focus the Control Panel with the event stream open, and the request log does not grow a song GET.
 
 Rejected. Do not bring these back:
 
