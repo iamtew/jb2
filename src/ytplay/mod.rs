@@ -1073,6 +1073,8 @@ impl Hub {
             } else {
                 g.loading = false;
                 g.paused = true;
+                // Play retries only when nothing is loaded and no seek is pending.
+                g.seek_pos = None;
                 g.last_error = err.to_string();
                 clear_stream(&mut g);
                 // The claim left the previous decoder playing. Do not resume it under this row.
@@ -2320,6 +2322,26 @@ mod tests {
         assert!(hub.inner.lock().expect("player").seek_pos.is_none());
         hub.seek_at(12.0, Some(4)).expect("current");
         assert_eq!(hub.inner.lock().expect("player").seek_pos, Some(12.0));
+    }
+
+    #[test]
+    fn fail_play_clears_seek_target() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.queue.push(Track::from_ids("a", "A", "", 90));
+            g.index = Some(0);
+            g.generation = 2;
+            g.loading = true;
+            g.paused = false;
+            g.seek_pos = Some(18.0);
+        }
+        hub.fail_play(2, "speaker output: no device");
+        let g = hub.inner.lock().expect("player");
+        assert!(!g.loading);
+        assert!(g.paused);
+        assert!(g.seek_pos.is_none());
+        assert_eq!(g.last_error, "speaker output: no device");
     }
 
     #[test]
