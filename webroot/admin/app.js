@@ -2619,7 +2619,8 @@ function startAdminEvents() {
     } else {
       refreshChatCmdsPill();
     }
-    if (activeAdminPage() === 'commands') loadCommandsPanel();
+    // A config save also emits commands. Reloading the panel would wipe
+    // unsaved cooldown and Chat replies edits.
   });
   onAdminEvent('cmdHistory', (data) => {
     if (activeAdminPage() !== 'commands') return;
