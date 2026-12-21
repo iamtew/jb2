@@ -1662,7 +1662,9 @@ function cmdCooldownFieldsDirty() {
   if (!cmdCooldownRows || !loadedCmdCooldowns) return false;
   return [...cmdCooldownRows.querySelectorAll('input[data-cmd]')].some((input) => {
     const n = Number.parseInt(input.value, 10);
-    const shown = Number.isFinite(n) ? Math.max(0, n) : 0;
+    // Compare the typed number. Clamping here hid -1 when the saved value was 0,
+    // so the bar never offered Save.
+    const shown = Number.isFinite(n) ? n : 0;
     return shown !== cmdCooldownValue(loadedCmdCooldowns, input.dataset.cmd, input.dataset.field);
   });
 }
