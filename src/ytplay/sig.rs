@@ -83,6 +83,7 @@ pub fn env_missing_runtime(err: &str) -> bool {
 }
 
 /// Cipher unwrap can run. False while the hidden page is down or not loaded.
+#[cfg(test)]
 pub fn cipher_ready() -> bool {
     CIPHER_READY.load(Ordering::SeqCst)
 }
