@@ -52,7 +52,7 @@ Control Panel → Chat is the live Twitch chat window. The page calls that conne
 
 ![Commands](../img/admin-commands.png)
 
-Control Panel → Commands lists the chat commands accepted since JB2 started, until restart. A songrequest that picked a song shows that song’s thumbnail on the History card. YouTube and Spotify links keep their link cards. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. That fold stays title, artist, and id. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
+Control Panel → Commands lists the chat commands accepted since JB2 started, until restart. When a song is added, the History card shows that song's thumbnail. YouTube and Spotify links keep their link cards. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. That fold stays title, artist, and id. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
 
 Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. The unsaved-changes bar writes them to the settings file, `jb2.sqlite`, next to the program. The Commands checkbox for chat commands is a draft until that Save. The dock pill still turns chat commands on or off at once.
 
