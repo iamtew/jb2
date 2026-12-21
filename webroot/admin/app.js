@@ -1903,6 +1903,9 @@ async function initVolumePill() {
 }
 
 function commandsDirty() {
+  // Boot paints zeros and shipped reply defaults. Those are not the saved
+  // draft yet, so the bar stays down until the panel load lands.
+  if (!loadedCmdCooldowns || !loadedChatMessages) return false;
   return cmdCooldownFieldsDirty() || chatReplyFieldsDirty() || chatCmdsCheckboxDirty();
 }
 
@@ -1928,6 +1931,9 @@ function commandsDraft() {
 }
 
 async function saveCommandsDraft() {
+  if (!loadedCmdCooldowns || !loadedChatMessages) {
+    throw new Error('Commands are still loading');
+  }
   const draft = commandsDraft();
   const response = await fetch('/api/config', {
     method: 'POST',
@@ -4670,6 +4676,9 @@ renderChatReplyGroups();
 loadSettings();
 refreshChatCmdsPill();
 fillCmdCooldownRows({});
+// The empty map is only a first paint. Mark it unloaded so a Save cannot
+// write those zeros over the stored cooldowns.
+loadedCmdCooldowns = null;
 refreshNowPlayingFromProxy();
 refreshQueueFromProxy();
 loadYoutubePanel();
