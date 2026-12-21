@@ -47,7 +47,7 @@ pub fn start() -> Result<(), String> {
         server,
         worker: Some(worker),
     });
-    crate::log(format!("listening on http://127.0.0.1:{port}"));
+    crate::log(format!("listening on {bind}:{port}"));
     Ok(())
 }
 
@@ -82,5 +82,17 @@ pub fn stored_config() -> crate::config::Config {
 fn listen(bind: &str, port: u16) -> Result<(TcpListener, u16), String> {
     TcpListener::bind(format!("{bind}:{port}"))
         .map(|l| (l, port))
-        .map_err(|_| format!("port {port} is already in use"))
+        .map_err(|e| format!("cannot bind {bind}:{port}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bad_bind_is_not_port_in_use() {
+        let err = listen("not-an-ip", 42420).unwrap_err();
+        assert!(err.contains("cannot bind not-an-ip:42420"));
+        assert!(!err.contains("already in use"));
+    }
 }

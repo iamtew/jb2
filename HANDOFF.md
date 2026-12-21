@@ -135,7 +135,7 @@ Fix order:
 26. [Skip staff is badges only](#skip-staff-is-badges-only) (landed)
 27. [LAN Overlay URL](#lan-overlay-url)
 28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
-29. [Bind error and listen log](#bind-error-and-listen-log)
+29. [Bind error and listen log](#bind-error-and-listen-log) (landed)
 30. [Handler thread cap](#handler-thread-cap)
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp)
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
@@ -475,15 +475,9 @@ Rejected. Do not bring these back:
 
 ### Bind error and listen log
 
-[`listen`](src/httpctl.rs) maps every bind failure to `port {port} is already in use`. A bad `-bind` looks like a taken port. The listen log always prints `http://127.0.0.1:{port}` even when bind is `0.0.0.0`.
+Landed 2026-12-21. [`listen`](src/httpctl.rs) reports `cannot bind {bind}:{port}` plus the OS error. The listen log names the requested bind. [`docs/md/running.md`](docs/md/running.md) says a bad `-bind` is not a taken port. Default bind stays `0.0.0.0`. Tray URLs stay `127.0.0.1`.
 
-Include the OS error from `TcpListener::bind`. Log the bind address that was requested.
-
-**Files:** [`src/httpctl.rs`](src/httpctl.rs). [`docs/md/running.md`](docs/md/running.md) if the quit-right-away sentence should mention a bad bind.
-
-**Tests:** `cargo test` warning-clean.
-
-**Done when:** a bad bind is not reported as port in use, and the listen log names the bind.
+**Checked:** `bad_bind_is_not_port_in_use` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

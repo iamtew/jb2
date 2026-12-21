@@ -12,9 +12,9 @@ If Defender quarantined the program: open Windows Security → Virus & threat pr
 
 ## If JB2 quits right away
 
-JB2 stops if its port is already taken, or if `webroot` is not a folder.
+JB2 stops if its port is already taken, if `-bind` is not an address this PC can use, or if `webroot` is not a folder.
 
-The port is the number in addresses like `http://localhost:42420/`. `localhost` means this PC. The usual cause is a second copy of JB2 already running. Quit that copy from the tray, then start JB2 again.
+The port is the number in addresses like `http://localhost:42420/`. `localhost` means this PC. The usual cause is a second copy of JB2 already running. Quit that copy from the tray, then start JB2 again. A bad `-bind` is not a taken port; the log names the bind and the OS error.
 
 `webroot` is the folder of pages that shipped with JB2 (Control Panel, Overlay, and the rest). It has to sit next to `jb2.exe`. If you moved only the program, move the folder back beside it.
 
