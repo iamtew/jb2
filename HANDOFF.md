@@ -139,7 +139,7 @@ Fix order:
 30. [Handler thread cap](#handler-thread-cap) (landed)
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp) (landed)
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
-33. [Overlay reduced motion](#overlay-reduced-motion)
+33. [Overlay reduced motion](#overlay-reduced-motion) (landed)
 34. [Search thumb inline onerror](#search-thumb-inline-onerror)
 35. [Search combobox a11y](#search-combobox-a11y)
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests)
@@ -520,15 +520,7 @@ Rejected. Do not bring these back:
 
 ### Overlay reduced motion
 
-[`viz.js`](webroot/overlay/viz.js) and [`fx.js`](webroot/overlay/fx.js) read `prefers-reduced-motion`. Overlay marquee and glow in [`webroot/overlay/style.css`](webroot/overlay/style.css) do not. Stage preview keeps the 8s marquee and glow.
-
-Disable those animations under `prefers-reduced-motion: reduce`. Leave OBS default motion as-is when the media query is off.
-
-**Files:** [`webroot/overlay/style.css`](webroot/overlay/style.css). Bump `style.css?v=`.
-
-**Tests:** none.
-
-**Done when:** reduced motion stops marquee and glow on Overlay and Stage preview.
+Landed 2026-12-21. Under `prefers-reduced-motion: reduce`, overlay marquee and glow stop. OBS default motion stays when that query is off. Overlay and Stage load `style.css?v=20261221a`.
 
 Rejected. Do not bring these back:
 

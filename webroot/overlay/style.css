@@ -1005,3 +1005,16 @@ body.dev .dev-checkerboard {
     background: linear-gradient(var(--seek-dir, to right), #ffe08a, #8a4b08);
     box-shadow: 0 0 8px #e0a030;
 }
+
+/* OBS default motion stays when this query is off. */
+@media (prefers-reduced-motion: reduce) {
+    #songInfo.is-glowing[data-theme] {
+        animation: none;
+    }
+
+    #artist.is-marquee .overlay-marquee-track,
+    #title.is-marquee .overlay-marquee-track,
+    #album.is-marquee .overlay-marquee-track {
+        animation: none;
+    }
+}
