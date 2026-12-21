@@ -242,7 +242,7 @@ Rejected. Do not bring these back:
 
 ### Seed browse is unsigned and first page only
 
-Landed 2026-12-21. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be`. Browse posts stored cookies and SAPISIDHASH, and the homepage `client` when that parse stored one. [`lookup_playlist_by_id`](src/ytm/mod.rs) follows the playlist-shelf continuation until the last page. Search browse keeps its 100-song cap. The player client is unchanged.
+Landed 2026-12-21. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be`. Browse posts stored cookies and SAPISIDHASH, and the homepage `client` when that parse stored one. [`lookup_playlist_by_id`](src/ytm/mod.rs) follows the playlist-shelf continuation until the last page. A continuation POST that fails is an error, not a short list. Search browse keeps its 100-song cap. The player client is unchanged.
 
 **Checked:** `playlist_continuation_is_the_shelf_token`, `youtu_be_list_is_the_playlist_id`, and `cargo test` warning-clean. Live check still owed: a private or liked list, and a playlist longer than one browse page.
 

@@ -280,9 +280,9 @@ fn lookup_playlist_via_innertube(playlist_id: &str) -> Result<PlaylistLookup, St
         if !seen_tokens.insert(next.clone()) {
             break;
         }
-        let Ok(more) = post_innertube_browse_continuation(&next) else {
-            break;
-        };
+        let more = post_innertube_browse_continuation(&next).map_err(|e| {
+            format!("playlist continuation failed for \"{playlist_id}\": {e}")
+        })?;
         let Some(page) = parse_playlist_payload(playlist_id, &more) else {
             break;
         };
