@@ -56,6 +56,8 @@ Control Panel → Commands lists the chat commands accepted since JB2 started, w
 
 Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Save writes them to the settings file, `jb2.sqlite`, next to the program. The global on/off switch is the same one as the dock pill.
 
+**Chat replies** is the fold under Cooldowns. It lists every canned line the bot speaks, grouped by command plus Announce. The placeholder list sits on that fold, and each group names the tokens it fills. Reset puts one field back to the shipped default. Save replies writes `chatMessages`. A blank field saves as the default.
+
 ## Twitch
 
 ![Twitch page before login](../img/admin-twitch.png)
@@ -86,7 +88,7 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Play when silent** (`playWhenSilent`) is stored in `jb2.sqlite`, default on. On starts a song request if nothing is playing. Off leaves it in the queue until you press play. **Play now** on a suggestion row still starts it right away. It does not start a queue restored after restart. See [Requests](requests.md).
 
-**Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts. Seed filler stays quiet. The same video does not announce twice, and pressing play on a restored row stays quiet.
+**Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts. The wording is on Commands → Chat replies. Seed filler stays quiet. The same video does not announce twice, and pressing play on a restored row stays quiet.
 
 Max song duration, queue caps, the blacklist, banned video ids, output, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
 

@@ -40,6 +40,8 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 The word after `!` ignores case. Aliases of one command share its cooldown. A command on cooldown, or while chat commands are off, gets no reply.
 
+Control Panel → Commands → **Chat replies** holds every canned line the bot speaks. The placeholder list is on that fold. Each field has Reset, which puts that line back to the shipped default. Save replies writes `chatMessages` in `jb2.sqlite`. Until you edit a line, chat hears the defaults below.
+
 `!jb` / `!jukeboks` replies `@nick Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip`.
 
 `!sr` / `!songrequest <song>` queues a song and stores that viewer's display name. A missing song name replies `usage: !sr <song>`. A hit replies `@nick Added to queue: Artist - Title. #N in queue ~m:ss until play.` What the text can be, and the caps and blocks, are in [Requests](requests.md).
@@ -50,17 +52,17 @@ The word after `!` ignores case. Aliases of one command share its cooldown. A co
 
 `!w` / `!when` says when that viewer's next waiting song plays: `@nick #N in queue ~m:ss until play. Artist - Title`. If that song is the one playing, `@nick your song is playing now: Artist - Title.` Otherwise `@nick you have no song waiting.`
 
-`!ws` / `!wrongsong` removes that viewer's latest request that has not started. It does not remove the song that is playing. `@nick removed Artist - Title from the queue.` or `@nick you have no song waiting.` The name match ignores case.
+`!ws` / `!wrongsong` removes that viewer's latest request that has not started. It does not remove the song that is playing. `@nick removed Artist - Title from the queue.` or `@nick you have no song waiting.` That empty line is the same Chat replies field as `!when`. The name match ignores case.
 
 `!sk` / `!skip` is the same as Next on the dock. Mods and the broadcaster only. VIP is not enough. `@nick skipped.`, `@nick mods only.`, or `@nick nothing is playing.`
 
-Announce now playing is a setting, not a command. It stays off until Settings turns it on. One chat line when a request starts: `Now playing: Artist - Title`, plus ` (requested by Name)` when someone asked. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
+Announce now playing is a setting, not a command. It stays off until Settings turns it on. One chat line when a request starts: `Now playing: Artist - Title`, plus ` (requested by Name)` when someone asked. The wording is on Commands → Chat replies. Seed filler does not announce. The queue is saved in `jb2.sqlite` and comes back paused after a restart.
 
 ![Commands](../img/admin-commands.png)
 
-This is Control Panel → Commands: cooldowns, and the log of commands accepted since JB2 started.
+This is Control Panel → Commands: cooldowns, chat replies, and the log of commands accepted since JB2 started.
 
-They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the cooldown table until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why.
+They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. **Chat replies** on the same page edits the canned lines, with the placeholder list on that fold. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the reply fields until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why.
 
 ## Streamer.bot
 

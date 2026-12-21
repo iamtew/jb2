@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261221a" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261221c" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -372,6 +372,33 @@
               <button id="saveCmdCooldowns" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save cooldowns</button>
             </div>
             <p id="cmdFeedback" class="muted"></p>
+          </details>
+          <details class="settings-block cmd-fold">
+            <summary>Chat replies</summary>
+            <p class="muted">These are the lines the bot speaks. Reset puts one field back to the shipped default. Save replies writes them.</p>
+            <p class="muted">Placeholders. A token with no value on that line fills as empty. Unknown <code>{…}</code> stays as typed.</p>
+            <ul class="chat-placeholder-list muted">
+              <li><code>{user}</code> — Twitch display name (<code>Alice</code>)</li>
+              <li><code>{mention}</code> — <code>@Alice </code> with the trailing space, or empty when there is no name</li>
+              <li><code>{song}</code> — <code>Artist - Title</code>, else title, else video id</li>
+              <li><code>{artist}</code> — artist</li>
+              <li><code>{title}</code> — title</li>
+              <li><code>{videoId}</code> — YouTube video id</li>
+              <li><code>{query}</code> — the request text the viewer typed</li>
+              <li><code>{position}</code> — queue place from the current track (<code>3</code>)</li>
+              <li><code>{wait}</code> — time until play (<code>4:20</code>)</li>
+              <li><code>{count}</code> — how many rows are in the queue</li>
+              <li><code>{max}</code> — max waiting songs per viewer</li>
+              <li><code>{duration}</code> — song length in seconds</li>
+              <li><code>{maxDuration}</code> — max song duration in seconds</li>
+              <li><code>{entry}</code> — the blacklist entry that blocked the request</li>
+              <li><code>{error}</code> — the underlying failure text</li>
+            </ul>
+            <div id="chatReplyGroups"></div>
+            <div class="url-row">
+              <button id="saveChatReplies" type="button"><svg class="icon" data-icon="device-floppy" aria-hidden="true"></svg>Save replies</button>
+            </div>
+            <p id="chatReplyFeedback" class="muted"></p>
           </details>
           <div class="settings-block cmd-history-block">
             <h4>History</h4>
@@ -739,7 +766,7 @@
     <script src="/vendor/pixi.min.js"></script>
     <script src="/live.js?v=20261221e"></script>
     <script src="/admin/metal.js?v=20261215f"></script>
-    <script src="/admin/app.js?v=20261221d"></script>
+    <script src="/admin/app.js?v=20261221f"></script>
     <script src="/update.js"></script>
   </body>
 </html>

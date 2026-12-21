@@ -1229,6 +1229,51 @@ body {
   width: 5.5rem;
 }
 
+.chat-placeholder-list {
+  margin: 0 0 12px;
+  padding-left: 1.2rem;
+}
+
+.chat-placeholder-list li {
+  margin: 0 0 4px;
+}
+
+.chat-reply-group {
+  margin: 0 0 14px;
+}
+
+.chat-reply-group h4 {
+  margin: 0 0 4px;
+}
+
+.chat-reply-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 6px;
+}
+
+.chat-reply-row label {
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.chat-reply-row input {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .chat-reply-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .chat-reply-row label {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The cooldown table can be taller than the window. The page scrolls;
    history keeps a floor so it is not clipped under the table. */
 .page-commands.active {

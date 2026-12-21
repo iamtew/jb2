@@ -36,6 +36,96 @@ const CHAT_COMMAND_ROWS = [
   { id: 'jb', aliases: '!jb / !jukeboks' },
 ];
 
+const CHAT_REPLY_GROUPS = [
+  {
+    title: 'Announce',
+    uses: '{song} {user} {artist} {title} {videoId}',
+    rows: [
+      { key: 'announce', label: 'Now playing', fallback: 'Now playing: {song}' },
+      { key: 'announceRequested', label: 'Now playing, requested', fallback: 'Now playing: {song} (requested by {user})' },
+    ],
+  },
+  {
+    title: '!jb',
+    uses: '{user} {mention}',
+    rows: [
+      { key: 'jb', label: 'Help', fallback: '{mention}Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip' },
+    ],
+  },
+  {
+    title: '!sr',
+    uses: '{user} {mention} {song} {artist} {title} {videoId} {query} {position} {wait} {max} {duration} {maxDuration} {entry} {error}',
+    rows: [
+      { key: 'srUsage', label: 'Usage', fallback: 'usage: !sr <song>' },
+      { key: 'srAdded', label: 'Added', fallback: '{mention}Added to queue: {song}. #{position} in queue ~{wait} until play.' },
+      { key: 'srAddedNoPlace', label: 'Added, no place', fallback: '{mention}Added to queue: {song}.' },
+      { key: 'srAlready', label: 'Already in queue', fallback: 'Song already in queue: {title} — {artist}.' },
+      { key: 'srAlreadyTitle', label: 'Already, title only', fallback: 'Song already in queue: {title}.' },
+      { key: 'srAlreadyBare', label: 'Already, no title', fallback: 'Song already in queue.' },
+      { key: 'srNoMatch', label: 'No match', fallback: 'no close enough match on YouTube Music for "{query}"' },
+      { key: 'srQueueFull', label: 'Queue full', fallback: 'queue is full' },
+      { key: 'srUserCap', label: 'Viewer cap', fallback: 'you already have {max} songs waiting' },
+      { key: 'srBlacklist', label: 'Blacklist', fallback: 'request blocked by blacklist entry "{entry}"' },
+      { key: 'srDurationUnknown', label: 'Duration unknown', fallback: 'request blocked because song duration could not be verified' },
+      { key: 'srDurationMax', label: 'Too long', fallback: 'request blocked because duration {duration} exceeds maxDuration {maxDuration}' },
+      { key: 'srBannedId', label: 'Banned video id', fallback: 'request blocked by banned video id' },
+      { key: 'srBadVideo', label: 'Not a Music song', fallback: 'bad video: not playable on YouTube Music' },
+      { key: 'srBadUrl', label: 'Bad URL', fallback: 'unsupported or invalid YouTube URL' },
+      { key: 'srSpotifyMiss', label: 'Spotify miss', fallback: 'sound wasn\'t found on YouTube Music' },
+      { key: 'srSpotifyMissTitle', label: 'Spotify miss, title', fallback: 'sound wasn\'t found on YouTube Music: {title}' },
+      { key: 'srSpotifyMissSong', label: 'Spotify miss, song', fallback: 'sound wasn\'t found on YouTube Music: {title} — {artist}' },
+      { key: 'srNextPage', label: 'Next page failed', fallback: 'next page failed: {error}' },
+      { key: 'srSpotifyResolve', label: 'Spotify lookup failed', fallback: 'failed to resolve Spotify track: {error}' },
+      { key: 'srInputLong', label: 'Input too long', fallback: 'input too long' },
+      { key: 'srError', label: 'Other error', fallback: '{error}' },
+    ],
+  },
+  {
+    title: '!q',
+    uses: '{count}',
+    rows: [
+      { key: 'qCount', label: 'Queue count', fallback: '{count} in queue' },
+      { key: 'qEmpty', label: 'Empty queue', fallback: 'Queue unavailable. No queue items were returned by the player.' },
+    ],
+  },
+  {
+    title: '!si',
+    uses: '{song} {artist} {title} {videoId}',
+    rows: [
+      { key: 'siOk', label: 'Now playing', fallback: 'ok' },
+      { key: 'siUnavailable', label: 'Nothing playing', fallback: 'Song unavailable. No current track information was returned by the player.' },
+    ],
+  },
+  {
+    title: '!when',
+    uses: '{user} {mention} {song} {artist} {title} {position} {wait}',
+    rows: [
+      { key: 'whenWaiting', label: 'Waiting', fallback: '{mention}#{position} in queue ~{wait} until play. {song}' },
+      { key: 'whenStill', label: 'Still in queue', fallback: '{mention}{song} is still in the queue.' },
+      { key: 'whenPlaying', label: 'Playing now', fallback: '{mention}your song is playing now: {song}.' },
+      { key: 'noSongWaiting', label: 'No song waiting', fallback: '{mention}you have no song waiting.' },
+    ],
+  },
+  {
+    title: '!wrongsong',
+    uses: '{user} {mention} {song} {artist} {title}',
+    note: 'No song waiting is the same field as !when.',
+    rows: [
+      { key: 'wrongsongRemoved', label: 'Removed', fallback: '{mention}removed {song} from the queue.' },
+    ],
+  },
+  {
+    title: '!skip',
+    uses: '{user} {mention} {error}',
+    rows: [
+      { key: 'skipOk', label: 'Skipped', fallback: '{mention}skipped.' },
+      { key: 'skipMods', label: 'Mods only', fallback: '{mention}mods only.' },
+      { key: 'skipNothing', label: 'Nothing playing', fallback: '{mention}nothing is playing.' },
+      { key: 'skipError', label: 'Skip error', fallback: '{mention}{error}' },
+    ],
+  },
+];
+
 const select = document.getElementById('commandSelect');
 const output = document.getElementById('commandOutput');
 const argInput = document.getElementById('argInput');
@@ -177,6 +267,9 @@ const chatCmdsEnabled = document.getElementById('chatCmdsEnabled');
 const cmdCooldownRows = document.getElementById('cmdCooldownRows');
 const saveCmdCooldowns = document.getElementById('saveCmdCooldowns');
 const cmdFeedback = document.getElementById('cmdFeedback');
+const chatReplyGroups = document.getElementById('chatReplyGroups');
+const saveChatReplies = document.getElementById('saveChatReplies');
+const chatReplyFeedback = document.getElementById('chatReplyFeedback');
 const cmdHistoryLog = document.getElementById('cmdHistoryLog');
 const importFileInput = document.getElementById('importFileInput');
 const importConfigButton = document.getElementById('importConfigButton');
@@ -1442,6 +1535,47 @@ function renderCmdHistory(entries) {
   }).join('');
 }
 
+function chatReplyFallback(key) {
+  for (const group of CHAT_REPLY_GROUPS) {
+    const row = group.rows.find((item) => item.key === key);
+    if (row) return row.fallback;
+  }
+  return '';
+}
+
+function renderChatReplyGroups() {
+  if (!chatReplyGroups) return;
+  chatReplyGroups.innerHTML = CHAT_REPLY_GROUPS.map((group) => {
+    const uses = group.uses.split(' ').map((tok) => `<code>${escapeHtml(tok)}</code>`).join(' ');
+    const note = group.note ? `<p class="muted">${escapeHtml(group.note)}</p>` : '';
+    const rows = group.rows.map((row) => `<div class="chat-reply-row">
+      <label for="chatReply-${row.key}">${escapeHtml(row.label)}</label>
+      <input id="chatReply-${row.key}" type="text" data-chat-reply="${row.key}" maxlength="500" value="${escapeHtml(row.fallback)}" />
+      <button type="button" data-chat-reset="${row.key}" aria-label="Reset ${escapeHtml(row.label)}">Reset</button>
+    </div>`).join('');
+    return `<div class="chat-reply-group">
+      <h4>${escapeHtml(group.title)}</h4>
+      <p class="muted">Uses: ${uses}</p>
+      ${note}
+      ${rows}
+    </div>`;
+  }).join('');
+}
+
+function fillChatReplyFields(map) {
+  if (!chatReplyGroups) return;
+  const src = map || {};
+  chatReplyGroups.querySelectorAll('input[data-chat-reply]').forEach((input) => {
+    const key = input.dataset.chatReply;
+    const stored = typeof src[key] === 'string' ? src[key] : '';
+    input.value = stored.trim() ? stored : chatReplyFallback(key);
+  });
+}
+
+function setChatReplyFeedback(text) {
+  if (chatReplyFeedback) chatReplyFeedback.textContent = text;
+}
+
 function fillCmdCooldownRows(map) {
   if (!cmdCooldownRows) return;
   const src = map || {};
@@ -1470,6 +1604,7 @@ async function loadCommandsPanel() {
       throw new Error(cfg.message || 'Unable to load commands');
     }
     fillCmdCooldownRows(cfg.data?.twitchCommands);
+    fillChatReplyFields(cfg.data?.chatMessages);
     if (enRes.ok && en.exitCode === 0) {
       setChatCmdsUi(!!en.data?.enabled);
     } else {
@@ -1683,6 +1818,40 @@ if (chatCmdsEnabled) {
     } catch (err) {
       chatCmdsEnabled.checked = !chatCmdsEnabled.checked;
       setCmdFeedback(err.message);
+    }
+  });
+}
+
+if (chatReplyGroups) {
+  chatReplyGroups.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-chat-reset]');
+    if (!button) return;
+    const key = button.dataset.chatReset;
+    const input = chatReplyGroups.querySelector(`input[data-chat-reply="${key}"]`);
+    if (input) input.value = chatReplyFallback(key);
+  });
+}
+
+if (saveChatReplies) {
+  saveChatReplies.addEventListener('click', async () => {
+    const chatMessages = {};
+    chatReplyGroups?.querySelectorAll('input[data-chat-reply]').forEach((input) => {
+      chatMessages[input.dataset.chatReply] = input.value;
+    });
+    try {
+      const response = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatMessages }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.exitCode !== 0) {
+        throw new Error(payload.message || 'Unable to save replies');
+      }
+      fillChatReplyFields(payload.data?.chatMessages);
+      setChatReplyFeedback('Saved.');
+    } catch (err) {
+      setChatReplyFeedback(err.message);
     }
   });
 }
@@ -4296,6 +4465,7 @@ progressBar.addEventListener('change', async () => {
 });
 
 renderCommands();
+renderChatReplyGroups();
 loadSettings();
 refreshChatCmdsPill();
 fillCmdCooldownRows({});
