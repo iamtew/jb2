@@ -144,7 +144,7 @@ Fix order:
 35. [Search combobox a11y](#search-combobox-a11y) (landed)
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
 37. [cargo test workflow](#cargo-test-workflow) (landed)
-38. [Dead leftovers](#dead-leftovers)
+38. [Dead leftovers](#dead-leftovers) (landed)
 39. [Owed live checks](#owed-live-checks)
 
 Notes, not work, unless Meat Bag asks: chat FIFO drop-newest past 32 (already `ponytail:`), `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`.
@@ -542,15 +542,9 @@ Rejected. Do not bring these back:
 
 ### Dead leftovers
 
-[`route_for_path`](src/ytm/mod.rs) compares `command == "/queue/{index}"`. A real path has a number, not that literal. [`build_song_request_response`](src/ytm/parse.rs) is called from production with `{}` and `None`; place and ETA are `request_place_parts`. [`playback_idle`](src/ytm/parse.rs) and the YTMD wait helpers look like leftovers. `internalPlayer` is always true on load and save.
+Landed 2026-12-21. Grep showed [`playback_idle`](src/ytm/parse.rs) and the test-only helpers it used (`song_clock_at_zero`, `parse_current_song`, `song_elapsed_seconds`, `queue_item_video_ids`) had no production caller. Those and their tests are gone. [`resolve_upstream_method`](src/ytm/mod.rs) no longer matches the literal `/queue/{index}`; live paths are `/cmd/ytmd/queue/{n}/patch` and `/delete`. [`build_song_request_response`](src/ytm/parse.rs) stays. `internalPlayer` stays on load, save, and `GET /api/ytmd`. Stage still reads `vizX`. No YTMD wait helpers were left to delete.
 
-Delete only after a caller grep. Keep viz `vizX/Y/W/H` migration and `GET /api/ytmd` `accessToken` until a client grep says they are unused.
-
-**Files:** [`src/ytm/mod.rs`](src/ytm/mod.rs), [`src/ytm/parse.rs`](src/ytm/parse.rs), [`src/config.rs`](src/config.rs) only for dead code that grep proves unused.
-
-**Tests:** `cargo test` warning-clean.
-
-**Done when:** the unused helpers named above are gone or the grep shows a live caller.
+**Checked:** `cargo test` warning-clean, 234 passed, 1 ignored.
 
 Rejected. Do not bring these back:
 

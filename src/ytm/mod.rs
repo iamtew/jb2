@@ -56,12 +56,6 @@ pub fn resolve_upstream_method(request_method: &str, path: &str) -> String {
             return method;
         }
     }
-    if command == "/queue/{index}" || command == "/queue/index" {
-        if request_method.eq_ignore_ascii_case("GET") {
-            return "PATCH".into();
-        }
-        return request_method.to_string();
-    }
     match command.as_str() {
         "/play" | "/pause" | "/toggle-play" | "/previous" | "/next" | "/seek-to" | "/go-back"
         | "/go-forward" | "/toggle-mute" | "/switch-repeat" | "/like" | "/dislike" | "/volume"
