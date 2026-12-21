@@ -183,20 +183,32 @@ pub fn save_rows(rows: &[CookieRow]) -> Result<(), String> {
     }
     let text = write_netscape(rows);
     let cookie = cookie_header_from(rows);
+    let mut refresh = true;
     {
         let mut slot = SLOT.lock().expect("youtube session");
         let s = slot
             .as_mut()
             .ok_or_else(|| "youtube session path not set".to_string())?;
-        fs::write(&s.path, text).map_err(|e| format!("youtube cookies: {e}"))?;
-        s.cookie = cookie;
-        s.account.clear();
-        s.handle.clear();
-        s.email.clear();
-        s.photo.clear();
-        s.premium = None;
+        // Same Cookie header: leave the file and the session card alone.
+        // Refresh only when identity is still empty.
+        if !s.cookie.is_empty() && s.cookie == cookie {
+            refresh = s.account.is_empty()
+                && s.handle.is_empty()
+                && s.email.is_empty()
+                && s.premium.is_none();
+        } else {
+            fs::write(&s.path, text).map_err(|e| format!("youtube cookies: {e}"))?;
+            s.cookie = cookie;
+            s.account.clear();
+            s.handle.clear();
+            s.email.clear();
+            s.photo.clear();
+            s.premium = None;
+        }
     }
-    refresh_account();
+    if refresh {
+        refresh_account();
+    }
     Ok(())
 }
 
@@ -711,6 +723,28 @@ mod tests {
         assert!(!path.exists());
         clear_forget_webview();
         assert!(!take_forget_webview());
+        // Same Cookie header must not clear the session card. This stays in
+        // the logout test so two binders do not share SLOT at once.
+        bind(path.clone());
+        let keep = vec![CookieRow {
+            domain: ".youtube.com".into(),
+            path: "/".into(),
+            secure: true,
+            expires: 0,
+            name: "SAPISID".into(),
+            value: "keep-card".into(),
+        }];
+        save_rows(&keep).expect("first save");
+        {
+            let mut slot = SLOT.lock().expect("youtube session");
+            let s = slot.as_mut().expect("slot");
+            s.account = "Channel".into();
+            s.handle = "@channel".into();
+        }
+        save_rows(&keep).expect("same cookies");
+        let snap = snapshot();
+        assert_eq!(snap.account, "Channel");
+        assert_eq!(snap.handle, "@channel");
         let _ = fs::remove_dir_all(&dir);
     }
 }

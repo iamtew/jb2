@@ -116,7 +116,7 @@ Fix order:
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length) (landed)
 8. [Continuation token is untyped](#continuation-token-is-untyped) (landed)
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (youtu.be landed; private lists and paging wait)
-10. [Login poll rewrites cookies](#login-poll-rewrites-cookies)
+10. [Login poll rewrites cookies](#login-poll-rewrites-cookies) (landed)
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads)
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap)
 13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140)
@@ -255,15 +255,9 @@ Rejected. Do not bring these back:
 
 ### Login poll rewrites cookies
 
-After SAPISID exists, the login window loop in [`login.rs`](src/ytplay/login.rs) calls [`save_rows`](src/ytplay/session.rs) every 700ms for as long as the window stays open. `save_rows` always writes `youtube.cookies`, clears account/handle/email/photo/premium, and calls [`refresh_account`](src/ytplay/session.rs) (`account_menu`, plus a TVHTML5 search). That is a disk rewrite and two InnerTube posts on a timer. The session card can go empty while identity parse races.
+Landed 2026-12-21. [`save_rows`](src/ytplay/session.rs) writes `youtube.cookies` and clears the session card only when the Cookie header changed. An unchanged header leaves identity in place, and refreshes the account only when that card is still empty. The login loop still polls until SAPISID exists, and a rotated cookie still saves.
 
-Call `save_rows` only when the Cookie header changed. Refresh the account once, or when identity is still empty. Keep polling until SAPISID exists. Do not stop writing if Google rotates cookies during that window.
-
-**Files:** [`src/ytplay/login.rs`](src/ytplay/login.rs) (poll loop). [`src/ytplay/session.rs`](src/ytplay/session.rs) (`save_rows`) if the change check lives there. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No test that opens WebView2. A unit check that an unchanged cookie header does not clear identity, if that check can live without the window.
-
-**Done when:** an open login window after SAPISID does not rewrite cookies and refresh the account every 700ms.
+**Checked:** `logout_deletes_cookie_file` keeps the session card when the Cookie header is unchanged, and `cargo test` is warning-clean.
 
 Rejected. Do not bring these back:
 
