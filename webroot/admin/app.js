@@ -2149,6 +2149,9 @@ function pageDirty() {
 
 function syncSaveBar() {
   const dirty = pageDirty();
+  // Undoing the edit, or a live value matching the draft, means the leave
+  // the user already asked for can go ahead.
+  if (!dirty && pendingLeavePage) followPendingPage();
   const blocking = dirty && Boolean(pendingLeavePage);
   if (!dirty) pendingLeavePage = null;
   if (settingsSaveScrim) settingsSaveScrim.hidden = !blocking;
