@@ -1231,16 +1231,28 @@ function applyYoutubePlayback(snap) {
 async function saveYoutubeDraft() {
   const gen = ++youtubeSwitchGen;
   const draft = youtubePlaybackDraft();
+  // Status paints the effective quality. Stored High or unset must stay put
+  // unless this Save actually changed the radio. A free account would
+  // otherwise rewrite High to Normal, and unset would become an explicit pick.
+  const body = {
+    internalMusicOnly: draft.internalMusicOnly,
+    allowOfficialVideo: draft.allowOfficialVideo,
+    allowUserVideo: draft.allowUserVideo,
+  };
+  if (!savedYoutubePlayback || draft.audioQuality !== savedYoutubePlayback.audioQuality) {
+    body.audioQuality = draft.audioQuality;
+  }
   const response = await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(draft),
+    body: JSON.stringify(body),
   });
   const payload = await response.json();
   if (!response.ok || payload.exitCode !== 0) {
     throw new Error(payload.message || 'Unable to save YouTube settings');
   }
   if (gen !== youtubeSwitchGen) return;
+  // Config JSON stores '' for unset. The radios use the effective choice.
   savedYoutubePlayback = {
     internalMusicOnly: typeof payload.data?.internalMusicOnly === 'boolean'
       ? payload.data.internalMusicOnly
@@ -1251,7 +1263,7 @@ async function saveYoutubeDraft() {
     allowUserVideo: typeof payload.data?.allowUserVideo === 'boolean'
       ? payload.data.allowUserVideo
       : draft.allowUserVideo,
-    audioQuality: String(payload.data?.audioQuality || draft.audioQuality),
+    audioQuality: draft.audioQuality,
   };
   applyYoutubePlayback(savedYoutubePlayback);
   setYoutubeFeedback('');
