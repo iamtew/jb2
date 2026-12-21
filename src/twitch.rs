@@ -872,6 +872,17 @@ fn sr_preview(args: &str, env: &Envelope) -> Option<Value> {
             }
         }
     }
+    // Free-text and Spotify picks have no watch URL. The envelope videoId is the chosen song.
+    if thumb.is_empty() {
+        if let Some(id) = data
+            .and_then(|d| d.get("videoId"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|id| id.len() == 11)
+        {
+            thumb = format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg");
+        }
+    }
     if title.is_empty() && artist.is_empty() && thumb.is_empty() && url.is_empty() {
         return None;
     }
@@ -1941,6 +1952,21 @@ mod tests {
             "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"
         );
         assert_eq!(p["title"], "Song");
+    }
+
+    #[test]
+    fn sr_preview_free_text_gets_thumb_from_video_id() {
+        let env = Envelope::ok_msg(
+            "Added to queue: Song — Artist.",
+            json!({"videoId": "dQw4w9WgXcQ", "title": "Song", "artist": "Artist"}),
+        );
+        let p = sr_preview("never gonna", &env).unwrap();
+        assert_eq!(
+            p["thumb"],
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"
+        );
+        assert_eq!(p["title"], "Song");
+        assert_eq!(p["url"], "");
     }
 
     #[test]
