@@ -4665,7 +4665,8 @@ async function finishProgressScrub() {
 
 progressBar.addEventListener('pointerup', finishProgressScrub);
 progressBar.addEventListener('pointercancel', cancelScrub);
-progressBar.addEventListener('lostpointercapture', cancelScrub);
+// lostpointercapture often follows pointerup. Cancel only on pointercancel,
+// or a completed drag restores the origin and never POSTs.
 // Capture can fail. A release outside the bar still has to finish or restore.
 document.addEventListener('pointerup', (event) => {
   if (!progressPointerDown || event.target === progressBar) return;

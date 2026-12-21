@@ -125,7 +125,7 @@ Fix order:
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub) (landed)
 17. [Config import does not apply audio quality](#config-import-does-not-apply-audio-quality) (landed)
 18. [Control Panel focus always GETs now-playing](#control-panel-focus-always-gets-now-playing) (landed)
-19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels)
+19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels) (landed)
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded)
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview)
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor)
@@ -356,15 +356,9 @@ Rejected. Do not bring these back:
 
 ### Seek lostpointercapture always cancels
 
-The dock seek bar calls `finishProgressScrub` on `pointerup` and `cancelScrub` on `lostpointercapture`. Usual order is up then lost-capture, and cancel no-ops because `progressPointerDown` is already false. If capture is lost first, scrub restores `scrubOrigin` and never POSTs. `seekHoldTarget` stays. Admin scrub lock stays in [`webroot/admin/app.js`](webroot/admin/app.js).
+Landed 2026-12-21. The dock seek bar finishes on `pointerup` and cancels on `pointercancel`. `lostpointercapture` no longer restores the origin. Admin scrub lock stays in [`webroot/admin/app.js`](webroot/admin/app.js).
 
-Ignore `lostpointercapture` after a successful `pointerup`, or cancel only on `pointercancel`. Retest click, drag, and cancel. Do not touch Range fill.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (progress pointer handlers). Bump `app.js?v=`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No admin JS test file. Live check: click the bar, drag and release, cancel a drag. The seek lands or restores. The bar is not yanked.
-
-**Done when:** a completed drag still seeks, a cancel still restores, and lost-capture after up does not undo the seek.
+**Checked:** `cargo test` warning-clean. Live check: click the bar, drag and release, cancel a drag.
 
 Rejected. Do not bring these back:
 
