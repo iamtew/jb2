@@ -214,7 +214,7 @@ pub fn extract_playlist_id(input: &str) -> Result<String, String> {
         host = h.to_string();
     }
     match host.as_str() {
-        "youtube.com" | "music.youtube.com" | "youtube-nocookie.com" => {
+        "youtube.com" | "music.youtube.com" | "youtube-nocookie.com" | "youtu.be" => {
             if let Some(id) = parsed
                 .query_pairs()
                 .find(|(k, _)| k == "list")
@@ -313,5 +313,19 @@ mod tests {
         assert!(
             canonical_spotify_track_url(&format!("https://open.spotify.com/album/{id}")).is_none()
         );
+    }
+
+    #[test]
+    fn youtu_be_list_is_the_playlist_id() {
+        assert_eq!(
+            extract_playlist_id("https://youtu.be/dQw4w9WgXcQ?list=PLabc123").as_deref(),
+            Ok("PLabc123")
+        );
+        assert_eq!(
+            extract_playlist_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc123")
+                .as_deref(),
+            Ok("PLabc123")
+        );
+        assert!(extract_playlist_id("https://youtu.be/dQw4w9WgXcQ").is_err());
     }
 }

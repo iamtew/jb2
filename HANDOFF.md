@@ -115,7 +115,7 @@ Fix order:
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock) (landed)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length) (landed)
 8. [Continuation token is untyped](#continuation-token-is-untyped) (landed)
-9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only)
+9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (youtu.be landed; private lists and paging wait)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies)
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads)
 12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap)
@@ -242,15 +242,11 @@ Rejected. Do not bring these back:
 
 ### Seed browse is unsigned and first page only
 
-[`lookup_playlist_by_id`](src/ytm/mod.rs) calls [`post_innertube_browse`](src/ytm/mod.rs): fabricated `clientVersion` `1.{YYYYMMDD}.01.00`, `gl=US`, no cookies, public key only. Search posts the signed homepage context. Private and liked playlists fail. Long playlists stop at the first browse page. [`search_browse`](src/ytm/parse.rs) also caps album/playlist rows at 100. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtube.com` and `music.youtube.com`, not on `youtu.be`.
+Landed 2026-12-21 for `youtu.be`. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be` as well as `youtube.com` and `music.youtube.com`. [`docs/md/seed.md`](docs/md/seed.md) says lookup is the first browse page of a public list.
 
-Smallest first: accept `list=` on `youtu.be`. Then, if Meat Bag wants private lists, reuse the stored homepage client and cookies for browse. Continuation only if full long lists are wanted. Do not put this context on the player.
+Still open, Meat Bag call: [`lookup_playlist_by_id`](src/ytm/mod.rs) calls [`post_innertube_browse`](src/ytm/mod.rs) with no cookies, so private and liked playlists fail. Long playlists stop at the first browse page. If private lists are wanted, reuse the stored homepage client and cookies for browse. Continuation only if full long lists are wanted. Do not put this context on the player.
 
-**Files:** [`src/videoid.rs`](src/videoid.rs) (`extract_playlist_id`). [`src/ytm/mod.rs`](src/ytm/mod.rs) (`post_innertube_browse`, `lookup_playlist_by_id`) only if cookies or paging land. [`docs/md/seed.md`](docs/md/seed.md) if the first-page limit stays. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A `youtu.be/...?list=PL…` URL yields that playlist id. No live YouTube GET in the test.
-
-**Done when:** a youtu.be playlist URL resolves. Private lists and full paging wait on the Meat Bag call named above.
+**Checked:** `youtu_be_list_is_the_playlist_id` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

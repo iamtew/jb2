@@ -1,6 +1,6 @@
 # Seed
 
-A seed playlist is filler. It keeps playback from running dry when nobody is requesting songs. Open Control Panel → Seed and paste a playlist URL or ID. JB2 stores the id, name, and track count on that playlist (`seedPlaylists` in the settings file, `jb2.sqlite`).
+A seed playlist is filler. It keeps playback from running dry when nobody is requesting songs. Open Control Panel → Seed and paste a playlist URL or ID, including a `youtu.be` link with `list=`. JB2 stores the id, name, and track count on that playlist (`seedPlaylists` in the settings file, `jb2.sqlite`). Lookup is the first browse page of a public list.
 
 ![Seed](../img/admin-seed.png)
 
