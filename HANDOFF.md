@@ -111,7 +111,7 @@ Fix order:
 2. [Missing WebView2 runtime](#missing-webview2-runtime) (landed)
 3. [Remove login leaves prepared streams](#remove-login-leaves-prepared-streams) (landed)
 4. [Junk words reject real titles](#junk-words-reject-real-titles) (landed)
-5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids)
+5. [Seed enqueue skips banned video ids](#seed-enqueue-skips-banned-video-ids) (landed)
 6. [HTTP skip delete move skip queue_lock](#http-skip-delete-move-skip-queue_lock)
 7. [maxDuration skipped when the row has no length](#maxduration-skipped-when-the-row-has-no-length)
 8. [Continuation token is untyped](#continuation-token-is-untyped)
@@ -196,15 +196,9 @@ Rejected. Do not bring these back:
 
 ### Seed enqueue skips banned video ids
 
-[`enqueue_seed_tracks`](src/server.rs) skips a seed row on blacklist or duration via [`policy::check_content`](src/policy.rs). It never calls [`policy::video_banned`](src/policy.rs). Chat `!sr` already checks banned ids after the lookup. A banned id that sits in a seed playlist still queues.
+Landed 2026-12-21. [`enqueue_seed_tracks`](src/server.rs) skips a seed row when [`policy::video_banned`](src/policy.rs) is true, and counts it with the other skipped rows. An unbanned seed track still lands.
 
-After the id is known, skip the row when `video_banned` is true. Count it with the other skipped seed rows.
-
-**Files:** [`src/server.rs`](src/server.rs) (`enqueue_seed_tracks`). Not the blacklist matcher. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A seed track whose id is in `bannedVideoIds` does not land. An unbanned seed track still lands.
-
-**Done when:** a banned id in a seed playlist is skipped, and `cargo test` is warning-clean.
+**Checked:** `seed_skips_a_banned_video_id` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

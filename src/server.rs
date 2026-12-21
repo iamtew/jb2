@@ -2140,6 +2140,10 @@ Transfer-Encoding: chunked\r\n\
                 skipped += 1;
                 continue;
             }
+            if policy::video_banned(cfg, id) {
+                skipped += 1;
+                continue;
+            }
             if policy::check_content(
                 cfg,
                 track.duration,
@@ -3301,6 +3305,61 @@ mod tests {
             .enqueue(Track::from_ids("dd", "D", "DD", 20), false)
             .expect("one");
         assert_eq!(app.queue_feed.lock().expect("feed").rev, 2);
+    }
+
+    #[test]
+    fn seed_skips_a_banned_video_id() {
+        use crate::config::Store;
+        use crate::server::App;
+        use crate::ytm::{PlaylistLookup, TrackLookup};
+        use std::path::PathBuf;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-seed-ban-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        app.player
+            .restore_queue(
+                r#"{"index":0,"items":[{"videoId":"have","title":"Have","artist":"H","duration":30,"kind":"seed","requester":""}]}"#,
+            )
+            .expect("restore");
+        let lookup = PlaylistLookup {
+            id: "PL".into(),
+            name: "Seed".into(),
+            tracks: vec![
+                TrackLookup {
+                    video_id: "banned1".into(),
+                    title: "Nope".into(),
+                    artist: "X".into(),
+                    duration: 30,
+                },
+                TrackLookup {
+                    video_id: "keep2".into(),
+                    title: "Yes".into(),
+                    artist: "Y".into(),
+                    duration: 40,
+                },
+            ],
+        };
+        let mut cfg = app.store.get().expect("cfg");
+        cfg.banned_video_ids = vec!["banned1".into()];
+        let add = app.enqueue_seed_tracks(&cfg, &lookup).expect("seed");
+        assert_eq!(add.landed, ["keep2".to_string()]);
+        assert_eq!(add.skipped, 1);
+        let ids: Vec<String> = app
+            .player
+            .queue_items()
+            .iter()
+            .filter_map(|row| row.get("videoId").and_then(|v| v.as_str()).map(str::to_string))
+            .collect();
+        assert_eq!(ids, ["have".to_string(), "keep2".to_string()]);
     }
 
     #[test]
