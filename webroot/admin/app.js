@@ -1746,6 +1746,7 @@ async function loadSettings() {
     }
     pendingSettingsPage = null;
     savedSettings = snapshotFromConfig(payload.data || {});
+    await fillSpeakerDevices(savedSettings.speakerDevice);
     applySettingsSnapshot(savedSettings);
     setSettingsFeedback('');
   } catch (err) {
@@ -1827,6 +1828,7 @@ function snapshotFromConfig(data) {
     bannedVideoIds: Array.isArray(data.bannedVideoIds) ? data.bannedVideoIds.filter(Boolean) : [],
     playWhenSilent: typeof data.playWhenSilent === 'boolean' ? data.playWhenSilent : true,
     announceNowPlaying: data.announceNowPlaying === true,
+    speakerDevice: typeof data.speakerDevice === 'string' ? data.speakerDevice.trim() : '',
   };
   for (const [key, fallback] of Object.entries(OPEN_ON_START)) {
     snap[key] = typeof data[key] === 'boolean' ? data[key] : fallback;
@@ -1843,6 +1845,7 @@ function settingsDraft() {
     bannedVideoIds: getBannedVideos().filter(Boolean),
     playWhenSilent: Boolean(document.getElementById('playWhenSilent')?.checked),
     announceNowPlaying: Boolean(document.getElementById('announceNowPlaying')?.checked),
+    speakerDevice: String(document.getElementById('speakerDevice')?.value || '').trim(),
   };
   for (const key of Object.keys(OPEN_ON_START)) {
     draft[key] = Boolean(document.getElementById(key)?.checked);
@@ -1855,6 +1858,7 @@ function sameSettings(a, b) {
   if (a.maxQueue !== b.maxQueue || a.maxPerUser !== b.maxPerUser) return false;
   if (a.playWhenSilent !== b.playWhenSilent) return false;
   if (a.announceNowPlaying !== b.announceNowPlaying) return false;
+  if ((a.speakerDevice || '') !== (b.speakerDevice || '')) return false;
   if (a.blacklist.join('\n') !== b.blacklist.join('\n')) return false;
   if ((a.bannedVideoIds || []).join('\n') !== (b.bannedVideoIds || []).join('\n')) return false;
   return Object.keys(OPEN_ON_START).every((key) => a[key] === b[key]);
@@ -1922,6 +1926,17 @@ function applySettingsSnapshot(snap) {
   if (playWhenSilent) playWhenSilent.checked = Boolean(snap.playWhenSilent);
   const announceNowPlaying = document.getElementById('announceNowPlaying');
   if (announceNowPlaying) announceNowPlaying.checked = Boolean(snap.announceNowPlaying);
+  const speakerDevice = document.getElementById('speakerDevice');
+  if (speakerDevice) {
+    const want = String(snap.speakerDevice || '');
+    if (want && ![...speakerDevice.options].some((option) => option.value === want)) {
+      const option = document.createElement('option');
+      option.value = want;
+      option.textContent = want;
+      speakerDevice.appendChild(option);
+    }
+    speakerDevice.value = want;
+  }
   syncSaveBar();
 }
 
@@ -1965,6 +1980,45 @@ maxQueueInput?.addEventListener('input', syncSaveBar);
 maxPerUserInput?.addEventListener('input', syncSaveBar);
 document.getElementById('playWhenSilent')?.addEventListener('change', syncSaveBar);
 document.getElementById('announceNowPlaying')?.addEventListener('change', syncSaveBar);
+document.getElementById('speakerDevice')?.addEventListener('change', syncSaveBar);
+
+async function fillSpeakerDevices(selected) {
+  const select = document.getElementById('speakerDevice');
+  if (!select) return;
+  const want = String(selected || '').trim();
+  let devices = [];
+  try {
+    const response = await fetch('/api/audio/devices');
+    const payload = await response.json();
+    if (response.ok && payload.exitCode === 0 && Array.isArray(payload.data?.devices)) {
+      devices = payload.data.devices;
+    }
+  } catch (_err) {
+    devices = [];
+  }
+  select.innerHTML = '';
+  const fallback = document.createElement('option');
+  fallback.value = '';
+  fallback.textContent = 'Windows default';
+  select.appendChild(fallback);
+  const seen = new Set(['']);
+  devices.forEach((device) => {
+    const name = String(device?.name || '').trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = device.default ? `${name} (Windows default)` : name;
+    select.appendChild(option);
+  });
+  if (want && !seen.has(want)) {
+    const option = document.createElement('option');
+    option.value = want;
+    option.textContent = want;
+    select.appendChild(option);
+  }
+  select.value = want;
+}
 
 async function saveSettingsDraft() {
   const draft = settingsDraft();

@@ -12,7 +12,7 @@
       } catch (e) {}
     </script>
     <link rel="icon" href="/img/jukeboks.png" />
-    <link rel="stylesheet" href="/admin/style.css?v=20261216e" />
+    <link rel="stylesheet" href="/admin/style.css?v=20261221a" />
   </head>
   <body>
     <!-- Tabler Icons (outline), MIT. https://github.com/tabler/tabler-icons -->
@@ -570,6 +570,15 @@
           </div>
           <div class="settings-block">
             <h4>Playback</h4>
+            <label class="setting-row" for="speakerDevice">
+              <span class="setting-row__text">
+                <span class="setting-row__label">Output</span>
+                <span class="setting-row__hint">Windows default follows the system speaker.</span>
+              </span>
+              <select id="speakerDevice">
+                <option value="">Windows default</option>
+              </select>
+            </label>
             <label class="setting-row">
               <span class="setting-row__text">
                 <span class="setting-row__label">Play when silent</span>
@@ -729,7 +738,7 @@
 
     <script src="/vendor/pixi.min.js"></script>
     <script src="/admin/metal.js?v=20261215f"></script>
-    <script src="/admin/app.js?v=20261217g"></script>
+    <script src="/admin/app.js?v=20261221a"></script>
     <script src="/update.js"></script>
   </body>
 </html>
