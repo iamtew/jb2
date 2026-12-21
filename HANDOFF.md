@@ -129,7 +129,7 @@ Fix order:
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded) (landed)
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview) (landed)
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor) (landed)
-23. [Music-id lookup searches twice](#music-id-lookup-searches-twice)
+23. [Music-id lookup searches twice](#music-id-lookup-searches-twice) (landed)
 24. [Nested video id walk](#nested-video-id-walk) (landed)
 25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill)
 26. [Skip staff is badges only](#skip-staff-is-badges-only)
@@ -402,15 +402,9 @@ Rejected. Do not bring these back:
 
 ### Music-id lookup searches twice
 
-[`lookup_internal_music_id`](src/server.rs) searches the watch URL, then the bare id. Each is a full [`Hub::search`](src/ytplay/mod.rs) and JSON walk. Pasted URL, Music-only, and UGC playability pay that twice.
+Landed 2026-12-21. [`lookup_internal_music_id`](src/server.rs) posts one mixed search of the bare video id. The watch-URL search is gone.
 
-One search is enough: bare id, or watch URL, not both.
-
-**Files:** [`src/server.rs`](src/server.rs) (`lookup_internal_music_id`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A known Music id still resolves. A UGC id that Music cannot play is still the bad-video line.
-
-**Done when:** that lookup posts one search.
+**Checked:** `cargo test` warning-clean. Live check still owed: a known Music id still resolves, and a UGC id Music cannot play is still the bad-video line.
 
 Rejected. Do not bring these back:
 

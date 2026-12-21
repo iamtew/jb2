@@ -504,18 +504,9 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn lookup_internal_music_id(&self, video_id: &str) -> Option<SongLookup> {
-        let queries = [
-            format!("https://www.youtube.com/watch?v={video_id}"),
-            video_id.to_string(),
-        ];
-        for query in queries {
-            if let Ok(payload) = self.player.search(&query) {
-                if let Some(lookup) = ytm::lookup_song_in_search_payload(&payload, video_id) {
-                    return Some(lookup);
-                }
-            }
-        }
-        None
+        // One mixed search. The watch URL was a second POST of the same id.
+        let payload = self.player.search(video_id).ok()?;
+        ytm::lookup_song_in_search_payload(&payload, video_id)
     }
 
     fn internal_status(&self) -> Value {
