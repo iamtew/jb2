@@ -121,6 +121,7 @@ struct PrepSlot {
     /// Next row, then previous. Not the rest of the queue.
     ready: Vec<Prepared>,
     /// Came back empty for the current neighbors. Dropped when they are no longer wanted.
+    /// Cipher ready clears this so a miss while the page was down can try again.
     /// ponytail: no retry timer. A new neighbor tries again.
     missed: Vec<String>,
 }
@@ -241,6 +242,9 @@ impl Hub {
                 .name("jb2-speaker".into())
                 .spawn(move || watch.watch_output())
                 .ok();
+            // A High preload before sig.html is up is a miss. Retry those neighbors once.
+            let prep = Arc::clone(&hub);
+            sig::set_ready_hook(Box::new(move || prep.retry_prepare_after_cipher()));
         }
         hub
     }
@@ -1292,6 +1296,14 @@ impl Hub {
         slot.ready.clear();
         slot.missed.clear();
         self.prep_cv.notify_all();
+    }
+
+    /// Cipher page just loaded. Neighbors that missed while it was down can try again.
+    fn retry_prepare_after_cipher(&self) {
+        let mut slot = self.prep.lock().expect("prep");
+        slot.missed.clear();
+        drop(slot);
+        self.kick_prepare();
     }
 
     fn restore_prepared(&self, prepared: Prepared) {
@@ -2432,6 +2444,19 @@ mod tests {
         assert!(slot.inflight.is_none());
         assert!(slot.ready.is_empty());
         assert_eq!(slot.missed, vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn cipher_ready_retries_a_missed_neighbor() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.missed = vec!["c".into(), "a".into()];
+        }
+        hub.retry_prepare_after_cipher();
+        let slot = hub.prep.lock().expect("prep");
+        assert!(slot.missed.is_empty());
+        assert!(next_prepare_id(&["c".into(), "a".into()], &[], None, &slot.missed).is_some());
     }
 
     #[test]

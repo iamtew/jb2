@@ -50,6 +50,10 @@ static THREAD_LIVE: AtomicBool = AtomicBool::new(false);
 static THREAD_GEN: AtomicU64 = AtomicU64::new(0);
 /// Empty when a WebView2 environment started. The YouTube tab sentence when it did not.
 static RUNTIME_NOTE: Mutex<String> = Mutex::new(String::new());
+/// True after `sig.html` has loaded on the live hidden view.
+static CIPHER_READY: AtomicBool = AtomicBool::new(false);
+/// Hub clears prepare misses when the cipher page first comes up.
+static READY_HOOK: Mutex<Option<Box<dyn Fn() + Send + Sync>>> = Mutex::new(None);
 
 /// YouTube tab copy when Login or the cipher window cannot start WebView2.
 pub const MISSING_RUNTIME: &str = "The WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/. Play still works at Normal.";
@@ -76,6 +80,35 @@ pub fn clear_runtime_note() {
 /// `CreateCoreWebView2Environment` is the Runtime check. A page load miss is not.
 pub fn env_missing_runtime(err: &str) -> bool {
     err.to_ascii_lowercase().contains("webview2 env")
+}
+
+/// Cipher unwrap can run. False while the hidden page is down or not loaded.
+pub fn cipher_ready() -> bool {
+    CIPHER_READY.load(Ordering::SeqCst)
+}
+
+/// Called once from the hub so a late-ready cipher page can retry a neighbor.
+pub fn set_ready_hook(hook: Box<dyn Fn() + Send + Sync>) {
+    if let Ok(mut slot) = READY_HOOK.lock() {
+        *slot = Some(hook);
+    }
+}
+
+fn mark_cipher_ready() {
+    let was = CIPHER_READY.swap(true, Ordering::SeqCst);
+    if was {
+        return;
+    }
+    crate::log("internal player: hidden WebView2 ready for cipher unwrap");
+    if let Ok(hook) = READY_HOOK.lock() {
+        if let Some(ready) = hook.as_ref() {
+            ready();
+        }
+    }
+}
+
+fn mark_cipher_down() {
+    CIPHER_READY.store(false, Ordering::SeqCst);
 }
 // One hidden page. Mint is Create, loadvm, botguard, GenerateIT, then pot.
 // Cipher unwrap navigates that page to sig.html and drops the VM. Hold this
@@ -260,6 +293,7 @@ fn ensure_sig_thread() {
                 if let Err(e) = run_webview(&origin, rx) {
                     crate::log(format!("internal player sig: {e}"));
                 }
+                mark_cipher_down();
                 // Same lock as spawn. A newer boot must not lose its sender.
                 let _boot = BOOT.lock().unwrap_or_else(|e| e.into_inner());
                 if THREAD_GEN.load(Ordering::SeqCst) == gen {
@@ -412,7 +446,7 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
         sig_page = false;
     }
     if sig_page {
-        crate::log("internal player: hidden WebView2 ready for cipher unwrap");
+        mark_cipher_ready();
     }
 
     let mut on_youtube = false;
@@ -439,6 +473,7 @@ fn run_webview(origin: &str, rx: mpsc::Receiver<Job>) -> Result<(), String> {
                     }
                     on_youtube = false;
                     sig_page = true;
+                    mark_cipher_ready();
                 }
                 // ExecuteScript does not wait on the page Promise (result is `{}`).
                 // Fire the job and poll, same as the pot mint.
@@ -809,6 +844,7 @@ mod tests {
         let err = unwrap(Some("s"), None).unwrap_err();
         assert!(err.contains("WebView2 not started"));
         assert!(!THREAD_LIVE.load(Ordering::SeqCst));
+        assert!(!cipher_ready());
     }
 
     #[test]

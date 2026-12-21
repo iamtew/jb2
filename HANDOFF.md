@@ -128,7 +128,7 @@ Fix order:
 19. [Seek lostpointercapture always cancels](#seek-lostpointercapture-always-cancels) (landed)
 20. [SSE mailboxes are unbounded](#sse-mailboxes-are-unbounded) (landed)
 21. [Restart the hidden sig WebView](#restart-the-hidden-sig-webview) (landed)
-22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor)
+22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor) (landed)
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice)
 24. [Nested video id walk](#nested-video-id-walk)
 25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill)
@@ -390,15 +390,9 @@ Rejected. Do not bring these back:
 
 ### Prepare miss never retries that neighbor
 
-[`PrepSlot.missed`](src/ytplay/mod.rs) remembers a neighbor that came back empty. [`next_prepare_id`](src/ytplay/mod.rs) skips that id while it stays a neighbor. Comment: no retry timer. A first High prepare before `sig.html` is ready becomes a miss, so that row is not preloaded until it leaves `wanted`. Play still cold-walks.
+Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer.
 
-Clear `missed` when the cipher page logs ready, or omit a miss for "WebView2 not started". Do not add a retry timer on a working path.
-
-**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`PrepSlot`, `next_prepare_id`). [`src/ytplay/sig.rs`](src/ytplay/sig.rs) only if ready has to notify the hub. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. No WASAPI open.
-
-**Done when:** a miss caused by the cipher page not being ready can try again after that page is up.
+**Checked:** `cipher_ready_retries_a_missed_neighbor` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
