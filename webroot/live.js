@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221c";
+  var WORKER_URL = "/live.js?v=20261221d";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -164,12 +164,15 @@
       if (workerDead || typeof SharedWorker === "undefined") return null;
       if (worker) return worker;
       try {
-        worker = new SharedWorker(WORKER_URL);
-        worker.port.start();
-        worker.onerror = function () {
+        var created = new SharedWorker(WORKER_URL);
+        worker = created;
+        created.port.start();
+        created.onerror = function () {
+          if (worker !== created) return;
           failWorker();
         };
-        worker.port.onmessage = function (msg) {
+        created.port.onmessage = function (msg) {
+          if (worker !== created) return;
           var data = msg.data || {};
           sources.slice().forEach(function (src) {
             src.onWorker(data);
