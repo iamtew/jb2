@@ -50,7 +50,7 @@ fn start_windows() -> Result<String, String> {
         })?;
     // POST used to return before CreateCoreWebView2Environment. A missing
     // Runtime then looked like a successful open. Wait for that env result.
-    match ready_rx.recv_timeout(Duration::from_secs(20)) {
+    match ready_rx.recv() {
         Ok(Ok(())) => Ok(
             "Login window opened. Pick the YouTube channel that should play music, then close the window."
                 .into(),
@@ -59,10 +59,10 @@ fn start_windows() -> Result<String, String> {
             OPEN.store(false, Ordering::SeqCst);
             Err(e)
         }
-        Err(_) => Ok(
-            "Login window opened. Pick the YouTube channel that should play music, then close the window."
-                .into(),
-        ),
+        Err(_) => {
+            OPEN.store(false, Ordering::SeqCst);
+            Err("youtube login thread gone".into())
+        }
     }
 }
 
@@ -78,10 +78,10 @@ fn run_window(ready: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, PeekMessageW, PostQuitMessage,
-        RegisterClassExW, ShowWindow, TranslateMessage, CS_HREDRAW, CS_VREDRAW, MSG, PM_REMOVE,
-        SW_SHOW, WINDOW_EX_STYLE, WM_DESTROY, WM_QUIT, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
-        WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, PeekMessageW,
+        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
+        MSG, PM_REMOVE, SW_SHOW, WINDOW_EX_STYLE, WM_DESTROY, WM_QUIT, WNDCLASSEXW,
+        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     unsafe {
@@ -181,6 +181,9 @@ fn run_window(ready: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
                 e
             };
             let _ = ready.send(Err(msg.clone()));
+            unsafe {
+                let _ = DestroyWindow(parent);
+            }
             return Err(msg);
         }
     };
