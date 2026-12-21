@@ -400,7 +400,7 @@ Rejected. Do not bring these back:
 
 ### Music-id lookup searches twice
 
-Landed 2026-12-21. [`lookup_internal_music_id`](src/server.rs) posts one mixed search of the bare video id. The watch-URL search is gone.
+Landed 2026-12-21. [`lookup_internal_music_id`](src/server.rs) posts one mixed search of the bare video id. The watch-URL search is gone. A transport miss retries that same id once.
 
 **Checked:** `cargo test` warning-clean. Live check still owed: a known Music id still resolves, and a UGC id Music cannot play is still the bad-video line.
 

@@ -504,8 +504,12 @@ Transfer-Encoding: chunked\r\n\
     }
 
     fn lookup_internal_music_id(&self, video_id: &str) -> Option<SongLookup> {
-        // One mixed search. The watch URL was a second POST of the same id.
-        let payload = self.player.search(video_id).ok()?;
+        // One mixed search of the bare id. A transport miss gets one more try of that same id.
+        let payload = self
+            .player
+            .search(video_id)
+            .or_else(|_| self.player.search(video_id))
+            .ok()?;
         ytm::lookup_song_in_search_payload(&payload, video_id)
     }
 
