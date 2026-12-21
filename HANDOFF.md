@@ -142,7 +142,7 @@ Fix order:
 33. [Overlay reduced motion](#overlay-reduced-motion) (landed)
 34. [Search thumb inline onerror](#search-thumb-inline-onerror)
 35. [Search combobox a11y](#search-combobox-a11y)
-36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests)
+36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
 37. [cargo test workflow](#cargo-test-workflow)
 38. [Dead leftovers](#dead-leftovers)
 39. [Owed live checks](#owed-live-checks)
@@ -560,15 +560,7 @@ Rejected. Do not bring these back:
 
 ### Overlay playhead rAF never rests
 
-[`startPlayhead`](webroot/overlay/now.js) runs `requestAnimationFrame` forever, including paused and NO SIGNAL. Viz Pixi tickers stay up; [`paintLayer`](webroot/overlay/viz.js) returns early when disabled.
-
-Pause the now-playing rAF when `playheadHeld()`. Stop or destroy hidden viz tickers. Restart on play or viz enable.
-
-**Files:** [`webroot/overlay/now.js`](webroot/overlay/now.js), [`webroot/overlay/viz.js`](webroot/overlay/viz.js). Bump `?v=`.
-
-**Tests:** none. Live check: pause, and the overlay bar stays still.
-
-**Done when:** a paused overlay is not scheduling a playhead frame every tick.
+Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. Live check still owed: pause, and the overlay bar stays still.
 
 Rejected. Do not bring these back:
 

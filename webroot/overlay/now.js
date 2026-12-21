@@ -28,6 +28,7 @@
   let playheadBaseMs = 0;
   // False after a held frame, so the next running frame does not bank the pause.
   let playheadRunning = false;
+  let playheadRaf = 0;
 
   const timings = {
     fadeOutDuration: 600,
@@ -154,6 +155,7 @@
     applyVisual({
       duration: next ? timings.fadeOutDuration : timings.fadeInDuration,
     });
+    startPlayhead();
   }
 
   function setHasSignal(ok) {
@@ -177,10 +179,15 @@
   }
 
   function startPlayhead() {
+    if (playheadRaf) return;
     const tick = () => {
+      playheadRaf = 0;
       if (playheadHeld()) {
         playheadRunning = false;
-      } else if (!playheadRunning) {
+        paintPlayhead();
+        return;
+      }
+      if (!playheadRunning) {
         playheadBaseMs = performance.now();
         playheadRunning = true;
       } else {
@@ -189,9 +196,9 @@
         setPlayhead(next);
         paintPlayhead();
       }
-      requestAnimationFrame(tick);
+      playheadRaf = requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    playheadRaf = requestAnimationFrame(tick);
   }
 
   function formatTime(sec) {
@@ -290,6 +297,7 @@
       updateRemainingTime();
       handlePlaybackState(Boolean(data.paused));
     }
+    startPlayhead();
   }
 
   function openInternalEvents() {

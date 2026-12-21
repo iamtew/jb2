@@ -552,7 +552,15 @@
       const hide = !enabled || hideForStatus || layer.look.hidden;
       if (box.hidden !== hide) box.hidden = hide;
       if (!hide) window.requestAnimationFrame(() => resizeLayer(layer));
+      syncLayerTicker(layer);
     });
+  }
+
+  function syncLayerTicker(layer) {
+    if (!layer.app) return;
+    const run = enabled && !hideForStatus && !reduced && !layer.look.hidden;
+    if (run) layer.app.ticker.start();
+    else layer.app.ticker.stop();
   }
 
   function destroyLayer(layer) {
@@ -594,6 +602,7 @@
         layer.gfx = new PIXI.Graphics();
         app.stage.addChild(layer.gfx);
         app.ticker.add((ticker) => paintLayer(layer, ticker));
+        syncLayerTicker(layer);
         if (typeof ResizeObserver === "function") {
           layer.ro = new ResizeObserver(() => resizeLayer(layer));
           layer.ro.observe(layer.host);
