@@ -48,7 +48,7 @@ Control Panel → Commands → **Chat replies** holds every canned line the bot 
 
 `!q` / `!queue` replies `N in queue`, counting every row in the list. An empty list replies `Queue unavailable. No queue items were returned by the player.`
 
-`!si` / `!song` / `!songinfo` asks what is playing. With a track loaded, chat gets `ok`. With nothing loaded, `Song unavailable. No current track information was returned by the player.`
+`!si` / `!song` / `!songinfo` asks what is playing. With a track loaded, chat gets `Song: Title — Artist. Playback state: playing.` (or `paused`). With nothing loaded, `Song unavailable. No current track information was returned by the player.`
 
 `!w` / `!when` says when that viewer's next waiting song plays: `@nick #N in queue ~m:ss until play. Artist - Title`. If that song is the one playing, `@nick your song is playing now: Artist - Title.` Otherwise `@nick you have no song waiting.`
 

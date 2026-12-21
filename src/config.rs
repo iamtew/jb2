@@ -125,7 +125,7 @@ pub const CHAT_MESSAGE_DEFAULTS: &[(&str, &str)] = &[
         "qEmpty",
         "Queue unavailable. No queue items were returned by the player.",
     ),
-    ("siOk", "ok"),
+    ("siOk", "Song: {title} — {artist}. Playback state: {state}."),
     (
         "siUnavailable",
         "Song unavailable. No current track information was returned by the player.",
@@ -168,6 +168,10 @@ fn filled_chat_messages(mut src: BTreeMap<String, String>) -> BTreeMap<String, S
         let mut text = src.remove(*id).unwrap_or_default();
         text = text.trim().to_string();
         if text.is_empty() {
+            text = (*fallback).to_string();
+        }
+        // `ok` was the chat fallback when songinfo had no message. That was never the song line.
+        if *id == "siOk" && text == "ok" {
             text = (*fallback).to_string();
         }
         if text.chars().count() > CHAT_MESSAGE_CAP {
@@ -216,6 +220,7 @@ pub struct ChatVars {
     pub artist: String,
     pub title: String,
     pub video_id: String,
+    pub state: String,
     pub query: String,
     pub position: String,
     pub wait: String,
@@ -236,6 +241,7 @@ impl ChatVars {
             "artist" => self.artist.as_str(),
             "title" => self.title.as_str(),
             "videoId" => self.video_id.as_str(),
+            "state" => self.state.as_str(),
             "query" => self.query.as_str(),
             "position" => self.position.as_str(),
             "wait" => self.wait.as_str(),
@@ -2262,7 +2268,10 @@ mod tests {
             bare.chat_msg("srAdded"),
             "{mention}Added to queue: {song}. #{position} in queue ~{wait} until play."
         );
-        assert_eq!(bare.chat_msg("siOk"), "ok");
+        assert_eq!(
+            bare.chat_msg("siOk"),
+            "Song: {title} — {artist}. Playback state: {state}."
+        );
 
         let mut cfg = Config::default();
         apply_patch(
@@ -2280,6 +2289,14 @@ mod tests {
         assert_eq!(cfg.chat_msg("srUsage"), "usage: !sr <song>");
         assert!(!cfg.chat_messages.contains_key("nope"));
         assert_eq!(cfg.chat_msg("qCount"), "{count} in queue");
+
+        let mut old = Config::default();
+        old.chat_messages.insert("siOk".into(), "ok".into());
+        let migrated = normalize(old);
+        assert_eq!(
+            migrated.chat_msg("siOk"),
+            "Song: {title} — {artist}. Playback state: {state}."
+        );
     }
 
     #[test]
@@ -2299,6 +2316,16 @@ mod tests {
         assert_eq!(
             cfg.fill_chat("announce", &vars),
             "Now playing: Artist - Title"
+        );
+        let si = ChatVars {
+            title: "Title".into(),
+            artist: "Artist".into(),
+            state: "playing".into(),
+            ..ChatVars::default()
+        };
+        assert_eq!(
+            cfg.fill_chat("siOk", &si),
+            "Song: Title — Artist. Playback state: playing."
         );
         assert_eq!(chat_mention(""), "");
         assert_eq!(

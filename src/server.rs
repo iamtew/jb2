@@ -569,7 +569,12 @@ Transfer-Encoding: chunked\r\n\
             );
         }
         let video_id = now.get("videoId").and_then(|v| v.as_str()).unwrap_or("");
-        let vars = song_vars(artist, title, video_id);
+        let mut vars = song_vars(artist, title, video_id);
+        vars.state = if now.get("paused").and_then(|v| v.as_bool()).unwrap_or(true) {
+            "paused".into()
+        } else {
+            "playing".into()
+        };
         Dispatch::Json(
             200,
             Envelope::ok_msg(

@@ -90,9 +90,9 @@ const CHAT_REPLY_GROUPS = [
   },
   {
     title: '!si',
-    uses: '{song} {artist} {title} {videoId}',
+    uses: '{song} {artist} {title} {videoId} {state}',
     rows: [
-      { key: 'siOk', label: 'Now playing', fallback: 'ok' },
+      { key: 'siOk', label: 'Now playing', fallback: 'Song: {title} — {artist}. Playback state: {state}.' },
       { key: 'siUnavailable', label: 'Nothing playing', fallback: 'Song unavailable. No current track information was returned by the player.' },
     ],
   },
