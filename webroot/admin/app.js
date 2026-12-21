@@ -1562,33 +1562,61 @@ function renderChatReplyGroups() {
   }).join('');
 }
 
+let loadedChatMessages = null;
+let loadedCmdCooldowns = null;
+
+function chatReplyValue(map, key) {
+  const stored = typeof map?.[key] === 'string' ? map[key] : '';
+  return stored.trim() ? stored : chatReplyFallback(key);
+}
+
+function chatReplyFieldsDirty() {
+  if (!chatReplyGroups || !loadedChatMessages) return false;
+  return [...chatReplyGroups.querySelectorAll('input[data-chat-reply]')].some((input) => {
+    return input.value !== chatReplyValue(loadedChatMessages, input.dataset.chatReply);
+  });
+}
+
 function fillChatReplyFields(map) {
   if (!chatReplyGroups) return;
   const src = map || {};
   chatReplyGroups.querySelectorAll('input[data-chat-reply]').forEach((input) => {
-    const key = input.dataset.chatReply;
-    const stored = typeof src[key] === 'string' ? src[key] : '';
-    input.value = stored.trim() ? stored : chatReplyFallback(key);
+    input.value = chatReplyValue(src, input.dataset.chatReply);
   });
+  loadedChatMessages = src;
 }
 
 function setChatReplyFeedback(text) {
   if (chatReplyFeedback) chatReplyFeedback.textContent = text;
 }
 
+function cmdCooldownValue(map, id, field) {
+  const n = Number(map?.[id]?.[field]);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function cmdCooldownFieldsDirty() {
+  if (!cmdCooldownRows || !loadedCmdCooldowns) return false;
+  return [...cmdCooldownRows.querySelectorAll('input[data-cmd]')].some((input) => {
+    const n = Number.parseInt(input.value, 10);
+    const shown = Number.isFinite(n) ? Math.max(0, n) : 0;
+    return shown !== cmdCooldownValue(loadedCmdCooldowns, input.dataset.cmd, input.dataset.field);
+  });
+}
+
 function fillCmdCooldownRows(map) {
   if (!cmdCooldownRows) return;
   const src = map || {};
   cmdCooldownRows.innerHTML = CHAT_COMMAND_ROWS.map((row) => {
-    const cd = src[row.id] || {};
-    const gcd = Number.isFinite(Number(cd.gcd)) ? Number(cd.gcd) : 0;
-    const ucd = Number.isFinite(Number(cd.ucd)) ? Number(cd.ucd) : 0;
+    const gcd = cmdCooldownValue(src, row.id, 'gcd');
+    const ucd = cmdCooldownValue(src, row.id, 'ucd');
     return `<tr>
       <td>${row.aliases}</td>
       <td><input type="number" min="0" step="1" data-cmd="${row.id}" data-field="gcd" value="${gcd}" aria-label="${row.id} GCD seconds" /></td>
       <td><input type="number" min="0" step="1" data-cmd="${row.id}" data-field="ucd" value="${ucd}" aria-label="${row.id} UCD seconds" /></td>
     </tr>`;
   }).join('');
+  loadedCmdCooldowns = src;
 }
 
 async function loadCommandsPanel() {
@@ -1603,8 +1631,8 @@ async function loadCommandsPanel() {
     if (!cfgRes.ok || cfg.exitCode !== 0) {
       throw new Error(cfg.message || 'Unable to load commands');
     }
-    fillCmdCooldownRows(cfg.data?.twitchCommands);
-    fillChatReplyFields(cfg.data?.chatMessages);
+    if (!cmdCooldownFieldsDirty()) fillCmdCooldownRows(cfg.data?.twitchCommands);
+    if (!chatReplyFieldsDirty()) fillChatReplyFields(cfg.data?.chatMessages);
     if (enRes.ok && en.exitCode === 0) {
       setChatCmdsUi(!!en.data?.enabled);
     } else {
