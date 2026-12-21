@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use audio::NativeAudio;
 use innertube::{Innertube, PickedAudio};
@@ -1246,10 +1246,10 @@ impl Hub {
     }
 
     /// Block only while this video's prepare is still in flight. A newer play does not take it.
+    /// Unwrap and pot can outlast 25s, so this waits for that job instead of starting a second walk.
     fn wait_prepared(&self, video_id: &str, play_gen: u64) -> Option<Prepared> {
-        let started = Instant::now();
         loop {
-            if !self.generation_is(play_gen) || started.elapsed() > Duration::from_secs(25) {
+            if !self.generation_is(play_gen) {
                 return None;
             }
             let mut slot = self.prep.lock().expect("prep");
@@ -1565,6 +1565,11 @@ fn high_prepare_usable(ceiling: innertube::AudioCeiling, itags: &[i64]) -> bool 
     ceiling != innertube::AudioCeiling::High || itags.contains(&141)
 }
 
+/// High play wants itag 141. A warm 140 would install and never retry 141.
+fn high_opened_usable(ceiling: innertube::AudioCeiling, itag: i64) -> bool {
+    ceiling != innertube::AudioCeiling::High || itag == 141
+}
+
 #[cfg(not(test))]
 fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
     let (innertube, ceiling) = hub.tube_and_ceiling();
@@ -1597,6 +1602,15 @@ fn fetch_prepared(hub: &Hub, video_id: &str) -> Option<Prepared> {
                 break;
             }
             Err(e) => crate::log(format!("speaker preload skip itag {}: {e}", picked.itag)),
+        }
+    }
+    if let Some(opened_audio) = &opened {
+        if !high_opened_usable(ceiling, opened_audio.itag) {
+            crate::log(format!(
+                "speaker preload skip {video_id}: high opened itag {}",
+                opened_audio.itag
+            ));
+            opened = None;
         }
     }
     Some(Prepared {
@@ -2312,6 +2326,36 @@ mod tests {
     }
 
     #[test]
+    fn wait_prepared_holds_until_this_job_ends() {
+        let hub = Hub::new(EventBus::new());
+        {
+            let mut g = hub.inner.lock().expect("player");
+            g.generation = 2;
+        }
+        {
+            let mut slot = hub.prep.lock().expect("prep");
+            slot.gen = 4;
+            slot.inflight = Some((4, "abc".into()));
+        }
+        let done = std::sync::Arc::clone(&hub);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            done.store_prepared(
+                4,
+                Some(Prepared {
+                    video_id: "abc".into(),
+                    picks: Vec::new(),
+                    opened: None,
+                }),
+            );
+        });
+        let started = std::time::Instant::now();
+        let got = hub.wait_prepared("abc", 2).expect("ready");
+        assert!(got.video_id.eq_ignore_ascii_case("abc"));
+        assert!(started.elapsed() >= std::time::Duration::from_millis(50));
+    }
+
+    #[test]
     fn seek_during_load_keeps_the_target() {
         let hub = Hub::new(EventBus::new());
         {
@@ -2430,6 +2474,9 @@ mod tests {
         ));
         assert!(high_prepare_usable(innertube::AudioCeiling::Normal, &[140]));
         assert!(high_prepare_usable(innertube::AudioCeiling::Low, &[139]));
+        assert!(high_opened_usable(innertube::AudioCeiling::High, 141));
+        assert!(!high_opened_usable(innertube::AudioCeiling::High, 140));
+        assert!(high_opened_usable(innertube::AudioCeiling::Normal, 140));
     }
 
     #[test]

@@ -118,8 +118,8 @@ Fix order:
 9. [Seed browse is unsigned and first page only](#seed-browse-is-unsigned-and-first-page-only) (youtu.be landed; private lists and paging wait)
 10. [Login poll rewrites cookies](#login-poll-rewrites-cookies) (landed)
 11. [Cipher logs can print job payloads](#cipher-logs-can-print-job-payloads) (landed)
-12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap)
-13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140)
+12. [Prepare wait is shorter than unwrap](#prepare-wait-is-shorter-than-unwrap) (landed)
+13. [High preload can install a warm 140](#high-preload-can-install-a-warm-140) (landed)
 14. [SharedWorker fallback opens two event streams](#sharedworker-fallback-opens-two-event-streams)
 15. [Worker does not replay overlay to a late tab](#worker-does-not-replay-overlay-to-a-late-tab)
 16. [pagehide sleeps every live sub](#pagehide-sleeps-every-live-sub)
@@ -278,15 +278,9 @@ Rejected. Do not bring these back:
 
 ### Prepare wait is shorter than unwrap
 
-[`wait_prepared`](src/ytplay/mod.rs) gives up after 25 seconds. [`sig.rs`](src/ytplay/sig.rs) waits up to 45s for unwrap, 60s for loadvm, 30s for pot. [`fetch_prepared`](src/ytplay/mod.rs) runs the full `audio_urls` walk and may mint pot. Play can abandon an in-flight High prepare and cold-walk while prepare still holds the cipher page. That is two player walks, a serialized WebView, and a slow Next.
+Landed 2026-12-21. [`wait_prepared`](src/ytplay/mod.rs) waits while `inflight` matches this `video_id` and the play generation is still current. It does not give up at 25s and start a second walk.
 
-Wait while `inflight` matches this `video_id` and the play generation is still current. Prefer that over a magic number. Do not start a second `audio_urls` until that job ends.
-
-**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`wait_prepared`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. Existing skip / prepare tests stay. No WASAPI open.
-
-**Done when:** a play that finds its own prepare still in flight waits for that job instead of starting a second walk at 25s.
+**Checked:** `wait_prepared_holds_until_this_job_ends`, `moved_generation_skips_the_cold_walk`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
