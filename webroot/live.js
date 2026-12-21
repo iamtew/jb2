@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221h";
+  var WORKER_URL = "/live.js?v=20261221i";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -322,22 +322,6 @@
       });
     };
 
-    LiveSource.prototype.sleep = function () {
-      if (this._closed) return;
-      this.readyState = 0;
-      this._opened = false;
-      if (this._direct) {
-        this._direct.close();
-        this._direct = null;
-        return;
-      }
-      if (worker && allowed(this.url)) {
-        try {
-          worker.port.postMessage({ op: "unsub", url: this.url });
-        } catch (_) {}
-      }
-    };
-
     // Overlay opens /api/events from now.js and viz.js. One LiveSource
     // keeps a missing worker from opening two EventSources on that page.
     var eventsPage = null;
@@ -354,17 +338,7 @@
     };
 
     // pagehide also fires when OBS hides or freezes a browser source, and
-    // pageshow may never follow. Keep the worker subs. A real close drops
-    // the port on beforeunload.
-    window.addEventListener("beforeunload", function () {
-      sources.slice().forEach(function (src) {
-        src.sleep();
-      });
-      if (worker) {
-        try {
-          worker.port.postMessage({ op: "bye" });
-        } catch (_) {}
-      }
-    });
+    // pageshow may never follow. beforeunload also fires when a navigation
+    // is cancelled. Keep the worker subs. A dead port drops on the next fan.
   }
 })();

@@ -300,7 +300,7 @@ Rejected. Do not bring these back:
 
 ### SharedWorker fallback opens two event streams
 
-Landed 2026-12-21. [`JB2Live.open`](webroot/live.js) returns one `/api/events` LiveSource per page. Overlay `now.js` and `viz.js` share it. `/sse/audio` stays separate. A missing worker still falls back to one EventSource on that page.
+Landed 2026-12-21. [`JB2Live.open`](webroot/live.js) returns one `/api/events` LiveSource per page. Overlay `now.js` and `viz.js` share it. `/sse/audio` stays separate. A missing worker still falls back to one EventSource on that page. If that source is already OPEN when `now.js` attaches, it still GETs `/api/internal/now`.
 
 **Checked:** `overlay_get_works_while_events_sse_is_open` and `cargo test` warning-clean. Live check still owed: Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. OBS SharedWorker stays on **Owed live checks**.
 
@@ -324,7 +324,7 @@ Rejected. Do not bring these back:
 
 ### pagehide sleeps every live sub
 
-Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide`. `beforeunload` still drops the port on a real close. OBS hide/show of the browser source is still an owed Meat Bag check.
+Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide` or `beforeunload`. A cancelled navigation must not drop the stream. A dead worker port drops on the next fan. OBS hide/show of the browser source is still an owed Meat Bag check.
 
 **Checked:** `cargo test` warning-clean. Overlay `pagehide` left `/api/events` open after the change.
 

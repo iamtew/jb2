@@ -316,6 +316,8 @@
       if (events.readyState === EventSource.CONNECTING) return;
       setHasSignal(false);
     };
+    // viz.js may already have opened the shared /api/events source.
+    if (events.readyState === 1) events.onopen();
   }
 
   function connect() {
