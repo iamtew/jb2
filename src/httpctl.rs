@@ -1,8 +1,37 @@
 use crate::server::App;
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use tiny_http::Server;
+use tiny_http::{Response, Server};
+
+/// Overlay, Stage, Control Panel, SSE, and audio already hold many sockets.
+/// 64 leaves room for polls without letting a GET flood spawn without bound.
+const MAX_HANDLERS: usize = 64;
+static HANDLERS: AtomicUsize = AtomicUsize::new(0);
+
+struct HandlerSlot;
+
+impl Drop for HandlerSlot {
+    fn drop(&mut self) {
+        HANDLERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn try_handler_slot() -> Option<HandlerSlot> {
+    loop {
+        let n = HANDLERS.load(Ordering::SeqCst);
+        if n >= MAX_HANDLERS {
+            return None;
+        }
+        if HANDLERS
+            .compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            return Some(HandlerSlot);
+        }
+    }
+}
 
 struct Runtime {
     server: Arc<Server>,
@@ -39,8 +68,17 @@ pub fn start() -> Result<(), String> {
     let srv = server.clone();
     let worker = std::thread::spawn(move || {
         for request in srv.incoming_requests() {
+            let Some(slot) = try_handler_slot() else {
+                let _ = request.respond(
+                    Response::from_string("busy").with_status_code(503),
+                );
+                continue;
+            };
             let app = app.clone();
-            std::thread::spawn(move || app.handle(request));
+            std::thread::spawn(move || {
+                let _slot = slot;
+                app.handle(request);
+            });
         }
     });
     *guard = Some(Runtime {
@@ -94,5 +132,16 @@ mod tests {
         let err = listen("not-an-ip", 42420).unwrap_err();
         assert!(err.contains("cannot bind not-an-ip:42420"));
         assert!(!err.contains("already in use"));
+    }
+
+    #[test]
+    fn handler_slots_stop_at_the_cap() {
+        let mut held = Vec::new();
+        for _ in 0..MAX_HANDLERS {
+            held.push(try_handler_slot().expect("slot"));
+        }
+        assert!(try_handler_slot().is_none());
+        held.pop();
+        assert!(try_handler_slot().is_some());
     }
 }

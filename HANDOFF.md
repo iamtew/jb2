@@ -136,7 +136,7 @@ Fix order:
 27. [LAN Overlay URL](#lan-overlay-url)
 28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
 29. [Bind error and listen log](#bind-error-and-listen-log) (landed)
-30. [Handler thread cap](#handler-thread-cap)
+30. [Handler thread cap](#handler-thread-cap) (landed)
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp)
 32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
 33. [Overlay reduced motion](#overlay-reduced-motion)
@@ -485,15 +485,9 @@ Rejected. Do not bring these back:
 
 ### Handler thread cap
 
-[`httpctl::start`](src/httpctl.rs) spawns one OS thread per request. Song search runs InnerTube on that thread. 16 SSE plus 8 audio listeners already sit until the socket dies. A GET flood can spawn unbounded handlers. `stop` joins the accept loop, not the handlers.
+Landed 2026-12-21. [`httpctl::start`](src/httpctl.rs) holds at most 64 handler slots. SSE and audio keep a slot until the socket dies. A request past the cap gets 503. [`MAX_SUBSCRIBERS`](src/events.rs) stays 16.
 
-A semaphore around `app.handle`, above 16+8 plus a few polls (about 32–64). SSE and audio still hold a slot until the socket dies.
-
-**Files:** [`src/httpctl.rs`](src/httpctl.rs). Not raising [`MAX_SUBSCRIBERS`](src/events.rs). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean, including `overlay_get_works_while_events_sse_is_open`.
-
-**Done when:** handler threads cannot grow without bound, and a normal desk of Overlay, Stage, and Control Panel still loads.
+**Checked:** `handler_slots_stop_at_the_cap`, `overlay_get_works_while_events_sse_is_open`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
