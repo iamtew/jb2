@@ -24,12 +24,11 @@ Compiled into `jb2`. Versions are the ones locked in `Cargo.lock`.
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | Twitch PKCE S256 challenge |
 | rustfft | 6.4.1 | MIT OR Apache-2.0 | spectrum FFT |
 | windows | 0.58.0 | MIT OR Apache-2.0 | tray and console on Windows builds |
-| cpal | 0.15.3 | Apache-2.0 | Windows loopback capture |
 | rodio | 0.21.1 | MIT OR Apache-2.0 | in-process AAC playback |
 | webview2-com | 0.33.0 | MIT OR Apache-2.0 | WebView2 cipher unwrap and YouTube login |
 | winres | 0.1.12 | MIT | Windows exe icon at build time |
 
-`windows`, `cpal`, and `webview2-com` are Windows-only dependencies. `winres` is a build dependency. `rodio` is the speaker.
+`windows` and `webview2-com` are Windows-only dependencies. `winres` is a build dependency. `rodio` is the speaker.
 
 ## Icons
 
