@@ -18,7 +18,7 @@
   ];
   var AUDIO_NAMES = ["audio"];
   // Same query on every page, or the browser starts a second worker.
-  var WORKER_URL = "/live.js?v=20261221b";
+  var WORKER_URL = "/live.js?v=20261221c";
 
   var inWorker = typeof importScripts === "function" && typeof document === "undefined";
   if (inWorker) {
@@ -355,6 +355,14 @@
     window.addEventListener("pageshow", function () {
       if (!slept) return;
       slept = false;
+      // The freeze may have killed the worker. Drop the old port and connect again.
+      if (worker) {
+        try {
+          worker.port.close();
+        } catch (_) {}
+      }
+      worker = null;
+      workerDead = false;
       sources.slice().forEach(function (src) {
         src.wake();
       });
