@@ -4,6 +4,7 @@ use std::time::Duration;
 
 mod parse;
 pub use parse::*;
+pub(crate) use parse::normalize_match_text;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Public web key the YouTube Music site itself ships; not an operator secret.

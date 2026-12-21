@@ -1586,7 +1586,7 @@ fn significant_query_tokens(normalized_query: &str) -> Vec<String> {
     out
 }
 
-fn normalize_match_text(value: &str) -> String {
+pub(crate) fn normalize_match_text(value: &str) -> String {
     let value = value.trim();
     if value.is_empty() {
         return String::new();

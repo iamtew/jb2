@@ -38,10 +38,7 @@ pub fn content_block(
             continue;
         }
         for entry in &cfg.blacklist {
-            let entry_trim = entry.trim();
-            if trimmed.eq_ignore_ascii_case(entry_trim)
-                || trimmed.to_lowercase().contains(&entry_trim.to_lowercase())
-            {
+            if blacklist_hits(trimmed, entry) {
                 return Some(ContentBlock::Blacklist(entry.to_string()));
             }
         }
@@ -65,6 +62,19 @@ pub fn content_block(
         });
     }
     None
+}
+
+/// Whole words after the same fold as song search. `ice` does not match Spice.
+fn blacklist_hits(candidate: &str, entry: &str) -> bool {
+    let hay = crate::ytm::normalize_match_text(candidate);
+    let needle = crate::ytm::normalize_match_text(entry);
+    if hay.is_empty() || needle.is_empty() {
+        return false;
+    }
+    if hay == needle {
+        return true;
+    }
+    format!(" {hay} ").contains(&format!(" {needle} "))
 }
 
 pub fn check_content(
@@ -192,6 +202,17 @@ mod tests {
         assert!(
             check_content(&cfg, 214, true, &["Never Gonna Give You Up", "Rick Astley"]).is_err()
         );
+    }
+
+    #[test]
+    fn ice_does_not_block_spice_girls() {
+        let cfg = Config {
+            blacklist: vec!["ice".into()],
+            max_duration: 600,
+            ..Config::default()
+        };
+        assert!(check_content(&cfg, 180, true, &["Spice Girls", "Wannabe"]).is_ok());
+        assert!(check_content(&cfg, 180, true, &["Vanilla Ice", "Ice Ice Baby"]).is_err());
     }
 
     #[test]

@@ -131,7 +131,7 @@ Fix order:
 22. [Prepare miss never retries that neighbor](#prepare-miss-never-retries-that-neighbor) (landed)
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice) (landed)
 24. [Nested video id walk](#nested-video-id-walk) (landed)
-25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill)
+25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill) (landed)
 26. [Skip staff is badges only](#skip-staff-is-badges-only) (landed)
 27. [LAN Overlay URL](#lan-overlay-url)
 28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
@@ -423,15 +423,9 @@ Rejected. Do not bring these back:
 
 ### Blacklist substring and empty refill
 
-[`content_block`](src/policy.rs) matches a blacklist entry with `contains` after lowercase. Entry `ice` blocks Spice Girls. Entry `a` blocks almost everything. [`normalize`](src/config.rs) refills an empty blacklist with `Rick Astley`. `bannedVideoIds` empty stays empty. Docs say the default is Rick Astley, not that wiping the list is impossible.
+Landed 2026-12-21. [`content_block`](src/policy.rs) matches whole words after [`normalize_match_text`](src/ytm/parse.rs). `ice` does not block Spice Girls. `Rick Astley` still blocks that artist. [`normalize`](src/config.rs) still refills an empty list with `Rick Astley`. [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/admin.md`](docs/md/admin.md) say whole-word, and that clearing the list puts the default back.
 
-Meat Bag call: whole-word match using [`normalize_match_text`](src/ytm/parse.rs), or reject entries shorter than 3 characters. Empty-list refill is a product call.
-
-**Files:** [`src/policy.rs`](src/policy.rs), [`src/config.rs`](src/config.rs) if empty-list behavior changes. [`docs/md/requests.md`](docs/md/requests.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. If whole-word: `ice` does not block `Spice Girls`. `Rick Astley` still blocks that artist.
-
-**Done when:** the chosen match rule and empty-list rule are in code and docs.
+**Checked:** `ice_does_not_block_spice_girls`, `blocks_blacklisted_song`, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

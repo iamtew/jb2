@@ -1103,7 +1103,7 @@ pub struct Config {
     /// 0 = no cap. Unplayed requests from one viewer. Empty requester skips this.
     #[serde(rename = "maxPerUser", default)]
     pub max_per_user: i32,
-    /// YouTube video ids. Separate from the substring blacklist. Empty stays empty.
+    /// YouTube video ids. Separate from the whole-word blacklist. Empty stays empty.
     #[serde(rename = "bannedVideoIds", default)]
     pub banned_video_ids: Vec<String>,
     /// One chat line when a request track starts. Off until turned on.

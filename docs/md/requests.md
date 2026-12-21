@@ -24,7 +24,7 @@ Accepted commands tint cyan. Denied ones tint orange. You see those colors on Co
 
 ## Policy
 
-Blacklist entries are matched case-insensitively against the request text (title, artist, and related fields). A substring hit blocks the request: `request blocked by blacklist entry "…"`. The default entry is `Rick Astley`. Edit the list under Control Panel → Settings.
+Blacklist entries are matched as whole words, case-insensitive, against the request text (title, artist, and related fields). `ice` does not block Spice Girls. A hit blocks the request: `request blocked by blacklist entry "…"`. The default entry is `Rick Astley`. Clearing the list puts that default back. Edit the list under Control Panel → Settings.
 
 `maxDuration` defaults to 600 seconds, which is 10 minutes (cap 86400, 24 hours). A longer track is `request blocked because duration N exceeds maxDuration M`. A typed or Spotify hit with no length is `request blocked because song duration could not be verified`. A pasted watch URL still queues when the length is missing; max duration then applies only when a length is known.
 
