@@ -289,15 +289,9 @@ Rejected. Do not bring these back:
 
 ### High preload can install a warm 140
 
-[`high_prepare_usable`](src/ytplay/mod.rs) keeps a High preload when 141 is in the pick list. [`fetch_prepared`](src/ytplay/mod.rs) then opens the first `live_decode` that works. If 141 is in `picks` but decode fails and 140 opens, play [`install`](src/ytplay/mod.rs)s that 140 from [`finish_play`](src/ytplay/mod.rs) and never retries 141.
+Landed 2026-12-21. For High, [`fetch_prepared`](src/ytplay/mod.rs) keeps `opened` only when `opened.itag == 141`. A warm 140 is dropped and 141 stays in `picks`, so play can retry 141. A High list with no 141 still drops.
 
-For High, keep `opened` only when `opened.itag == 141`. Otherwise `opened = None` and keep 141 in `picks`, or return None like a cipher miss. The existing drop of a High list with no 141 stays.
-
-**Files:** [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`fetch_prepared`, `high_prepare_usable`). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A High prepare whose opened itag is 140 is not installed as the warm decoder. No WASAPI open.
-
-**Done when:** a High preload never hands play a warm 140 while 141 was in the pick list.
+**Checked:** `high_prepare_needs_itag_141` and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 
