@@ -845,22 +845,36 @@ function syncTwitchButtons() {
   }
 }
 
+function twitchChatLine(m) {
+  const color = typeof m.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(m.color)
+    ? ` style="color: ${m.color}"`
+    : '';
+  const cmdClass = isChatCommandText(m.text) ? ' twitch-log__line--cmd' : '';
+  return `<div class="twitch-log__line${cmdClass}"><span class="twitch-log__nick"${color}>${escapeHtml(m.nick)}</span>${escapeHtml(m.text)}</div>`;
+}
+
 function renderTwitchChat(messages) {
   if (!twitchChatLog) return;
   const key = messages.map((m) => m.id).join(',');
   if (key === twitchLastChatKey) return;
+  const prevIds = twitchLastChatKey ? twitchLastChatKey.split(',') : [];
   twitchLastChatKey = key;
   if (!messages.length) {
     twitchChatLog.innerHTML = '<div class="muted">No chat yet.</div>';
     return;
   }
-  twitchChatLog.innerHTML = messages.map((m) => {
-    const color = typeof m.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(m.color)
-      ? ` style="color: ${m.color}"`
-      : '';
-    const cmdClass = isChatCommandText(m.text) ? ' twitch-log__line--cmd' : '';
-    return `<div class="twitch-log__line${cmdClass}"><span class="twitch-log__nick"${color}>${escapeHtml(m.nick)}</span>${escapeHtml(m.text)}</div>`;
-  }).join('');
+  const nextIds = messages.map((m) => String(m.id));
+  const canAppend = prevIds.length > 0
+    && nextIds.length >= prevIds.length
+    && prevIds.every((id, i) => id === nextIds[i])
+    && !twitchChatLog.querySelector('.muted');
+  if (canAppend) {
+    messages.slice(prevIds.length).forEach((m) => {
+      twitchChatLog.insertAdjacentHTML('beforeend', twitchChatLine(m));
+    });
+  } else {
+    twitchChatLog.innerHTML = messages.map(twitchChatLine).join('');
+  }
   if (twitchStickBottom) {
     twitchChatLog.scrollTop = twitchChatLog.scrollHeight;
   }

@@ -138,7 +138,7 @@ Fix order:
 29. [Bind error and listen log](#bind-error-and-listen-log) (landed)
 30. [Handler thread cap](#handler-thread-cap) (landed)
 31. [Overlay app.js cache stamp](#overlay-appjs-cache-stamp) (landed)
-32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild)
+32. [Dock live region and chat rebuild](#dock-live-region-and-chat-rebuild) (landed)
 33. [Overlay reduced motion](#overlay-reduced-motion) (landed)
 34. [Search thumb inline onerror](#search-thumb-inline-onerror) (landed)
 35. [Search combobox a11y](#search-combobox-a11y) (landed)
@@ -504,15 +504,7 @@ Rejected. Do not bring these back:
 
 ### Dock live region and chat rebuild
 
-[`webroot/admin/index.html`](webroot/admin/index.html) wraps the dock now-playing block in `aria-live="polite"`, including `#currentTime`, which updates every animation frame while playing. Assistive tech will chatter. [`renderTwitchChat`](webroot/admin/app.js) rebuilds the whole `#twitchChatLog` with `innerHTML` on each `chat` event. That log is also `aria-live="polite"`.
-
-Live-region only the title and artist, and maybe play/pause. Append chat lines. Queue paint already reuses nodes; do not rewrite the queue.
-
-**Files:** [`webroot/admin/index.html`](webroot/admin/index.html), [`webroot/admin/app.js`](webroot/admin/app.js). Bump `?v=`.
-
-**Tests:** none. Live check: a screen reader is not reading the clock every tick.
-
-**Done when:** the clock is outside the live region, and a new chat line does not rebuild the whole log.
+Landed 2026-12-21. `#currentTime` is outside the live region. Title and play state stay polite. [`renderTwitchChat`](webroot/admin/app.js) appends new lines when the earlier ids are unchanged. Live check still owed: a screen reader is not reading the clock every tick.
 
 Rejected. Do not bring these back:
 
