@@ -11,7 +11,6 @@
   function kindOf(name) {
     var low = name.toLowerCase();
     if (low.endsWith(".msi")) return "installer";
-    if (low.endsWith(".zip")) return "zip";
     return "";
   }
 

@@ -70,6 +70,6 @@ just screenshots
 
 Windows zip and MSI come from GitHub Actions (`.github/workflows/dist.yml`). Run it from the Actions tab for artifacts only, or push a numeric tag such as `0.0.1` (no `v` prefix) to build and publish a GitHub Release with the zip and MSI attached.
 
-The `dist` artifact is `jb2-<version>-win-x64.zip` and `jb2-<version>-win-x64-installer.msi`. After a tag release, the job writes `docs/releases.json` (latest asset filenames, no source tarballs) so the site Download button can link those files directly.
+The `dist` artifact is `jb2-<version>-win-x64.zip` and `jb2-<version>-win-x64-installer.msi`. After a tag release, the job writes `docs/releases.json` (latest asset filenames, no source tarballs) so the site Download button can link the installer directly.
 
 After each zip and MSI, submit those exact files at [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) as a software developer, “I believe this file is incorrectly detected,” with source `https://github.com/iamtew/jb2`. Cloud definitions usually catch up in 1–5 days for that hash only. A freshly downloaded Actions zip is more likely to trip Defender than a local `just build` / `cargo run --release`.

@@ -25,7 +25,7 @@ Windows zip and per-user MSI come from GitHub Actions (`.github/workflows/dist.y
 
 The `dist` artifact holds `jb2-<version>-win-x64.zip` (`jb2.exe` and `webroot/`) and `jb2-<version>-win-x64-installer.msi`. The MSI installs to `%LOCALAPPDATA%\Programs\JB2` (no admin). The Start Menu shortcut is a checkbox, on by default. `jb2.sqlite` is created next to the installed exe and is left in place on upgrade.
 
-After a tag release, the job writes `docs/releases.json` (latest asset filenames, no source tarballs) so the site Download button can link the installer and the zip directly.
+After a tag release, the job writes `docs/releases.json` (latest asset filenames, no source tarballs) so the site Download button can link the installer directly.
 
 `just build-dist` on Windows writes the same zip and MSI (and the unpacked `dist/` tree). `just msi` needs WiX 5 on PATH (`dotnet tool install -g wix`).
 

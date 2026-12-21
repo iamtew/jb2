@@ -7,7 +7,7 @@ JB2 plays the audio itself. You need a Twitch account, OBS, and (for age-gated t
 ## 1. Install JB2
 
 1. On this site, click **Download**, then **Windows installer**, and run that file. It does not ask for a Windows admin login. It can add a Start menu shortcut, and your settings stay when you install a newer version.
-2. If you would rather unpack a folder than run an installer, choose **Zip** in that same dialog. Unpack it somewhere you can find, then run `jb2.exe`. The `webroot` folder next to that file is the pages JB2 shows (Control Panel, Overlay, and the rest). Leave it there. If you move only `jb2.exe`, those pages will not open.
+2. If you would rather unpack a folder than run an installer, download the zip from the [JB2 latest release](https://github.com/iamtew/jb2/releases/latest). Unpack it somewhere you can find, then run `jb2.exe`. The `webroot` folder next to that file is the pages JB2 shows (Control Panel, Overlay, and the rest). Leave it there. If you move only `jb2.exe`, those pages will not open.
 3. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (most PCs already have it). Login and some ciphered tracks use it. Unsigned play still works for tracks that do not need a login.
 
 A jukebox icon appears next to the clock, in the system tray. If you do not see it, click the small arrow (`^`) in that corner. Hidden icons sit in that box.
