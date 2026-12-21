@@ -132,7 +132,7 @@ Fix order:
 23. [Music-id lookup searches twice](#music-id-lookup-searches-twice) (landed)
 24. [Nested video id walk](#nested-video-id-walk) (landed)
 25. [Blacklist substring and empty refill](#blacklist-substring-and-empty-refill)
-26. [Skip staff is badges only](#skip-staff-is-badges-only)
+26. [Skip staff is badges only](#skip-staff-is-badges-only) (landed)
 27. [LAN Overlay URL](#lan-overlay-url)
 28. [HTTP and Twitch doc gaps](#http-and-twitch-doc-gaps)
 29. [Bind error and listen log](#bind-error-and-listen-log)
@@ -439,15 +439,9 @@ Rejected. Do not bring these back:
 
 ### Skip staff is badges only
 
-[`privmsg_is_mod`](src/twitch.rs) is true when IRC `badges` contains `broadcaster` or `moderator`. VIP is not enough. Twitch also sends `mod=1`. A line with `mod=1` and missing badges gets `mods only.`
+Landed 2026-12-21. [`privmsg_is_mod`](src/twitch.rs) is true for `mod=1` or badges `broadcaster` / `moderator`. VIP stays not staff. The skip sentence in [`docs/md/twitch.md`](docs/md/twitch.md) already says mods and the broadcaster.
 
-Staff is `mod=1` or those two badge names.
-
-**Files:** [`src/twitch.rs`](src/twitch.rs) (`privmsg_is_mod`). [`docs/md/twitch.md`](docs/md/twitch.md) if the skip sentence names badges only. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean. A PRIVMSG with `mod=1` and no moderator badge is staff. VIP stays not staff.
-
-**Done when:** `mod=1` can `!skip`, VIP still cannot.
+**Checked:** `mod=1` with no moderator badge is staff, VIP is not, and `cargo test` warning-clean.
 
 Rejected. Do not bring these back:
 

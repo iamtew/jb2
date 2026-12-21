@@ -1743,6 +1743,10 @@ fn is_own_privmsg(msg: &Privmsg, bot_nick: &str, display_nick: &str) -> bool {
 }
 
 fn privmsg_is_mod(line: &str) -> bool {
+    // Twitch also sends mod=1 when badges are missing. VIP is not staff.
+    if irc_tag_value(line, "mod") == Some("1") {
+        return true;
+    }
     let Some(raw) = irc_tag_value(line, "badges") else {
         return false;
     };
@@ -2037,6 +2041,12 @@ mod tests {
         ));
         assert!(!privmsg_is_mod(
             "@badges=vip/1 :v!v@v.tmi.twitch.tv PRIVMSG #c :!skip"
+        ));
+        assert!(privmsg_is_mod(
+            "@mod=1 :m!m@m.tmi.twitch.tv PRIVMSG #c :!skip"
+        ));
+        assert!(!privmsg_is_mod(
+            "@mod=0;badges=vip/1 :v!v@v.tmi.twitch.tv PRIVMSG #c :!skip"
         ));
         assert!(!privmsg_is_mod(":a!a@a.tmi.twitch.tv PRIVMSG #c :!skip"));
         assert_eq!(
