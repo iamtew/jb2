@@ -48,9 +48,9 @@ Most people use a second Twitch account as the bot, so chat shows the bot's name
 
 **The bot is you.** Leave Join channel empty. Click **Login** and approve on Twitch with the account you stream on. JB2 fills the bot name from that account and joins your own chat.
 
-**The bot is a different account.** Type your Twitch name in Join channel and click **Save**. The line under the box says this is the chat to sit in, not the bot account. In the browser, log out of the streamer on Twitch so the next login is the bot. If you skip that, Twitch will approve the streamer again and the bot will be you. Then click **Login** and approve as the bot.
+**The bot is a different account.** Type your Twitch name in Join channel and click **Save** on the unsaved-changes bar. The line under the box says this is the chat to sit in, not the bot account. In the browser, log out of the streamer on Twitch so the next login is the bot. If you skip that, Twitch will approve the streamer again and the bot will be you. Then click **Login** and approve as the bot.
 
-When it works, that status line shows the chat is connected, and the **Needs Twitch** pill goes away. **Connect** and **Disconnect** drop or rejoin later without logging in again. **Remove login** forgets the bot so you can log in as someone else. Join channel stays until you clear it and save.
+When it works, that status line shows the chat is connected, and the **Needs Twitch** pill goes away. **Connect** and **Disconnect** drop or rejoin later without logging in again. **Remove login** forgets the bot so you can log in as someone else. Join channel stays until you clear it and Save.
 
 In your Twitch chat, type `!sr` and a song name. Click **Queue**, the list icon at the left of that bottom row. The track should be in the list. What that command accepts, and the cooldowns, are in [Twitch](twitch.md) and [Requests](requests.md).
 

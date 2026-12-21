@@ -40,7 +40,7 @@ JB2's list is the queue. Song requests go after the current track, after earlier
 
 ![Seed](../img/admin-seed.png)
 
-Playlists that fill idle time, so the player does not run dry between requests. Details: [Seed](seed.md).
+Playlists that fill idle time, so the player does not run dry between requests. **Clear queue on new request** is a draft until Save on the unsaved-changes bar. Adding or removing a playlist still writes at once. Details: [Seed](seed.md).
 
 ## Chat
 
@@ -54,15 +54,15 @@ Control Panel → Chat is the live Twitch chat window. The page calls that conne
 
 Control Panel → Commands lists the chat commands accepted since JB2 started, with YouTube and Spotify link cards, until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. Accepted commands tint cyan. Denied ones tint orange. The names, aliases, and what chat hears are in [Twitch](twitch.md).
 
-Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Save writes them to the settings file, `jb2.sqlite`, next to the program. The global on/off switch is the same one as the dock pill.
+Per-command GCD and UCD are seconds, default 0, counted from accept, capped at 86400 (24 hours). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. The unsaved-changes bar writes them to the settings file, `jb2.sqlite`, next to the program. The Commands checkbox for chat commands is a draft until that Save. The dock pill still turns chat commands on or off at once.
 
-**Chat replies** is the fold under Cooldowns. It lists every canned line the bot speaks, grouped by command plus Announce. The placeholder list sits on that fold, and each group names the tokens it fills. Reset puts one field back to the shipped default. Save replies writes `chatMessages`. A blank field saves as the default.
+**Chat replies** is the fold under Cooldowns. It lists every canned line the bot speaks, grouped by command plus Announce. The placeholder list sits on that fold, and each group names the tokens it fills. Reset puts one field back to the shipped default. Save on the unsaved-changes bar writes `chatMessages`. A blank field saves as the default.
 
 ## Twitch
 
 ![Twitch page before login](../img/admin-twitch.png)
 
-This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**, with Login and Remove login under it. **Channel** is one row: join channel, your Twitch name with no `#`, and Save. Connect and Disconnect sit under that row. After login the card shows the bot's name, `@login`, and profile picture. Open this page from the **Twitch** group at the bottom (Chat and Commands live in that same list).
+This picture is the page before anyone has logged in. It says **IRC: disconnected** (Twitch chat is not connected). The **Session** card says **Not signed in**, with Login and Remove login under it. **Channel** is one row: join channel and your Twitch name with no `#`. Connect and Disconnect sit under that row. After login the card shows the bot's name, `@login`, and profile picture. Open this page from the **Twitch** group at the bottom (Chat and Commands live in that same list). Join channel stays a draft until Save on the unsaved-changes bar. Login and Connect still write the typed channel first.
 
 Join channel and the bot account are separate, so the bot can sit in someone else's chat. **Login with Twitch** is the normal Twitch login. You do not create a developer app for it. **Connect** and **Disconnect** drop or rejoin without logging in again. **Remove login** forgets the saved bot; the join channel stays. A Twitch login wears out after a few hours, and JB2 signs in again on its own. Details are in [Twitch](twitch.md).
 
@@ -70,7 +70,7 @@ Join channel and the bot account are separate, so the bot can sit in someone els
 
 ![YouTube speaker](../img/admin-youtube.png)
 
-Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only**, **Allow official music video**, and **Allow regular YouTube video** as rows. Audio quality is Low, Normal, or High on one line. The selected itag, codec, bitrate, and who can use it sit under that line. High is marked Premium and stays off until the account is Premium. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
+Control Panel → YouTube is the in-process speaker. The page matches Twitch: speaker line, session card (including Premium or Free), Login / Remove login, then **YouTube Music only**, **Allow official music video**, and **Allow regular YouTube video** as rows. Audio quality is Low, Normal, or High on one line. The selected itag, codec, bitrate, and who can use it sit under that line. High is marked Premium and stays off until the account is Premium. Those playback rows stay a draft until Save on the unsaved-changes bar. Login and Remove login still act at once. On first open with no Google session, a dialog asks you to sign in. Details are in [YouTube](youtube.md).
 
 ## Settings
 
@@ -90,7 +90,7 @@ Look is a chip list (two dots per theme). The choice is stored in this browser (
 
 **Announce now playing in chat** (`announceNowPlaying`) is off by default. When on, chat gets one line when a request starts. The wording is on Commands → Chat replies. Seed filler stays quiet. The same video does not announce twice, and pressing play on a restored row stays quiet.
 
-Max song duration, queue caps, the blacklist, banned video ids, output, play-when-silent, announce-now-playing, and open-on-start share one unsaved-changes bar, pinned to the top of the page with an accent border. Nothing is written until Save. Reset puts the form back. Trying to leave Settings opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays on Settings and keeps the draft. The theme picker is not part of that bar.
+Settings, Commands, Twitch, YouTube, and Seed share one unsaved-changes bar under the player dock, with an accent border. Nothing on that page is written until Save. Reset puts the form back. Trying to leave a dirty page opens that bar as a dialog over a dimmed page. Save and Reset still apply and then follow the tab you clicked. Escape, or a click on the dim layer, stays and keeps the draft. On Settings the bar covers max song duration, queue caps, the blacklist, banned video ids, output, play-when-silent, announce-now-playing, and open-on-start. The theme picker and **Show previous** are not part of that bar. Login, Connect, playlist add and remove, Import, volume, and the dock Chat cmds pill still act at once.
 
 `maxDuration` defaults to 600 seconds (10 minutes). Requests longer than that are refused. See [Requests](requests.md).
 

@@ -21,7 +21,7 @@ A Google session is recommended. Age-gated and `LOGIN_REQUIRED` tracks fail with
 
 Free-text search (`!sr`, the dock field, and a Spotify title) is not a 1-to-1 match with the YouTube Music desktop client. Which row it queues is still being refined. InnerTube search posts a body meant to follow the Music web client's search POST: that page's context (`client`, `user`, `request`), with that page's cold and hot hashes on `client.configInfo` and `originalUrl` left as the homepage, plus the fields the Music page adds on send (screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`) and its API key. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. Reuse existing Music JSON walkers where they match. A typed request stays on the first mixed page when that page has the song by the named artist. Otherwise, when a next-page token is present (`nextContinuationData.continuation`, or else `continuationCommand.token`), it posts that continuation and picks from both pages. The Library tab's `reloadContinuationData` is not that token. The request text has to match every significant word after accents fold to plain letters. A soft hyphen stays inside the word. A roman numeral is its own word.
 
-`internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist always applies. `maxDuration` applies when a duration is known (Music search hit). Applies immediately.
+`internalMusicOnly` (default on) refuses watch URLs and bare IDs that are not YouTube Music songs. Off queues that `videoId` as audio even if it is not a Music row. Blacklist always applies. `maxDuration` applies when a duration is known (Music search hit). Control Panel → YouTube keeps Music-only as a draft until Save.
 
 ## Queue
 
@@ -35,7 +35,7 @@ JB2’s list is the only queue (previous / current / upcoming, play-from-row, la
 
 ## Control Panel tab
 
-YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo, and **Premium** or **Free** once YouTube says), Login / Remove login, then Music-only and audio quality. Play errors sit under the speaker line, not inside the account name. Music-only applies immediately. Audio quality applies from the next track.
+YouTube has its own Control Panel tab (`#youtube`), same shape as **Twitch**: speaker line, a session card (channel, @handle, email, photo, and **Premium** or **Free** once YouTube says), Login / Remove login, then Music-only and audio quality. Play errors sit under the speaker line, not inside the account name. Music-only and audio quality stay a draft until Save. Audio quality then applies from the next track.
 
 On first open with no Google session, an in-app dialog asks to sign in. **Not now** dismisses it; the same dialog returns if a play fails because a login is required.
 

@@ -6,7 +6,7 @@ Log in as the **bot** account. Join channel and the bot session are separate so 
 
 A Twitch login wears out after a few hours (the access token). JB2 stores a refresh token and signs in again before connecting. You do not paste tokens by hand.
 
-Leave channel and token empty to skip chat. If channel and token are already in the settings file (`jb2.sqlite`, next to the program) when JB2 starts, chat connects on its own. Disconnect lasts until Connect or the next time JB2 starts. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save to let the next login fill it.
+Leave channel and token empty to skip chat. If channel and token are already in the settings file (`jb2.sqlite`, next to the program) when JB2 starts, chat connects on its own. Disconnect lasts until Connect or the next time JB2 starts. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save on the unsaved-changes bar to let the next login fill it.
 
 ![Twitch page before login](../img/admin-twitch.png)
 
@@ -40,7 +40,7 @@ Retries wait before trying again: 10s after a network drop, 30s after a token re
 
 The word after `!` ignores case. Aliases of one command share its cooldown. A command on cooldown, or while chat commands are off, gets no reply.
 
-Control Panel → Commands → **Chat replies** holds every canned line the bot speaks. The placeholder list is on that fold. Each field has Reset, which puts that line back to the shipped default. Save replies writes `chatMessages` in `jb2.sqlite`. Until you edit a line, chat hears the defaults below.
+Control Panel → Commands → **Chat replies** holds every canned line the bot speaks. The placeholder list is on that fold. Each field has Reset, which puts that line back to the shipped default. Save on the unsaved-changes bar writes `chatMessages` in `jb2.sqlite`. Until you edit a line, chat hears the defaults below.
 
 `!jb` / `!jukeboks` replies `@nick Jukeboks, request a song! !sr / !songrequest <song>, !q / !queue, !si / !song / !songinfo, !w / !when, !ws / !wrongsong, !jb / !jukeboks. Mods: !sk / !skip`.
 
@@ -62,7 +62,7 @@ Announce now playing is a setting, not a command. It stays off until Settings tu
 
 This is Control Panel → Commands: cooldowns, chat replies, and the log of commands accepted since JB2 started.
 
-They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. **Chat replies** on the same page edits the canned lines, with the placeholder list on that fold. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the reply fields until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why.
+They run one at a time, in the order they arrived (a queue capped at 32; newer ones past that are dropped), so a busy chat cannot stall the connection. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Those fields and the Commands checkbox stay a draft until Save on the unsaved-changes bar. The dock pill still turns chat commands on or off at once. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. **Chat replies** on the same page edits the canned lines, with the placeholder list on that fold. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process (with YouTube and Spotify link cards) sit under the reply fields until restart. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why.
 
 ## Streamer.bot
 
