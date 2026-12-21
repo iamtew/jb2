@@ -143,7 +143,7 @@ Fix order:
 34. [Search thumb inline onerror](#search-thumb-inline-onerror) (landed)
 35. [Search combobox a11y](#search-combobox-a11y) (landed)
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
-37. [cargo test workflow](#cargo-test-workflow)
+37. [cargo test workflow](#cargo-test-workflow) (landed)
 38. [Dead leftovers](#dead-leftovers)
 39. [Owed live checks](#owed-live-checks)
 
@@ -388,7 +388,7 @@ Rejected. Do not bring these back:
 
 ### Prepare miss never retries that neighbor
 
-Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer.
+Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer. [`Hub::new`](src/ytplay/mod.rs) installs that hook in tests too, so `cargo test` with `-D warnings` does not treat [`set_ready_hook`](src/ytplay/sig.rs) as unused.
 
 **Checked:** `cipher_ready_retries_a_missed_neighbor` and `cargo test` warning-clean.
 
@@ -532,15 +532,9 @@ Rejected. Do not bring these back:
 
 ### cargo test workflow
 
-[`.github/workflows/dist.yml`](.github/workflows/dist.yml) builds the zip and MSI on a numeric tag or `workflow_dispatch`. Nothing runs `cargo test` on push.
+Landed 2026-12-21. [`.github/workflows/test.yml`](.github/workflows/test.yml) runs `cargo test` on push and pull request with `RUSTFLAGS=-D warnings`. The ignored Hot 100 test stays off. [`.github/workflows/dist.yml`](.github/workflows/dist.yml) is still the tag job.
 
-Add a workflow that runs `cargo test` warning-clean on push and pull request. Do not run the ignored Hot 100 test.
-
-**Files:** `.github/workflows/`. Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** the workflow is the check.
-
-**Done when:** a push runs `cargo test` and fails on a warning or a failed test.
+**Checked:** local `cargo test` warning-clean. The workflow file is the CI check.
 
 Rejected. Do not bring these back:
 

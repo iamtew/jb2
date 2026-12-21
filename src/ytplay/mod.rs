@@ -242,10 +242,10 @@ impl Hub {
                 .name("jb2-speaker".into())
                 .spawn(move || watch.watch_output())
                 .ok();
-            // A High preload before sig.html is up is a miss. Retry those neighbors once.
-            let prep = Arc::clone(&hub);
-            sig::set_ready_hook(Box::new(move || prep.retry_prepare_after_cipher()));
         }
+        // A High preload before sig.html is up is a miss. Retry those neighbors once.
+        let prep = Arc::clone(&hub);
+        sig::set_ready_hook(Box::new(move || prep.retry_prepare_after_cipher()));
         hub
     }
 
