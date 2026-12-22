@@ -90,6 +90,43 @@
   background: transparent;
 }
 
+/* Black page, muted gold on the main controls. Second action stays gray.
+   Sheen and a gold rim are the still metal highlight. The Pixi sheet stays off. */
+[data-theme="gold"] {
+  --page-bg: #000000;
+  --panel-bg: #0a0a0a;
+  --border: rgba(212, 178, 78, 0.30);
+  --text: #f2f2f2;
+  --muted: #8c8c8c;
+  --cyan: #d4b24e;
+  --orange: #9a9a9a;
+  --ink: #000000;
+  --control: #1c1c1c;
+  --field: #0c0c0c;
+  --row: #121212;
+  --wash-a: 0%;
+  --wash-b: 0%;
+  --glow: 8px;
+  --glow-a: 18%;
+  --icon-glow: 3px;
+  --edge: color-mix(in srgb, var(--cyan) 42%, transparent);
+  --sheen: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cyan) 22%, transparent),
+    transparent 18%
+  );
+}
+
+/* Shared save bar mixes a blue-gray. Keep this room gray. */
+[data-theme="gold"] .settings-save-bar {
+  background: color-mix(in srgb, var(--accent) 18%, #1a1a1a);
+}
+
+/* Shared success flash is green. This room stays gray. */
+[data-theme="gold"] .queue-action-btn.is-success {
+  background: #e8e8e8;
+}
+
 /* Patina room. Near-black page, verdigris controls, rust second. Short glint only. */
 [data-theme="oxide"] {
   --page-bg: #080908;

@@ -88,7 +88,8 @@
         grad.addColorStop(0, "#121820");
         grad.addColorStop(0.32, "#3d4c5c");
         grad.addColorStop(1, "#121820");
-      } else if (document.documentElement.dataset.theme === "dark") {
+      } else if (document.documentElement.dataset.theme === "dark" ||
+          document.documentElement.dataset.theme === "gold") {
         grad.addColorStop(0, "#000000");
         grad.addColorStop(1, "#000000");
       } else {
@@ -213,7 +214,7 @@
       orbCyan.tint = rgbNum(c.cyan);
       orbOrange.tint = rgbNum(c.orange);
       const theme = document.documentElement.dataset.theme || "";
-      const quiet = !c.isDefault && theme === "dark";
+      const quiet = !c.isDefault && (theme === "dark" || theme === "gold");
       const oxide = theme === "oxide";
       brush.alpha = quiet ? 0 : oxide ? 0.05 : (c.isDefault ? 0.26 : 0.22);
       orbCyan.alpha = quiet || oxide ? 0 : (c.isDefault ? 0.30 : 0.28);

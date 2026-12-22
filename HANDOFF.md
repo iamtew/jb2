@@ -1015,9 +1015,9 @@ Rejected. Do not bring these back:
 
 Landed. Chip `oxide` sits after Dark. Charcoal, verdigris, rust. The metal sheet is a still vertical charcoal grain: brush almost off, orbs off, sweep off.
 
-Control Panel Look is a chip list. The id is stored in this browser (`localStorage` key `jb2-admin-theme`). Default is `:root`. Named rooms are `[data-theme]` blocks in [`webroot/admin/style.css`](webroot/admin/style.css). The boot list is `known` in [`webroot/admin/index.html`](webroot/admin/index.html). `THEME_IDS` in [`webroot/admin/app.js`](webroot/admin/app.js) drops any other id back to Default. Chip order is Default, Dark, Grove, Siren, Hearth, Harbor, Ember, Wine, Cyber, Neon. Each chip sets `data-theme` so its two dots are that room's `--cyan` and `--orange`.
+Control Panel Look is a chip list. The id is stored in this browser (`localStorage` key `jb2-admin-theme`). Default is `:root`. Named rooms are `[data-theme]` blocks in [`webroot/admin/style.css`](webroot/admin/style.css). The boot list is `known` in [`webroot/admin/index.html`](webroot/admin/index.html). `THEME_IDS` in [`webroot/admin/app.js`](webroot/admin/app.js) drops any other id back to Default. Chip order is Default, Dark, Gold, Oxide, Grove, Siren, Hearth, Harbor, Ember, Wine, Cyber, Neon. Each chip sets `data-theme` so its two dots are that room's `--cyan` and `--orange`.
 
-The page wash is `--lamp` plus a 155° gradient of `--cyan` at `--wash-a` into `--page-bg` into `--orange` at `--wash-b`. Panels can take `--sheen`, `--coals`, `--stripe`, `--floor`. Titles can take `--title-shadow`. `--scan` is the CRT lines. Those signatures are already used: Grove's floor, Siren's stripe, Hearth's and Wine's lamps, Harbor's sheen, Ember's coals, Cyber's scan and phosphor, Neon's split title. [`webroot/admin/metal.js`](webroot/admin/metal.js) `paintTheme` gives Default a moving sweep, gives Dark a flat black sheet with brush and orbs at 0 (`quiet`), and gives every other room the same brushed sheet plus two tinted orbs. `wantTicker` runs only for Default.
+The page wash is `--lamp` plus a 155° gradient of `--cyan` at `--wash-a` into `--page-bg` into `--orange` at `--wash-b`. Panels can take `--sheen`, `--coals`, `--stripe`, `--floor`. Titles can take `--title-shadow`. `--scan` is the CRT lines. Those signatures are already used: Grove's floor, Siren's stripe, Hearth's and Wine's lamps, Harbor's sheen, Gold's still gold sheen, Ember's coals, Cyber's scan and phosphor, Neon's split title. [`webroot/admin/metal.js`](webroot/admin/metal.js) `paintTheme` gives Default a moving sweep, gives Dark and Gold a flat black sheet with brush and orbs at 0 (`quiet`), and gives every other room the same brushed sheet plus two tinted orbs. `wantTicker` runs only for Default.
 
 **Oxide is a new room, directly after Dark. Charcoal, verdigris, and rust. The page stays dark.**
 
@@ -1035,6 +1035,29 @@ Rejected. Do not bring these back:
 - Recoloring Dark, Grove, Cyber, Harbor, or Ember instead of a new id
 - A bright page
 - Scanlines, a moving sweep, or the shared two-orb sheet
+- An overlay or Stage theme
+- A second theme list
+
+## Gold theme
+
+Landed. Chip `gold` sits after Dark and before Oxide. Black page, muted gold on the main controls, gray on the second action. The Pixi sheet stays off, same quiet path as Dark. Panel tops take a still gold sheen. Meat Bag asked for this as BW, then a yellow accent, then the name Gold. Nothing shipped as `bw`.
+
+**Gold is a new room, directly after Dark. Black, muted gold, gray. The page stays black.**
+
+- Id `gold`, chip label Gold. Order in the chip list, the docs list, `known`, and `THEME_IDS`: Default, Dark, Gold, Oxide, and the rest unchanged. The chip has `data-theme="gold"` so the dots are gold and gray.
+- Tokens: `--page-bg: #000000`, `--panel-bg: #0a0a0a`, `--field: #0c0c0c`, `--row: #121212`, `--control: #1c1c1c`, `--text: #f2f2f2`, `--muted: #8c8c8c`, `--ink: #000000`, `--cyan: #d4b24e`, `--orange: #9a9a9a`. Border is gold at low alpha. `--wash-a` and `--wash-b` stay 0. `--glow: 8px`, `--glow-a: 18%`. `--sheen` is a short gold fade on the panel tops. `--edge` is a gold rim. The shared save bar stays gray. The shared success flash stays gray.
+- `paintTheme` treats `gold` as quiet, same as Dark: flat black sheet, brush off, orbs off, sweep off. Reduced motion still stops the ticker. A missing WebGL context keeps the CSS wash.
+- [`docs/md/admin.md`](docs/md/admin.md) lists Gold after Dark and describes the black room with muted gold in one sentence. Bump `style.css?v=` when the CSS changes. Do not change `[data-theme="dark"]` or any other room. Not an overlay or Stage theme.
+
+**Files:** [`webroot/admin/style.css`](webroot/admin/style.css) (`[data-theme="gold"]`, after the Dark block). [`webroot/admin/index.html`](webroot/admin/index.html) (`known`, the chip after Dark). [`webroot/admin/app.js`](webroot/admin/app.js) (`THEME_IDS`). [`webroot/admin/metal.js`](webroot/admin/metal.js) (`paintTheme`). [`docs/md/admin.md`](docs/md/admin.md) (the Look list). Not [`webroot/overlay/`](webroot/overlay/). Not [`webroot/stage/`](webroot/stage/). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean. No admin JS test file. Live check: Gold is the chip after Dark, the room stays black, main controls are muted gold and the second action is gray, the metal sheet is off, the panel tops have a quiet gold sheen, reload keeps Gold, and Default, Dark, and Oxide look as they did.
+
+Rejected. Do not bring these back:
+
+- Recoloring Dark instead of a new id
+- Keeping the id `bw` after the rename
+- A bright page, a moving sweep, or the shared two-orb sheet
 - An overlay or Stage theme
 - A second theme list
 
