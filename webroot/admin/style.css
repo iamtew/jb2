@@ -1437,17 +1437,48 @@ body {
   gap: 8px;
 }
 
-#page-twitch.active > .panel,
-#page-youtube.active > .panel,
-#page-settings.active > .panel {
-  max-width: 40rem;
-}
-
 #page-twitch .settings-block + .settings-block,
 #page-youtube .settings-block + .settings-block,
 #page-settings .settings-block + .settings-block {
   padding-top: 16px;
   border-top: 1px solid var(--border);
+}
+
+/* Narrow stays a stacked column. From the tab-bar break, two readable columns. */
+@media (min-width: 52rem) {
+  #page-twitch.active > .panel,
+  #page-youtube.active > .panel,
+  #page-settings.active > .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    align-content: start;
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+  }
+
+  #page-twitch .page-head,
+  #page-youtube .page-head,
+  #page-settings .page-head,
+  #page-settings .settings-block:has(.theme-chips),
+  #page-settings .settings-block:has(#importFileInput) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  #page-twitch .settings-block,
+  #page-youtube .settings-block,
+  #page-settings .settings-block {
+    min-width: 0;
+  }
+
+  #page-twitch .settings-block + .settings-block,
+  #page-youtube .settings-block + .settings-block,
+  #page-settings .settings-block + .settings-block {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 /* Label left, control right. One hint under the label, not a paragraph under the control. */
