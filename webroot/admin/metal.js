@@ -225,6 +225,8 @@
     sweep.visible = c.isDefault && !reduced;
     layout();
     syncTicker();
+    // Named rooms stop the ticker. Paint this sheet now, or the canvas keeps the last theme.
+    if (!wantTicker()) app.render();
   }
 
   function onTick(ticker) {
