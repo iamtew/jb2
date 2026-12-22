@@ -93,13 +93,18 @@ impl App {
     pub fn new(store: Store, webroot: PathBuf) -> Arc<Self> {
         let events = EventBus::new();
         let player = ytplay::Hub::new(events.clone());
-        let refresh_account =
-            ytplay::session::bind_cookies(ytplay::session::cookie_path_for(store.path()));
-        // Cookies are in memory. Overlap the script download with the account refresh.
-        #[cfg(not(test))]
-        player.prime_player_js();
-        if refresh_account {
-            ytplay::session::refresh_account();
+        {
+            // Session tests share this slot. Hold their gate only for the bind.
+            #[cfg(test)]
+            let _session_gate = ytplay::session::test_gate();
+            let refresh_account =
+                ytplay::session::bind_cookies(ytplay::session::cookie_path_for(store.path()));
+            // Cookies are in memory. Overlap the script download with the account refresh.
+            #[cfg(not(test))]
+            player.prime_player_js();
+            if refresh_account {
+                ytplay::session::refresh_account();
+            }
         }
         let loaded = store.get().ok();
         let overlay_live = loaded

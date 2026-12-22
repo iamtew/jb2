@@ -47,6 +47,20 @@ struct Slot {
 static SLOT: Mutex<Option<Slot>> = Mutex::new(None);
 /// Next login window must wipe WebView2 cookies. The netscape file is not that store.
 static FORGET_WEBVIEW: AtomicBool = AtomicBool::new(false);
+/// `cargo test` is one process and one session slot. A check holds this the
+/// whole time. `App::new` holds it while binding so it cannot swap the cookie
+/// file under that check.
+#[cfg(test)]
+static TEST_GATE: Mutex<()> = Mutex::new(());
+
+/// See [`TEST_GATE`]. A poisoned gate still opens: a failed check must not
+/// stick the next test.
+#[cfg(test)]
+pub(crate) fn test_gate() -> std::sync::MutexGuard<'static, ()> {
+    TEST_GATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// Test helper. Process start splits this so the player-script fetch overlaps the refresh.
 #[cfg(test)]
@@ -692,6 +706,8 @@ mod tests {
 
     #[test]
     fn logout_deletes_cookie_file() {
+        // App::new binds this same slot. Hold the gate for the whole check.
+        let _gate = test_gate();
         let dir = std::env::temp_dir().join(format!("jb2-yt-sess-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("youtube.cookies");
@@ -723,8 +739,7 @@ mod tests {
         assert!(!path.exists());
         clear_forget_webview();
         assert!(!take_forget_webview());
-        // Same Cookie header must not clear the session card. This stays in
-        // the logout test so two binders do not share SLOT at once.
+        // Same Cookie header must not clear the session card.
         bind(path.clone());
         let keep = vec![CookieRow {
             domain: ".youtube.com".into(),
