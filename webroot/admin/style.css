@@ -1451,7 +1451,7 @@ body {
   #page-settings.active > .panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    align-items: stretch;
     align-content: start;
     width: 100%;
     max-width: 80rem;
@@ -1478,6 +1478,14 @@ body {
   #page-settings .settings-block + .settings-block {
     padding-top: 0;
     border-top: 0;
+  }
+
+  /* Right column only. Look and Import span both sides, so they stay open. */
+  #page-twitch .settings-block:nth-child(odd),
+  #page-youtube .settings-block:nth-child(odd),
+  #page-settings .settings-block:nth-child(even):not(:has(.theme-chips)) {
+    padding-left: 16px;
+    border-left: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
   }
 }
 
