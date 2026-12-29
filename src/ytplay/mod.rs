@@ -8,6 +8,7 @@ pub mod sig;
 
 use crate::events::EventBus;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
@@ -660,40 +661,38 @@ impl Hub {
             .collect()
     }
 
-    /// Copy of the live list. Shuffle reads slots from this, then writes back.
-    pub fn queue_tracks(&self) -> Vec<Track> {
-        self.inner.lock().expect("player").queue.clone()
-    }
-
-    /// Put `tracks[i]` into queue index `slots[i]`. Current and Previous stay.
+    /// Shuffle upcoming seed rows whose ids are in `ids`, among the slots they
+    /// already occupy. Current and Previous stay. One lock for the read and the
+    /// write: the playhead can skip without `queue_lock`, and a snapshot taken
+    /// before that skip must not rewrite the row that just became current.
     /// One notify for the whole rewrite. `move_item` once per swap would bump
     /// the queue listener many times.
-    pub fn write_queue_slots(&self, slots: &[usize], tracks: &[Track]) -> Result<(), String> {
-        if slots.len() != tracks.len() {
-            return Err("slot rewrite length mismatch".into());
-        }
-        if slots.is_empty() {
-            return Ok(());
-        }
-        {
+    pub fn shuffle_upcoming_seed<F>(&self, ids: &HashSet<String>, mut shuffle: F) -> usize
+    where
+        F: FnMut(&mut [Track]),
+    {
+        let n = {
             let mut g = self.inner.lock().expect("player");
-            for (n, &slot) in slots.iter().enumerate() {
-                if slot >= g.queue.len() {
-                    return Err("bad queue index".into());
+            let start = g.index.map(|i| i + 1).unwrap_or(0);
+            let mut slots = Vec::new();
+            for i in start..g.queue.len() {
+                let track = &g.queue[i];
+                if track.kind == "seed" && ids.contains(&track.video_id.to_ascii_lowercase()) {
+                    slots.push(i);
                 }
-                if let Some(cur) = g.index {
-                    if slot <= cur {
-                        return Err("cannot rewrite current or previous".into());
-                    }
-                }
-                if slots[..n].contains(&slot) {
-                    return Err("duplicate queue slot".into());
-                }
-                g.queue[slot] = tracks[n].clone();
             }
-        }
+            if slots.is_empty() {
+                return 0;
+            }
+            let mut picked: Vec<Track> = slots.iter().map(|&i| g.queue[i].clone()).collect();
+            shuffle(&mut picked);
+            for (n, &slot) in slots.iter().enumerate() {
+                g.queue[slot] = picked[n].clone();
+            }
+            slots.len()
+        };
         self.changed();
-        Ok(())
+        n
     }
 
     pub fn current_index(&self) -> i32 {

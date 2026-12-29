@@ -2195,7 +2195,7 @@ Transfer-Encoding: chunked\r\n\
             landed.push(id.to_lowercase());
         }
         let shuffled = if shuffle {
-            self.shuffle_playlist_upcoming_seed(&lookup.id, &landed)?
+            self.shuffle_playlist_upcoming_seed(&lookup.id, &landed)
         } else {
             0
         };
@@ -2211,38 +2211,12 @@ Transfer-Encoding: chunked\r\n\
 
     /// Shuffle this playlist's upcoming seed rows among the slots they already
     /// occupy. Current, Previous, requests, and another playlist stay put.
-    fn shuffle_playlist_upcoming_seed(
-        &self,
-        playlist_id: &str,
-        landed: &[String],
-    ) -> Result<usize, String> {
+    fn shuffle_playlist_upcoming_seed(&self, playlist_id: &str, landed: &[String]) -> usize {
         let mut ids = self.seed.video_ids_for_playlist(playlist_id);
         for id in landed {
             ids.insert(id.clone());
         }
-        let tracks = self.player.queue_tracks();
-        let current = self.player.current_index();
-        let start = if current < 0 {
-            0
-        } else {
-            (current as usize).saturating_add(1)
-        };
-        let mut slots = Vec::new();
-        for (i, track) in tracks.iter().enumerate().skip(start) {
-            if track.kind != "seed" {
-                continue;
-            }
-            if ids.contains(&track.video_id.to_ascii_lowercase()) {
-                slots.push(i);
-            }
-        }
-        if slots.is_empty() {
-            return Ok(0);
-        }
-        let mut picked: Vec<ytplay::Track> = slots.iter().map(|&i| tracks[i].clone()).collect();
-        shuffle_in_place(&mut picked);
-        self.player.write_queue_slots(&slots, &picked)?;
-        Ok(slots.len())
+        self.player.shuffle_upcoming_seed(&ids, shuffle_in_place)
     }
 
     /// Book the rows that actually appeared, then put requests back in front of them.
