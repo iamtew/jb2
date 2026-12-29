@@ -578,7 +578,7 @@ function renderSeedPlaylists(playlists) {
     const purgeButton = document.createElement('button');
     purgeButton.type = 'button';
     purgeButton.className = 'seed-list__action';
-    purgeButton.innerHTML = `${icon('trash')}Purge`;
+    purgeButton.innerHTML = `${icon('playlist-x')}Purge`;
     purgeButton.disabled = seedPurgeInFlight.has(playlist.id);
     purgeButton.addEventListener('click', () => {
       if (seedPurgeInFlight.has(playlist.id)) return;
