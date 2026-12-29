@@ -568,14 +568,12 @@ function renderSeedPlaylists(playlists) {
     addButton.type = 'button';
     addButton.className = 'seed-list__action';
     addButton.innerHTML = `${icon('plus')}Add`;
-    addButton.disabled = seedEnqueueInFlight.has(playlist.id);
     addButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, false));
 
     const shuffleButton = document.createElement('button');
     shuffleButton.type = 'button';
     shuffleButton.className = 'seed-list__action';
     shuffleButton.innerHTML = `${icon('arrows-shuffle')}Shuffle`;
-    shuffleButton.disabled = seedEnqueueInFlight.has(playlist.id);
     shuffleButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, true));
 
     const purgeButton = document.createElement('button');
@@ -659,8 +657,9 @@ async function enqueueSeedPlaylist(playlistId, shuffle) {
   } finally {
     seedEnqueueInFlight.delete(playlistId);
     setSeedBusy(false);
-    // A seed event during the lookup rebuilt the row while the buttons were disabled.
-    loadSeedPanel();
+    if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
+      loadSeedPanel();
+    }
   }
 }
 
