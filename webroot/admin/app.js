@@ -566,19 +566,19 @@ function renderSeedPlaylists(playlists) {
     const addButton = document.createElement('button');
     addButton.type = 'button';
     addButton.className = 'seed-list__action';
-    addButton.textContent = 'Add';
+    addButton.innerHTML = `${icon('plus')}Add`;
     addButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, false));
 
     const shuffleButton = document.createElement('button');
     shuffleButton.type = 'button';
     shuffleButton.className = 'seed-list__action';
-    shuffleButton.textContent = 'Shuffle';
+    shuffleButton.innerHTML = `${icon('arrows-shuffle')}Shuffle`;
     shuffleButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, true));
 
     const purgeButton = document.createElement('button');
     purgeButton.type = 'button';
     purgeButton.className = 'seed-list__action';
-    purgeButton.textContent = 'Purge';
+    purgeButton.innerHTML = `${icon('trash')}Purge`;
     purgeButton.disabled = seedPurgeInFlight.has(playlist.id);
     purgeButton.addEventListener('click', () => {
       if (seedPurgeInFlight.has(playlist.id)) return;
