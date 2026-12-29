@@ -2195,7 +2195,7 @@ Transfer-Encoding: chunked\r\n\
             landed.push(id.to_lowercase());
         }
         let shuffled = if shuffle {
-            self.shuffle_playlist_upcoming_seed(&lookup.id, &landed)
+            self.shuffle_playlist_upcoming_seed(lookup, &landed)
         } else {
             0
         };
@@ -2211,10 +2211,17 @@ Transfer-Encoding: chunked\r\n\
 
     /// Shuffle this playlist's upcoming seed rows among the slots they already
     /// occupy. Current, Previous, requests, and another playlist stay put.
-    fn shuffle_playlist_upcoming_seed(&self, playlist_id: &str, landed: &[String]) -> usize {
-        let mut ids = self.seed.video_ids_for_playlist(playlist_id);
+    /// The seed book is empty after a restart, so the lookup is the membership.
+    fn shuffle_playlist_upcoming_seed(&self, lookup: &ytm::PlaylistLookup, landed: &[String]) -> usize {
+        let mut ids = self.seed.video_ids_for_playlist(&lookup.id);
         for id in landed {
             ids.insert(id.clone());
+        }
+        for track in &lookup.tracks {
+            let id = track.video_id.trim().to_lowercase();
+            if !id.is_empty() {
+                ids.insert(id);
+            }
         }
         self.player.shuffle_upcoming_seed(&ids, shuffle_in_place)
     }
@@ -3599,6 +3606,61 @@ mod tests {
         let after_add = ids(&app);
         assert_eq!(&after_add[..before_add.len()], before_add.as_slice());
         assert_eq!(after_add.last().map(String::as_str), Some("ff"));
+    }
+
+    #[test]
+    fn seed_shuffle_after_restart_uses_the_lookup() {
+        use crate::config::Store;
+        use crate::server::App;
+        use crate::ytm::{PlaylistLookup, TrackLookup};
+        use std::path::PathBuf;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-seed-restart-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        // Queue restored, seed book empty. `bb` is a request of a playlist track.
+        app.player
+            .restore_queue(
+                r#"{"index":0,"items":[{"videoId":"have","title":"Have","artist":"H","duration":30,"kind":"seed","requester":""},{"videoId":"bb","title":"B","artist":"BB","duration":40,"kind":"request","requester":"Ann"},{"videoId":"aa","title":"A","artist":"AA","duration":30,"kind":"seed","requester":""},{"videoId":"cc","title":"C","artist":"CC","duration":50,"kind":"seed","requester":""},{"videoId":"dd","title":"D","artist":"DD","duration":60,"kind":"seed","requester":""}]}"#,
+            )
+            .expect("restore");
+        let lookup = PlaylistLookup {
+            id: "PL".into(),
+            name: "Seed".into(),
+            tracks: ["aa", "bb", "cc", "dd"]
+                .into_iter()
+                .map(|id| TrackLookup {
+                    video_id: id.into(),
+                    title: id.into(),
+                    artist: id.into(),
+                    duration: 30,
+                })
+                .collect(),
+        };
+        let cfg = app.store.get().expect("cfg");
+        let add = app
+            .enqueue_seed_tracks(&cfg, &lookup, true)
+            .expect("shuffle");
+        assert!(add.landed.is_empty());
+        assert_eq!(add.shuffled, 3);
+        let ids: Vec<String> = app
+            .player
+            .queue_items()
+            .iter()
+            .filter_map(|row| row.get("videoId").and_then(|v| v.as_str()).map(str::to_string))
+            .collect();
+        assert_eq!(&ids[..2], ["have", "bb"]);
+        let mut seed = ids[2..].to_vec();
+        seed.sort();
+        assert_eq!(seed, ["aa", "cc", "dd"]);
     }
 
     #[test]
