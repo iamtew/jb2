@@ -10,14 +10,16 @@ use crate::videoid::{self, MAX_SONG_REQUEST_INPUT_LEN};
 use crate::ytm::{self, SongLookup};
 use crate::ytplay;
 use serde_json::{json, Value};
+use std::collections::hash_map::RandomState;
 use std::collections::HashSet;
 use std::fs;
+use std::hash::BuildHasher;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 /// Largest request body read; config imports and chat posts are a few KB.
@@ -66,6 +68,8 @@ fn note_queue_snapshot(feed: &mut QueueFeed, body: &Value) -> Option<Value> {
 struct SeedAdd {
     skipped: i32,
     landed: Vec<String>,
+    /// Upcoming seed slots of this playlist that Shuffle rewrote. 0 on Add.
+    shuffled: usize,
     queue: Value,
     current_video_id: String,
     err: Option<String>,
@@ -1619,8 +1623,9 @@ Transfer-Encoding: chunked\r\n\
                 )
             }
         };
+        let shuffle = seed_enqueue_shuffle(query);
         let _queue_edit = self.queue_lock.lock().expect("queue");
-        let add = match self.enqueue_seed_tracks(&cfg, &lookup) {
+        let add = match self.enqueue_seed_tracks(&cfg, &lookup, shuffle) {
             Ok(v) => v,
             Err(e) => {
                 return Dispatch::Json(
@@ -1637,7 +1642,7 @@ Transfer-Encoding: chunked\r\n\
                 Envelope::fail(format!("failed to enqueue seed playlist: {e}")),
             );
         }
-        if add.landed.is_empty() {
+        if add.landed.is_empty() && add.shuffled == 0 {
             return Dispatch::Json(200, Envelope::fail("no tracks were added to the queue"));
         }
         let added = add.landed.len() as i32;
@@ -1649,15 +1654,21 @@ Transfer-Encoding: chunked\r\n\
         });
         self.emit_queue();
         self.emit_seed();
+        let message = if shuffle && add.landed.is_empty() {
+            format!("Shuffled {} tracks from {}", add.shuffled, lookup.name)
+        } else {
+            format!("Added {added} tracks from {} to queue", lookup.name)
+        };
         Dispatch::Json(
             200,
             Envelope::ok_msg(
-                format!("Added {added} tracks from {} to queue", lookup.name),
+                message,
                 json!({
                     "playlistId": lookup.id,
                     "name": lookup.name,
                     "added": added,
                     "skipped": skipped,
+                    "shuffled": add.shuffled,
                     "trackCount": lookup.tracks.len(),
                     "seedModeActive": true
                 }),
@@ -2126,12 +2137,14 @@ Transfer-Encoding: chunked\r\n\
         &self,
         cfg: &Config,
         lookup: &ytm::PlaylistLookup,
+        shuffle: bool,
     ) -> Result<SeedAdd, String> {
         let mut skipped = 0;
         let mut landed = Vec::new();
         let idle = self.player.current_video_id().is_empty();
-        // One listener run for the whole playlist. A single enqueue still notifies itself.
-        let _batch = self.player.queue_batch();
+        // Collect first so Shuffle can draw the idle start from a random landable
+        // track, not the playlist's first YouTube row.
+        let mut to_land: Vec<&ytm::TrackLookup> = Vec::new();
         for track in lookup.tracks.iter() {
             let id = track.video_id.trim();
             if id.is_empty() {
@@ -2153,10 +2166,23 @@ Transfer-Encoding: chunked\r\n\
                 skipped += 1;
                 continue;
             }
-            if self.player.contains(id) {
+            if self.player.contains(id)
+                || to_land
+                    .iter()
+                    .any(|seen| seen.video_id.trim().eq_ignore_ascii_case(id))
+            {
                 skipped += 1;
                 continue;
             }
+            to_land.push(track);
+        }
+        if shuffle {
+            shuffle_in_place(&mut to_land);
+        }
+        // One listener run for the whole playlist. A single enqueue still notifies itself.
+        let _batch = self.player.queue_batch();
+        for track in to_land {
+            let id = track.video_id.trim();
             let row =
                 ytplay::Track::from_ids(id, &track.title, &track.artist, track.duration).as_seed();
             // First row that actually lands starts playback when nothing is current.
@@ -2168,18 +2194,64 @@ Transfer-Encoding: chunked\r\n\
             }
             landed.push(id.to_lowercase());
         }
+        let shuffled = if shuffle {
+            self.shuffle_playlist_upcoming_seed(&lookup.id, &landed)?
+        } else {
+            0
+        };
         Ok(SeedAdd {
             skipped,
             landed,
+            shuffled,
             queue: json!({"items": self.player.queue_items()}),
             current_video_id: self.player.current_video_id(),
             err: None,
         })
     }
 
+    /// Shuffle this playlist's upcoming seed rows among the slots they already
+    /// occupy. Current, Previous, requests, and another playlist stay put.
+    fn shuffle_playlist_upcoming_seed(
+        &self,
+        playlist_id: &str,
+        landed: &[String],
+    ) -> Result<usize, String> {
+        let mut ids = self.seed.video_ids_for_playlist(playlist_id);
+        for id in landed {
+            ids.insert(id.clone());
+        }
+        let tracks = self.player.queue_tracks();
+        let current = self.player.current_index();
+        let start = if current < 0 {
+            0
+        } else {
+            (current as usize).saturating_add(1)
+        };
+        let mut slots = Vec::new();
+        for (i, track) in tracks.iter().enumerate().skip(start) {
+            if track.kind != "seed" {
+                continue;
+            }
+            if ids.contains(&track.video_id.to_ascii_lowercase()) {
+                slots.push(i);
+            }
+        }
+        if slots.is_empty() {
+            return Ok(0);
+        }
+        let mut picked: Vec<ytplay::Track> = slots.iter().map(|&i| tracks[i].clone()).collect();
+        shuffle_in_place(&mut picked);
+        self.player.write_queue_slots(&slots, &picked)?;
+        Ok(slots.len())
+    }
+
     /// Book the rows that actually appeared, then put requests back in front of them.
+    /// A reshuffle with nothing new still syncs the book to the rewritten order.
     fn finish_seed_add(&self, playlist_id: &str, add: &SeedAdd) -> Option<String> {
         if add.landed.is_empty() {
+            if add.shuffled > 0 {
+                self.seed.sync_from_queue(&add.queue, &add.current_video_id);
+            }
             return add.err.clone();
         }
         self.seed.register_enqueue(playlist_id, &add.landed);
@@ -2297,6 +2369,30 @@ fn clamp_high_quality(parsed: &mut Value) {
 fn song_request_from_panel(query: &[(String, String)]) -> bool {
     let panel = query_get(query, "panel").unwrap_or("").trim();
     panel == "1" || panel.eq_ignore_ascii_case("true")
+}
+
+/// Seed Shuffle. Same `1` / `true` flag as `panel=` / `now=` on songrequest.
+fn seed_enqueue_shuffle(query: &[(String, String)]) -> bool {
+    let shuffle = query_get(query, "shuffle").unwrap_or("").trim();
+    shuffle == "1" || shuffle.eq_ignore_ascii_case("true")
+}
+
+/// Fisher-Yates. `RandomState` is seeded from the OS, same as Twitch OAuth state.
+fn shuffle_in_place<T>(items: &mut [T]) {
+    if items.len() < 2 {
+        return;
+    }
+    let hasher = RandomState::new();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let mut n = hasher.hash_one(now);
+    for i in (1..items.len()).rev() {
+        n = hasher.hash_one(n);
+        let j = (n as usize) % (i + 1);
+        items.swap(i, j);
+    }
 }
 
 /// Pasted watch URLs skip the unknown-duration line. Typed and Spotify hits do not.
@@ -3375,7 +3471,7 @@ mod tests {
             ],
         };
         let cfg = app.store.get().expect("cfg");
-        let add = app.enqueue_seed_tracks(&cfg, &lookup).expect("seed");
+        let add = app.enqueue_seed_tracks(&cfg, &lookup, false).expect("seed");
         assert_eq!(
             add.landed,
             ["aa".to_string(), "bb".to_string(), "cc".to_string()]
@@ -3395,6 +3491,140 @@ mod tests {
             .enqueue(Track::from_ids("dd", "D", "DD", 20), false)
             .expect("one");
         assert_eq!(app.queue_feed.lock().expect("feed").rev, 2);
+    }
+
+    #[test]
+    fn seed_shuffle_reorders_upcoming_seed() {
+        use crate::config::Store;
+        use crate::server::App;
+        use crate::ytm::{PlaylistLookup, TrackLookup};
+        use std::collections::HashSet;
+        use std::path::PathBuf;
+
+        let dir = std::env::temp_dir().join(format!(
+            "jb2-seed-shuffle-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let store = Store::new(dir.join("jb2.sqlite")).expect("store");
+        let app = App::new(store, PathBuf::from("webroot"));
+        // Current seed plus a request. Shuffle must leave both where they are.
+        app.player
+            .restore_queue(
+                r#"{"index":0,"items":[{"videoId":"have","title":"Have","artist":"H","duration":30,"kind":"seed","requester":""},{"videoId":"req","title":"Req","artist":"R","duration":30,"kind":"request","requester":"Ann"}]}"#,
+            )
+            .expect("restore");
+        let lookup = PlaylistLookup {
+            id: "PL".into(),
+            name: "Seed".into(),
+            tracks: vec![
+                TrackLookup {
+                    video_id: "aa".into(),
+                    title: "A".into(),
+                    artist: "AA".into(),
+                    duration: 30,
+                },
+                TrackLookup {
+                    video_id: "bb".into(),
+                    title: "B".into(),
+                    artist: "BB".into(),
+                    duration: 40,
+                },
+                TrackLookup {
+                    video_id: "cc".into(),
+                    title: "C".into(),
+                    artist: "CC".into(),
+                    duration: 50,
+                },
+                TrackLookup {
+                    video_id: "dd".into(),
+                    title: "D".into(),
+                    artist: "DD".into(),
+                    duration: 60,
+                },
+                TrackLookup {
+                    video_id: "ee".into(),
+                    title: "E".into(),
+                    artist: "EE".into(),
+                    duration: 70,
+                },
+            ],
+        };
+        let cfg = app.store.get().expect("cfg");
+        let add = app
+            .enqueue_seed_tracks(&cfg, &lookup, true)
+            .expect("shuffle");
+        app.finish_seed_add(&lookup.id, &add);
+        let mut landed = add.landed.clone();
+        landed.sort();
+        assert_eq!(landed, ["aa", "bb", "cc", "dd", "ee"]);
+        assert_eq!(add.shuffled, 5);
+        let ids = |app: &App| -> Vec<String> {
+            app.player
+                .queue_items()
+                .iter()
+                .filter_map(|row| row.get("videoId").and_then(|v| v.as_str()).map(str::to_string))
+                .collect()
+        };
+        let first = ids(&app);
+        assert_eq!(&first[..2], ["have", "req"]);
+        let mut first_seed: Vec<String> = first[2..].to_vec();
+        first_seed.sort();
+        assert_eq!(first_seed, ["aa", "bb", "cc", "dd", "ee"]);
+        assert_eq!(app.queue_feed.lock().expect("feed").rev, 1);
+
+        let mut changed = false;
+        for _ in 0..12 {
+            let again = app
+                .enqueue_seed_tracks(&cfg, &lookup, true)
+                .expect("reshuffle");
+            app.finish_seed_add(&lookup.id, &again);
+            assert!(again.landed.is_empty());
+            assert_eq!(again.shuffled, 5);
+            let next = ids(&app);
+            assert_eq!(&next[..2], ["have", "req"]);
+            let next_set: HashSet<_> = next[2..].iter().cloned().collect();
+            assert_eq!(
+                next_set,
+                ["aa", "bb", "cc", "dd", "ee"]
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect()
+            );
+            if next[2..] != first[2..] {
+                changed = true;
+                break;
+            }
+        }
+        assert!(changed, "a second Shuffle should be able to change order");
+        let rev_after = app.queue_feed.lock().expect("feed").rev;
+        let again = app
+            .enqueue_seed_tracks(&cfg, &lookup, true)
+            .expect("reshuffle rev");
+        app.finish_seed_add(&lookup.id, &again);
+        assert!(again.landed.is_empty());
+        assert_eq!(app.queue_feed.lock().expect("feed").rev, rev_after + 1);
+
+        // Later Add fills only what is missing and leaves the shuffled rows.
+        let before_add = ids(&app);
+        let mut more = lookup.clone();
+        more.tracks.push(TrackLookup {
+            video_id: "ff".into(),
+            title: "F".into(),
+            artist: "FF".into(),
+            duration: 80,
+        });
+        let filled = app
+            .enqueue_seed_tracks(&cfg, &more, false)
+            .expect("add missing");
+        assert_eq!(filled.landed, ["ff".to_string()]);
+        let after_add = ids(&app);
+        assert_eq!(&after_add[..before_add.len()], before_add.as_slice());
+        assert_eq!(after_add.last().map(String::as_str), Some("ff"));
     }
 
     #[test]
@@ -3440,7 +3670,7 @@ mod tests {
         };
         let mut cfg = app.store.get().expect("cfg");
         cfg.banned_video_ids = vec!["banned1".into()];
-        let add = app.enqueue_seed_tracks(&cfg, &lookup).expect("seed");
+        let add = app.enqueue_seed_tracks(&cfg, &lookup, false).expect("seed");
         assert_eq!(add.landed, ["keep2".to_string()]);
         assert_eq!(add.skipped, 1);
         let ids: Vec<String> = app
