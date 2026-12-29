@@ -567,7 +567,13 @@ function renderSeedPlaylists(playlists) {
     addButton.type = 'button';
     addButton.className = 'seed-list__action';
     addButton.textContent = 'Add';
-    addButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id));
+    addButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, false));
+
+    const shuffleButton = document.createElement('button');
+    shuffleButton.type = 'button';
+    shuffleButton.className = 'seed-list__action';
+    shuffleButton.textContent = 'Shuffle';
+    shuffleButton.addEventListener('click', () => enqueueSeedPlaylist(playlist.id, true));
 
     const purgeButton = document.createElement('button');
     purgeButton.type = 'button';
@@ -591,7 +597,11 @@ function renderSeedPlaylists(playlists) {
     actions.className = 'seed-list__actions';
     actions.append(purgeButton, removeButton);
 
-    item.append(addButton, label, count, actions);
+    const start = document.createElement('div');
+    start.className = 'seed-list__actions';
+    start.append(addButton, shuffleButton);
+
+    item.append(start, label, count, actions);
     seedPlaylistList.appendChild(item);
   });
 }
@@ -620,11 +630,14 @@ async function addSeedPlaylist() {
   }
 }
 
-async function enqueueSeedPlaylist(playlistId) {
-  if (seedInputFeedback) seedInputFeedback.textContent = 'Adding tracks to queue…';
+async function enqueueSeedPlaylist(playlistId, shuffle) {
+  if (seedInputFeedback) {
+    seedInputFeedback.textContent = shuffle ? 'Shuffling tracks…' : 'Adding tracks to queue…';
+  }
   setSeedBusy(true);
   try {
-    const response = await fetch(`/cmd/jb/seed/enqueue?playlistId=${encodeURIComponent(playlistId)}`, {
+    const flag = shuffle ? '&shuffle=1' : '';
+    const response = await fetch(`/cmd/jb/seed/enqueue?playlistId=${encodeURIComponent(playlistId)}${flag}`, {
       method: 'POST',
       headers: { Accept: 'application/json' },
     });
