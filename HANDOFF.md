@@ -1267,3 +1267,33 @@ Rejected. Do not bring these back:
 - Closing the stream when the tab is hidden as the fix
 - Mixing `/sse/audio` into `/api/events`
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
+## Cold play loading bar
+
+Decided. Not built.
+
+A cold Play can sit silent for several seconds. [`Hub::now`](src/ytplay/mod.rs) already sends `loading`. [`begin_play`](src/ytplay/mod.rs) sets it, [`play_at`](src/ytplay/mod.rs) emits `song` at once, and [`install`](src/ytplay/mod.rs) clears it when the decoder is on the sink. [`applyNowPlaying`](webroot/admin/app.js) stores `playbackState.loading`, and [`playheadHeld`](webroot/admin/app.js) holds the dock clock. The dock still looks dead: Play flips the glyph to playing, [`updateProgressBar`](webroot/admin/app.js) leaves `#progressBar` at the held playhead, and nothing moves. Overlay and Overlay Stage also receive `loading` and hold their bars. This item is the Control Panel dock only.
+
+Restore already calls [`kick_prepare`](src/ytplay/mod.rs). Paused with nothing loaded, [`prepare_target_ids`](src/ytplay/mod.rs) names the current row, and [`fetch_prepared`](src/ytplay/mod.rs) can open that decoder before Play. A click while that job is in flight waits in [`wait_prepared`](src/ytplay/mod.rs). Player JS already primes at boot. High still has to land itag 141. Do not drop quality to start sooner.
+
+**While `loading` is true, the dock seek track shows a moving busy bar. Measure the cold path and cut only waits that still land the same itag.**
+
+- Meat Bag clicks Play, Play now, Next, Previous, or a queue row. Until that row is audible, `#progressBar` on [`.progress-row`](webroot/admin/index.html) shows a moving busy state, same idea as [`#seedBusy`](webroot/admin/index.html) / `.seed-busy`. Folded dock still shows that seek row. When `loading` goes false, the normal seek fill returns. A failed open clears `loading` in [`fail_play`](src/ytplay/mod.rs); the busy bar goes with it, and `lastError` stays the error path.
+- Reuse `playbackState.loading` from `event: song` and `GET /api/internal/now`. Do not invent a second loading flag. Do not fake a percent. The player has no byte progress on `now`.
+- Speed: first read the existing log on a cold Play (`player js:`, `player itags`, `speaker preload`, `speaker output open`, the installed `speaker` line). Cut a wait only when the same itag still plays. High stays 141. Do not start that cut in [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`applyNowPlaying`, `updateProgressBar`, `playheadHeld`). [`webroot/admin/index.html`](webroot/admin/index.html) (`#progressBar`, `.progress-row`). [`webroot/admin/style.css`](webroot/admin/style.css) (seek track, reuse the Seed busy motion). Bump the `?v=` on those admin tags. When this lands, the Player paragraph in [`docs/md/admin.md`](docs/md/admin.md) and the now-playing sentence in [`docs/md/internal-player.md`](docs/md/internal-player.md). Speed cuts, if the log shows a wait that is not the itag itself: [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`finish_play`, `wait_prepared`, `kick_prepare`, `install`) and [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`audio_urls`). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`webroot/overlay/index.html`](webroot/overlay/index.html). Not [`webroot/stage/index.html`](webroot/stage/index.html). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `cargo test` warning-clean, including [`now_includes_loading`](src/ytplay/mod.rs). This tree has no JS test file. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Live check: restart, Play on the restored row, the dock seek track moves until sound starts; Play now and Next onto a row that was not ready do the same; folded dock still shows that motion; Overlay and Overlay Stage stay as they are; High still reports itag 141.
+
+Rejected. Do not bring these back:
+
+- Overlay or Overlay Stage loading chrome
+- A spinner on Play, or Loading on the title line, as the indicator
+- Stage text (looking up, then opening) with no moving bar
+- A real percent, or new speaker progress events
+- Showing the busy bar only when nothing is audible, or only on the first Play after restart
+- Opening the speaker at boot so the first Play skips WASAPI
+- Dropping High to itag 140 so a cold Play starts sooner
+- Preloading every upcoming row
+- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
