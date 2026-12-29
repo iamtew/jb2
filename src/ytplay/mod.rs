@@ -660,6 +660,42 @@ impl Hub {
             .collect()
     }
 
+    /// Copy of the live list. Shuffle reads slots from this, then writes back.
+    pub fn queue_tracks(&self) -> Vec<Track> {
+        self.inner.lock().expect("player").queue.clone()
+    }
+
+    /// Put `tracks[i]` into queue index `slots[i]`. Current and Previous stay.
+    /// One notify for the whole rewrite. `move_item` once per swap would bump
+    /// the queue listener many times.
+    pub fn write_queue_slots(&self, slots: &[usize], tracks: &[Track]) -> Result<(), String> {
+        if slots.len() != tracks.len() {
+            return Err("slot rewrite length mismatch".into());
+        }
+        if slots.is_empty() {
+            return Ok(());
+        }
+        {
+            let mut g = self.inner.lock().expect("player");
+            for (n, &slot) in slots.iter().enumerate() {
+                if slot >= g.queue.len() {
+                    return Err("bad queue index".into());
+                }
+                if let Some(cur) = g.index {
+                    if slot <= cur {
+                        return Err("cannot rewrite current or previous".into());
+                    }
+                }
+                if slots[..n].contains(&slot) {
+                    return Err("duplicate queue slot".into());
+                }
+                g.queue[slot] = tracks[n].clone();
+            }
+        }
+        self.changed();
+        Ok(())
+    }
+
     pub fn current_index(&self) -> i32 {
         let g = self.inner.lock().expect("player");
         g.index.map(|i| i as i32).unwrap_or(-1)
