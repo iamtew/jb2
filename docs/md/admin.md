@@ -40,7 +40,7 @@ JB2's list is the queue. Song requests go after the current track, after earlier
 
 ![Seed](../img/admin-seed.png)
 
-Playlists that fill idle time, so the player does not run dry between requests. **Clear queue on new request** is a draft until Save on the unsaved-changes bar. Adding or removing a playlist still writes at once. Details: [Seed](seed.md).
+Playlists that fill idle time, so the player does not run dry between requests. Each saved playlist has **Add** (YouTube order) and **Shuffle** (a new random order for that playlist's upcoming seed). **Clear queue on new request** is a draft until Save on the unsaved-changes bar. Adding or removing a playlist still writes at once. Details: [Seed](seed.md).
 
 ## Chat
 

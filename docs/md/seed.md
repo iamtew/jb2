@@ -12,6 +12,8 @@ Song requests go after the current track, then after earlier requests, whether o
 
 The status line reports whether seed mode is active. Adding a playlist, enqueue, and purge show a busy bar while YouTube looks up the playlist. Removing a playlist from the list deletes it from settings.
 
+Each saved playlist has **Add** and **Shuffle**. **Add** appends tracks that are not already in the queue, in YouTube order. **Shuffle** lands those same missing tracks, then draws a new random order for that playlist's upcoming seed rows. Current, Previous, song requests, and another playlist's seed stay where they are. A later **Add** on the same playlist leaves that shuffled order and only fills tracks that are still missing.
+
 ## HTTP
 
 For Streamer.bot or another tool on this PC. Skip this list if you only use the Seed page.
@@ -21,7 +23,8 @@ For Streamer.bot or another tool on this PC. Skip this list if you only use the 
 - `POST /api/seed/playlists` — add one
 - `POST /api/seed/settings` — body `{ "clearQueueOnRequest": true|false }`
 - `DELETE /api/seed/playlists/<id>`
-- `POST /cmd/jb/seed/enqueue`
+- `POST /cmd/jb/seed/enqueue?playlistId=` — append that saved playlist in YouTube order
+- `POST /cmd/jb/seed/enqueue?playlistId=…&shuffle=1` — same skip rules, then shuffle that playlist's upcoming seed rows (`shuffle=true` works too)
 - `DELETE /cmd/jb/seed/queue`
 
 `GET /health` reports `data.features` including `seed`. That address is a small "is JB2 running" check on this PC.
