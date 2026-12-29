@@ -6,6 +6,47 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 ## Open
 
+### Seed Shuffle add
+
+Meat Bag wants a second button labeled **Shuffle** next to **Add** on each saved seed playlist. **Add** still appends that playlist in YouTube order. **Shuffle** puts the same playlist into the queue in a new random order. Each Shuffle click draws a new order, including across JB2 restarts. The saved playlist itself stays in YouTube order.
+
+This is JB2 queue order. Do not add a dock shuffle button, and do not wire `/cmd/ytmd/shuffle`. That command stays `command not used`.
+
+Today Control Panel → Seed → **Add** POSTs `/cmd/jb/seed/enqueue?playlistId=`. [`seed_enqueue`](src/server.rs) looks up the playlist, then [`enqueue_seed_tracks`](src/server.rs) appends each track that is not empty, banned, blocked, or already in the queue ([`Hub::contains`](src/ytplay/mod.rs) is the whole list, including Previous and current). The first landed row starts playback when nothing is current. [`seed.rs`](src/seed.rs) remembers which video ids landed for that playlist. The row in [`renderSeedPlaylists`](webroot/admin/app.js) is **Add**, name, count, **Purge**, remove.
+
+**Shuffle does this:**
+
+- Same skip rules as Add. A song already in Previous, current, or upcoming stays skipped. Shuffle does not replay Previous.
+- Tracks from that playlist that are not in the queue land as seed, same as Add.
+- Then that playlist's upcoming seed rows are shuffled among the slots they already occupy. A seed row dragged up among requests stays in that slot; only which song sits there changes. Current stays. Previous stays. Song requests stay. Another playlist's seed rows stay.
+- If some of the playlist is already upcoming seed and some tracks are missing, land the missing tracks, then shuffle that playlist's upcoming seed rows together.
+- If every remaining track is already in the list and none of that playlist's seed rows are upcoming, fail the same way Add does: `no tracks were added to the queue`.
+- If nothing landed and at least one upcoming seed row of that playlist was shuffled, that is success. Do not fail with `no tracks were added`.
+- Idle player: the first row that starts is a random landed track from this Shuffle, not the playlist's first YouTube row. Shuffle the tracks that will land before the idle start, or start only after the upcoming shuffle. Starting the YouTube-first row and shuffling the rest is wrong.
+- A later **Add** on the same playlist leaves the shuffled order and only fills tracks that are still missing, those new ones in YouTube order among themselves.
+- One queue paint for the whole Shuffle, same as Add (`queue_batch`). `move_item` once per swap would bump `rev` many times. Write the shuffled tracks back into the collected slots.
+- Feedback on the Seed page muted line. Fresh land can keep `Added N tracks from … to queue`. A reshuffle with nothing new needs its own line, e.g. `Shuffled N tracks from …`.
+- Same busy bar as Add.
+
+**HTTP:** same command, flag `shuffle=1` or `shuffle=true`, same as `panel=` / `now=` on songrequest. `/cmd/jb/seed/enqueue?playlistId=…&shuffle=1`. No flag stays Add. Document it on [`docs/md/seed.md`](docs/md/seed.md). Streamer.bot uses that flag. No second command.
+
+**Random:** each click is a new permutation. Do not store the order. Do not add a `rand` crate. [`random_state`](src/twitch.rs) already seeds from the OS via `RandomState`. Fisher-Yates from that is enough.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`renderSeedPlaylists`, `enqueueSeedPlaylist`), [`webroot/admin/index.html`](webroot/admin/index.html) only if the row markup is not built in JS, [`webroot/admin/style.css`](webroot/admin/style.css) if the two buttons need a gap (bump `style.css?v=`). [`src/server.rs`](src/server.rs) (`seed_enqueue`, `enqueue_seed_tracks`). [`src/ytplay/mod.rs`](src/ytplay/mod.rs) only for a slot rewrite that does not emit per swap. [`src/seed.rs`](src/seed.rs) (`video_ids_for_playlist`) to know which upcoming seed rows belong to this playlist. Docs: [`docs/md/seed.md`](docs/md/seed.md), [`docs/md/admin.md`](docs/md/admin.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not `/cmd/ytmd/shuffle`. Not a dock button.
+
+**Tests:** `cargo test` warning-clean. Keep `seed_add_bumps_queue_rev_once` and `seed_enqueue_appends_in_order`: Add without the flag still lands in lookup order and still bumps queue `rev` once. New check: Shuffle lands the same ids, a second Shuffle of those upcoming seed rows can change order, current and a request row stay put, and a reshuffle with nothing new still bumps `rev` once. No live YouTube in the test. No admin JS test file. Live check: Seed → Shuffle on a saved playlist, queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump.
+
+**Done when:** the Seed row has **Add** and **Shuffle**, Shuffle matches the rules above, `shuffle=1` does the same over HTTP, docs name the button and the flag, and `cargo test` is warning-clean.
+
+Rejected. Do not bring these back:
+
+- Dock shuffle, or making `/cmd/ytmd/shuffle` live
+- Shuffling song requests, or the whole upcoming queue
+- Replaying tracks that are already in Previous
+- Restoring YouTube order when Add is clicked after Shuffle
+- A stored shuffle seed, or a new `rand` dependency
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
 ### Overlay album art
 
 Meat Bag wants music album art / thumbnail on the overlay in some capacity. Presentation is not decided yet. A later overlay agent owns the look. Do not invent a layout in this note.
