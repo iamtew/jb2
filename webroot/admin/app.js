@@ -3946,11 +3946,13 @@ async function refreshNowPlayingFromProxy() {
 
     setCurrentMetaText('Player unavailable');
     updateCurrentMetaMarquee();
+    playbackState.loading = false;
     playbackState.isPaused = true;
     setPlayGlyph(true);
     currentTime.textContent = '00:00';
     totalTime.textContent = '00:00';
     updatePlaybackButtons();
+    updateProgressBar();
   }
 }
 
@@ -3987,6 +3989,8 @@ function connectNowPlaying() {
       if (requestId !== nowPlayingRefreshToken) return;
       setCurrentMetaText('Player unavailable');
       currentMeta.classList.remove('is-marquee');
+      playbackState.loading = false;
+      updateProgressBar();
     });
 }
 
