@@ -14,7 +14,7 @@ Read this file from the top. Implement the open items one at a time, in the orde
 
 **Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
 
-**Notes, not work, unless Meat Bag asks:** `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`. Meat Bag will not implement overlay album art.
+Meat Bag will not implement overlay album art.
 
 Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the live checks. Landed history is last.
 
@@ -323,7 +323,7 @@ Fix order:
 38. [Dead leftovers](#dead-leftovers) (landed)
 39. [Owed live checks](#owed-live-checks)
 
-Notes, not work, unless Meat Bag asks: `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`. Meat Bag will not implement overlay album art.
+Meat Bag will not implement overlay album art.
 
 
 
