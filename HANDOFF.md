@@ -1270,21 +1270,11 @@ Rejected. Do not bring these back:
 
 ## Cold play loading bar
 
-Decided. Not built.
+Landed 2026-12-30. While `loading` is true, the Control Panel dock seek track shows [`#playBusy`](webroot/admin/index.html) with the Seed busy motion. [`updateProgressBar`](webroot/admin/app.js) hides and disables `#progressBar` for that wait, then restores the seek fill. Folded dock still shows that row. Overlay and Overlay Stage still hold their bars.
 
-A cold Play can sit silent for several seconds. [`Hub::now`](src/ytplay/mod.rs) already sends `loading`. [`begin_play`](src/ytplay/mod.rs) sets it, [`play_at`](src/ytplay/mod.rs) emits `song` at once, and [`install`](src/ytplay/mod.rs) clears it when the decoder is on the sink. [`applyNowPlaying`](webroot/admin/app.js) stores `playbackState.loading`, and [`playheadHeld`](webroot/admin/app.js) holds the dock clock. The dock still looks dead: Play flips the glyph to playing, [`updateProgressBar`](webroot/admin/app.js) leaves `#progressBar` at the held playhead, and nothing moves. Overlay and Overlay Stage also receive `loading` and hold their bars. This item is the Control Panel dock only.
+Cold path on this session, High / Premium: restore prepare walked IOS 140, then bot-check misses, then WEB_REMIX 141. Cipher `loadvm` took about 5–9s. Play before that preload finished waited about 11s and logged `speaker itag 141`. Play after preload was under 0.5s. Next onto a row whose prepare was already running waited about 1.6s. Play now onto a row that was not ready stayed on the busy bar until 141 installed. The wait is lookup, cipher, and landing 141. No speed cut.
 
-Restore already calls [`kick_prepare`](src/ytplay/mod.rs). Paused with nothing loaded, [`prepare_target_ids`](src/ytplay/mod.rs) names the current row, and [`fetch_prepared`](src/ytplay/mod.rs) can open that decoder before Play. A click while that job is in flight waits in [`wait_prepared`](src/ytplay/mod.rs). Player JS already primes at boot. High still has to land itag 141. Do not drop quality to start sooner.
-
-**While `loading` is true, the dock seek track shows a moving busy bar. Measure the cold path and cut only waits that still land the same itag.**
-
-- Meat Bag clicks Play, Play now, Next, Previous, or a queue row. Until that row is audible, `#progressBar` on [`.progress-row`](webroot/admin/index.html) shows a moving busy state, same idea as [`#seedBusy`](webroot/admin/index.html) / `.seed-busy`. Folded dock still shows that seek row. When `loading` goes false, the normal seek fill returns. A failed open clears `loading` in [`fail_play`](src/ytplay/mod.rs); the busy bar goes with it, and `lastError` stays the error path.
-- Reuse `playbackState.loading` from `event: song` and `GET /api/internal/now`. Do not invent a second loading flag. Do not fake a percent. The player has no byte progress on `now`.
-- Speed: first read the existing log on a cold Play (`player js:`, `player itags`, `speaker preload`, `speaker output open`, the installed `speaker` line). Cut a wait only when the same itag still plays. High stays 141. Do not start that cut in [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`applyNowPlaying`, `updateProgressBar`, `playheadHeld`). [`webroot/admin/index.html`](webroot/admin/index.html) (`#progressBar`, `.progress-row`). [`webroot/admin/style.css`](webroot/admin/style.css) (seek track, reuse the Seed busy motion). Bump the `?v=` on those admin tags. When this lands, the Player paragraph in [`docs/md/admin.md`](docs/md/admin.md) and the now-playing sentence in [`docs/md/internal-player.md`](docs/md/internal-player.md). Speed cuts, if the log shows a wait that is not the itag itself: [`src/ytplay/mod.rs`](src/ytplay/mod.rs) (`finish_play`, `wait_prepared`, `kick_prepare`, `install`) and [`src/ytplay/innertube.rs`](src/ytplay/innertube.rs) (`audio_urls`). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`webroot/overlay/index.html`](webroot/overlay/index.html). Not [`webroot/stage/index.html`](webroot/stage/index.html). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `cargo test` warning-clean, including [`now_includes_loading`](src/ytplay/mod.rs). This tree has no JS test file. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Live check: restart, Play on the restored row, the dock seek track moves until sound starts; Play now and Next onto a row that was not ready do the same; folded dock still shows that motion; Overlay and Overlay Stage stay as they are; High still reports itag 141.
+**Checked:** `now_includes_loading` and `cargo test` warning-clean. Live: restart, Play on the restored row, the folded dock seek track moved until sound; Play now and a queue row did the same unfolded; Overlay and Overlay Stage held at 00:00 with no busy chrome; High reported itag 141.
 
 Rejected. Do not bring these back:
 
