@@ -2623,6 +2623,10 @@ let progressPointerDown = false;
 // Position before a drag. A cancel puts the bar back here instead of playing the scrub.
 let scrubOrigin = null;
 let ignoreSeekChange = false;
+// Video that owned the seek track when the drag started. A later row must not inherit that scrub.
+let scrubVideoId = '';
+// True after loading hid the seek track mid-drag. Cleared when the seek fill returns.
+let seekDroppedForLoad = false;
 let seekHoldTarget = null;
 let seekHoldUntil = 0;
 // Last server position rejected while a seek is held. Applied if the hold expires.
@@ -3379,9 +3383,7 @@ function updateProgressBar() {
     progressPointerDown = false;
     scrubOrigin = null;
     ignoreSeekChange = true;
-    requestAnimationFrame(() => {
-      ignoreSeekChange = false;
-    });
+    seekDroppedForLoad = true;
   }
   if (progressBar) {
     progressBar.hidden = loading;
@@ -3392,6 +3394,12 @@ function updateProgressBar() {
     currentTime.textContent = formatTime(playbackState.position);
     totalTime.textContent = formatTime(playbackState.duration);
     return;
+  }
+  // Keyboard seek must work again. A leftover change from the dropped drag is
+  // ignored by scrubVideoId if the row already changed. Do not clear a cancelScrub ignore.
+  if (seekDroppedForLoad) {
+    seekDroppedForLoad = false;
+    ignoreSeekChange = false;
   }
   const maxDuration = Math.max(1, playbackState.duration || 100);
   // Writing .value mid-drag cancels the thumb on WebKit. Paint fill from the live range.
@@ -3961,10 +3969,13 @@ function applySongPayload(data) {
   // Empty-queue seed starts the first row before the queue snapshot is out.
   if (queueRev > 0 && id && !queueListsVideo(id)) {
     songAheadOfQueue = data;
-    // Title waits for the queue row. The busy bar does not.
+    // Title waits for the queue row. The busy bar and pause glyph do not.
     if (typeof data.loading === 'boolean') {
       playbackState.loading = data.loading;
       updateProgressBar();
+    }
+    if (typeof data.paused === 'boolean' && wsMaySetPaused(data.paused)) {
+      setAdminPaused(data.paused);
     }
     return;
   }
@@ -4717,6 +4728,8 @@ if (pageSearchList) {
 progressBar.addEventListener('pointerdown', (event) => {
   if (playbackState.loading) return;
   progressPointerDown = true;
+  ignoreSeekChange = false;
+  scrubVideoId = playbackState.videoId || '';
   scrubOrigin = playbackState.position;
   try {
     progressBar.setPointerCapture(event.pointerId);
@@ -4732,10 +4745,15 @@ progressBar.addEventListener('input', () => {
   currentTime.textContent = formatTime(playbackState.position);
 });
 
+function scrubStillOnSameVideo() {
+  return !scrubVideoId || scrubVideoId === playbackState.videoId;
+}
+
 function cancelScrub() {
   if (!progressPointerDown) return;
   progressPointerDown = false;
   ignoreSeekChange = true;
+  scrubVideoId = '';
   if (scrubOrigin != null) {
     setPlayhead(scrubOrigin);
     updateProgressBar();
@@ -4750,6 +4768,11 @@ async function finishProgressScrub() {
   if (!progressPointerDown) return;
   progressPointerDown = false;
   scrubOrigin = null;
+  if (!scrubStillOnSameVideo()) {
+    scrubVideoId = '';
+    return;
+  }
+  scrubVideoId = '';
   await seekToPosition(progressBar.value);
 }
 
@@ -4768,7 +4791,14 @@ document.addEventListener('pointercancel', (event) => {
 });
 
 progressBar.addEventListener('change', async () => {
-  if (progressPointerDown || ignoreSeekChange) return;
+  if (progressPointerDown) return;
+  if (!scrubStillOnSameVideo()) {
+    scrubVideoId = '';
+    ignoreSeekChange = false;
+    return;
+  }
+  if (ignoreSeekChange) return;
+  scrubVideoId = '';
   await seekToPosition(progressBar.value);
 });
 
