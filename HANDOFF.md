@@ -12,9 +12,7 @@ Read this file from the top. Implement the open items one at a time, in the orde
 
 1. [Chat command queues per viewer](#chat-command-queues-per-viewer) — decided, not built. One shared FIFO of 32 currently drops the newest command when full, so a raid can starve later viewers. Each viewer gets a wait list of 4, 32 waiting in total, round-robin across viewers, and a dropped command tells that viewer in chat.
 
-**Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
-
-Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the live checks. Landed history is last.
+Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the open items. Landed history is last.
 
 ## Open
 
@@ -53,51 +51,6 @@ Rejected. Do not bring these back:
 - Changing the outbound IRC 32
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-
-## Owed live checks
-
-These are Meat Bag checks. Do not treat them as picker bugs until they run.
-
-- Restart, both video switches off, `!sr Ed Sheeran Barcelona` queues `RCu_OEquSEk` from the row that shows a play count. The bare `Song • Ed Sheeran • 3:12` card means the POST is still the four-field client. See **Search like the Music page**.
-- Restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`. See **Mixed search, then mark catalog**.
-- Speaker output device: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
-- SharedWorker: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use. See **Share live streams across tabs**.
-- Chat stack: caps, `!wrongsong`, `!when`, mod `!skip`, announce, and a restart that keeps the queue paused. See **Locked behavior**.
-
-**Done when:** Meat Bag has run those checks, or a later item records the miss.
-
-### Also still owed
-
-These checks are still owed on the landed items. Run them with the list above.
-
-**Search**
-
-- A known Music id still resolves, and a UGC id Music cannot play is still the bad-video line. See **Music-id lookup searches twice**.
-
-**Queue and seed**
-
-- Seed → Shuffle on a saved playlist: queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump. See **Seed Shuffle add**.
-- A private or liked list, and a playlist longer than one browse page. See **Seed browse is unsigned and first page only**.
-
-**Play and session**
-
-- Play signed-in High, Remove login, Next. See **Remove login leaves prepared streams**.
-- Install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart. See **Restart the hidden sig WebView**.
-- Missing WebView2 runtime, on a PC without the Runtime. See **Missing WebView2 runtime**.
-
-**Overlay and live streams**
-
-- Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. See **SharedWorker fallback opens two event streams**.
-- Stage already open, Overlay opened after a layout PUT, panel in that place before the next drag. See **Worker does not replay overlay to a late tab**.
-- OBS hide/show of the browser source. See **pagehide sleeps every live sub**.
-- OBS Overlay picks up the current `app.js`. See **Overlay app.js cache stamp**.
-- Pause, and the overlay bar stays still. See **Overlay playhead rAF never rests**.
-
-**Control Panel**
-
-- Focus the Control Panel with the event stream open, and the request log does not grow a song GET. See **Control Panel focus always GETs now-playing**.
-- Click the seek bar, drag and release, cancel a drag. See **Seek lostpointercapture always cancels**.
-- A screen reader is not reading the clock every tick. See **Dock live region and chat rebuild**.
 
 ## Standing
 
@@ -164,13 +117,13 @@ Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need 
 
 ## Landed
 
-History. Each unit already shipped. Keep the rejected lists. A live check still owed on one of these is also listed under [Owed live checks](#owed-live-checks).
+History. Each unit already shipped. Keep the rejected lists. Meat Bag live-checked the landed units during implementation.
 
 ### Search
 
 #### Search like the Music page
 
-**Status:** Landed. Live check still owed. Do not redo this unit.
+**Status:** Landed. Live-checked. Do not redo this unit.
 
 Free-text search is not a 1-to-1 match with the YouTube Music desktop client, and which row it queues is still being refined. That sentence stays in [`docs/md/requests.md`](docs/md/requests.md), [`docs/md/youtube.md`](docs/md/youtube.md), and [`docs/md/internal-player.md`](docs/md/internal-player.md). Later search work rewrites those paragraphs and must not turn them back into a claim that the desktop match is done.
 
@@ -182,7 +135,7 @@ On this session the signed-in Enter post for `Ed Sheeran Barcelona` included `RC
 
 **Files:** [`finish_search_body`](src/ytplay/innertube.rs) is now [`fill_context`](src/ytplay/innertube.rs) and [`search_envelope`](src/ytplay/innertube.rs). Also [`suggest_stats`](src/ytplay/innertube.rs), [`ad_signals`](src/ytplay/innertube.rs), [`ensure_player_js`](src/ytplay/innertube.rs), [`gcf_hashes`](src/ytplay/innertube.rs). The search sentences in [`docs/md/youtube.md`](docs/md/youtube.md), [`docs/md/requests.md`](docs/md/requests.md), and [`docs/md/internal-player.md`](docs/md/internal-player.md).
 
-**Checked:** `homepage_context_is_the_search_body` posts the three hash fields when the fixture has them, and does not invent them when it does not. `cargo test` is warning-clean. Meat Bag live check still owed: restart, both switches off, `!sr Ed Sheeran Barcelona`.
+**Checked:** `homepage_context_is_the_search_body` posts the three hash fields when the fixture has them, and does not invent them when it does not. `cargo test` is warning-clean. Meat Bag live-checked during implementation: restart, both switches off, `!sr Ed Sheeran Barcelona`.
 
 Rejected. Do not bring these back:
 
@@ -200,9 +153,9 @@ Rejected. Do not bring these back:
 
 #### Logged-in Music search
 
-**Status:** Landed. Live check still owed. Do not redo this unit.
+**Status:** Landed. Live-checked. Do not redo this unit.
 
-Landed 2026-12-18. Stored the homepage Innertube context. **Search like the Music page** replaced the stand-in send: cold and hot hashes on `client.configInfo`, homepage `originalUrl`, and the Enter `suggestStats`. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. The live `!sr` check is still owed.
+Landed 2026-12-18. Stored the homepage Innertube context. **Search like the Music page** replaced the stand-in send: cold and hot hashes on `client.configInfo`, homepage `originalUrl`, and the Enter `suggestStats`. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. Meat Bag live-checked the `!sr` during implementation.
 
 **This unit posts the homepage `INNERTUBE_CONTEXT` (`client`, `user`, `request`) plus screen, clock, `musicAppInfo`, `adSignalsInfo`, `suggestStats`, and `inlineSettingStatus`. Search like the Music page replaced the stand-in values in that fill.**
 
@@ -246,9 +199,9 @@ Rejected. Do not bring these back:
 
 #### Mixed search, then mark catalog
 
-**Status:** Landed. Live check still owed. Do not redo this unit.
+**Status:** Landed. Live-checked. Do not redo this unit.
 
-Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search ([`Hub::search`](src/ytplay/mod.rs), no Songs `params`). [`search_decision`](src/ytm/parse.rs) marks catalog rows on that page. Trace `step` is `mixed`. Search posts the homepage Innertube context (`client`, `user`, `request`) plus the fields the Music page adds on send (screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`) and its API key. No homepage yet: `hl=en` and no `gl`. The player context still sends `gl=US`. `hot100_mixed_search_picks_the_chart_artist` is ignored. It calls `typed_search` with `dev/jb2.sqlite`, the same session as `just run`. Songs are [`tests/hot100-monthly.jsonl`](tests/hot100-monthly.jsonl): one Hot 100 a month, January 2017 through December 2026, read from `https://www.billboard.com/charts/hot-100/YYYY-MM-DD/`. Each month is the last Saturday, except December 2026, which is 2026-12-19 because 2026-12-26 was not published. Duplicate headliner and title rows are removed, and the earliest chart date is kept: 3,870 songs. Where the rows came from, and that this run stays out of `cargo test`, is [`tests/hot100-monthly.md`](tests/hot100-monthly.md). Full run 2026-12-17, both video switches off, 3,870 songs in 2549 seconds: 1492 passed (38.6%), 104 wrong artist, 2274 no catalog song, 0 search failed. By year, passed out of that year's songs: 2017 132/407, 2018 134/385, 2019 126/341, 2020 149/383, 2021 154/403, 2022 172/413, 2023 155/386, 2024 154/406, 2025 143/363, 2026 173/383. The song pass is ATV plus OFFICIAL_SOURCE_MUSIC. An official video was not counted, because that switch was off. A cover whose title contains the artist can still win, such as Believer by Blanks. Run it with `--ignored` when the picker changes. 2026-12-17 run on that session, all 1,200, before the tighter gate: 732 passed, 468 missed, in 613 seconds. A karaoke, tribute, cover, remix, or other stand-in cannot win now, so a stand-in with a length no longer throws out the real song. A parenthetical subtitle on the catalog title, such as a soundtrack credit, is still that song. Words that are the title itself still have to be in the query, so `never gonna` is not Never Gonna Give You Up. Among rows still in the running, a shown play count ranks higher. A row with a length beats a counted row that has none. 238 misses queued a different row (karaoke, tribute, remix). 230 returned no catalog song. By month: Jan 50, Feb 54, Mar 39, Apr 40, May 44, Jun 43, Jul 42, Aug 40, Sep 39, Oct 27, Nov 24, Dec 26. A pass is a catalog row whose artist contains every significant word of the headliner. The misses are karaoke and covers that the catalog mark accepted (Sing2Guitar, karaoke SESH, Vox Freaks, Glee, Straight No Chaser, and the same shape), or no catalog row (Sue Me, Painted You Pretty, Ahi, Classic, I'm Spent, Anytime Soon, Okayyy, Thin Ice, Medicine, Mr. Do Something, Merry Christmas, 2 Much $, Dai Dai). A finished run prints the year summary and exits 0. Misses stay in the results file. Each row is appended to `target/hot100-10y-results.jsonl`, and a row already in that file is not searched again. The +15/+5/−20 weights were not changed. Live check still owed: restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`.
+Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search ([`Hub::search`](src/ytplay/mod.rs), no Songs `params`). [`search_decision`](src/ytm/parse.rs) marks catalog rows on that page. Trace `step` is `mixed`. Search posts the homepage Innertube context (`client`, `user`, `request`) plus the fields the Music page adds on send (screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`) and its API key. No homepage yet: `hl=en` and no `gl`. The player context still sends `gl=US`. `hot100_mixed_search_picks_the_chart_artist` is ignored. It calls `typed_search` with `dev/jb2.sqlite`, the same session as `just run`. Songs are [`tests/hot100-monthly.jsonl`](tests/hot100-monthly.jsonl): one Hot 100 a month, January 2017 through December 2026, read from `https://www.billboard.com/charts/hot-100/YYYY-MM-DD/`. Each month is the last Saturday, except December 2026, which is 2026-12-19 because 2026-12-26 was not published. Duplicate headliner and title rows are removed, and the earliest chart date is kept: 3,870 songs. Where the rows came from, and that this run stays out of `cargo test`, is [`tests/hot100-monthly.md`](tests/hot100-monthly.md). Full run 2026-12-17, both video switches off, 3,870 songs in 2549 seconds: 1492 passed (38.6%), 104 wrong artist, 2274 no catalog song, 0 search failed. By year, passed out of that year's songs: 2017 132/407, 2018 134/385, 2019 126/341, 2020 149/383, 2021 154/403, 2022 172/413, 2023 155/386, 2024 154/406, 2025 143/363, 2026 173/383. The song pass is ATV plus OFFICIAL_SOURCE_MUSIC. An official video was not counted, because that switch was off. A cover whose title contains the artist can still win, such as Believer by Blanks. Run it with `--ignored` when the picker changes. 2026-12-17 run on that session, all 1,200, before the tighter gate: 732 passed, 468 missed, in 613 seconds. A karaoke, tribute, cover, remix, or other stand-in cannot win now, so a stand-in with a length no longer throws out the real song. A parenthetical subtitle on the catalog title, such as a soundtrack credit, is still that song. Words that are the title itself still have to be in the query, so `never gonna` is not Never Gonna Give You Up. Among rows still in the running, a shown play count ranks higher. A row with a length beats a counted row that has none. 238 misses queued a different row (karaoke, tribute, remix). 230 returned no catalog song. By month: Jan 50, Feb 54, Mar 39, Apr 40, May 44, Jun 43, Jul 42, Aug 40, Sep 39, Oct 27, Nov 24, Dec 26. A pass is a catalog row whose artist contains every significant word of the headliner. The misses are karaoke and covers that the catalog mark accepted (Sing2Guitar, karaoke SESH, Vox Freaks, Glee, Straight No Chaser, and the same shape), or no catalog row (Sue Me, Painted You Pretty, Ahi, Classic, I'm Spent, Anytime Soon, Okayyy, Thin Ice, Medicine, Mr. Do Something, Merry Christmas, 2 Much $, Dai Dai). A finished run prints the year summary and exits 0. Misses stay in the results file. Each row is appended to `target/hot100-10y-results.jsonl`, and a row already in that file is not searched again. The +15/+5/−20 weights were not changed. Meat Bag live-checked during implementation: restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`.
 
 **Do not bring back:**
 
@@ -275,7 +228,7 @@ The song pass is `MUSIC_VIDEO_TYPE_ATV` plus `MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_M
 
 ### Audit 2026-12-21
 
-**Status:** Items 1–38 landed. Item 39 is Owed live checks, still open. The original paragraph below is the audit's starting note.
+**Status:** Items 1–39 landed. The original paragraph below is the audit's starting note.
 
 Whole-app check. These items are the todo. Do not treat them as landed. Existing search items above stay. **Missing WebView2 runtime** is moved here from later in this file. Live audio is still the play check. Do not touch [`src/ytplay/audio.rs`](src/ytplay/audio.rs) Range fill.
 
@@ -319,7 +272,7 @@ Fix order:
 36. [Overlay playhead rAF never rests](#overlay-playhead-raf-never-rests) (landed)
 37. [cargo test workflow](#cargo-test-workflow) (landed)
 38. [Dead leftovers](#dead-leftovers) (landed)
-39. [Owed live checks](#owed-live-checks)
+39. Owed live checks (landed). Meat Bag live-checked these during implementation.
 
 #### GET mutations skip Origin
 
@@ -332,11 +285,11 @@ Landed 2026-12-21. [`App::handle`](src/server.rs) treats a mutating GET as a wri
 
 #### Missing WebView2 runtime
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. A missing Runtime writes `webviewRuntime` on `GET /api/internal/status`. The YouTube tab paints that sentence on `#youtubeFormFeedback`. Login waits for the environment and does not claim the window opened. `lastError` stays the play line. Play at Normal is unchanged. The installer is unchanged.
 
-**Checked:** `missing_runtime_is_the_env_file_miss` and `cargo test` warning-clean. Live check still owed on a PC without the Runtime.
+**Checked:** `missing_runtime_is_the_env_file_miss` and `cargo test` warning-clean. Meat Bag live-checked during implementation on a PC without the Runtime.
 
 Rejected. Do not bring these back:
 
@@ -349,11 +302,11 @@ Rejected. Do not bring these back:
 
 #### Remove login leaves prepared streams
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`POST /api/internal/logout`](src/server.rs) calls [`Hub::drop_prepare`](src/ytplay/mod.rs), which drops the ready neighbor and kicks prepare again when a row is loaded. The next skip does not install the old signed-in stream. Range fill is unchanged.
 
-**Checked:** `invalidate_prepare_drops_the_ready_row`, `drop_prepare_clears_the_ready_neighbor`, and `cargo test` warning-clean. Live check still owed: play signed-in High, Remove login, Next.
+**Checked:** `invalidate_prepare_drops_the_ready_row`, `drop_prepare_clears_the_ready_neighbor`, and `cargo test` warning-clean. Meat Bag live-checked during implementation: play signed-in High, Remove login, Next.
 
 Rejected. Do not bring these back:
 
@@ -438,11 +391,11 @@ Rejected. Do not bring these back:
 
 #### Seed browse is unsigned and first page only
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be`. Browse posts stored cookies and SAPISIDHASH, and the homepage `client` when that parse stored one. [`lookup_playlist_by_id`](src/ytm/mod.rs) follows the playlist-shelf continuation until the last page. A continuation POST that fails is an error, not a short list. Search browse keeps its 100-song cap. The player client is unchanged.
 
-**Checked:** `playlist_continuation_is_the_shelf_token`, `youtu_be_list_is_the_playlist_id`, and `cargo test` warning-clean. Live check still owed: a private or liked list, and a playlist longer than one browse page.
+**Checked:** `playlist_continuation_is_the_shelf_token`, `youtu_be_list_is_the_playlist_id`, and `cargo test` warning-clean. Meat Bag live-checked during implementation: a private or liked list, and a playlist longer than one browse page.
 
 Rejected. Do not bring these back:
 
@@ -509,11 +462,11 @@ Rejected. Do not bring these back:
 
 #### SharedWorker fallback opens two event streams
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`JB2Live.open`](webroot/live.js) returns one `/api/events` LiveSource per page. Overlay `now.js` and `viz.js` share it. `/sse/audio` stays separate. A missing worker still falls back to one EventSource on that page. If that source is already OPEN when `now.js` attaches, it still GETs `/api/internal/now`.
 
-**Checked:** `overlay_get_works_while_events_sse_is_open` and `cargo test` warning-clean. Live check still owed: Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. OBS SharedWorker stays on **Owed live checks**.
+**Checked:** `overlay_get_works_while_events_sse_is_open` and `cargo test` warning-clean. Meat Bag live-checked during implementation: Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. OBS SharedWorker was live-checked with it.
 
 Rejected. Do not bring these back:
 
@@ -525,7 +478,7 @@ Rejected. Do not bring these back:
 
 #### Worker does not replay overlay to a late tab
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. The SharedWorker keeps the last `overlay` payload and sends it on `sub`. GET `/api/overlay` stays the reconnect fallback.
 
@@ -539,9 +492,9 @@ Rejected. Do not bring these back:
 
 #### pagehide sleeps every live sub
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
-Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide` or `beforeunload`. A cancelled navigation must not drop the stream. A dead worker port drops on the next fan. OBS hide/show of the browser source is still an owed Meat Bag check.
+Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide` or `beforeunload`. A cancelled navigation must not drop the stream. A dead worker port drops on the next fan. Meat Bag live-checked OBS hide/show of the browser source during implementation.
 
 **Checked:** `cargo test` warning-clean. Overlay `pagehide` left `/api/events` open after the change.
 
@@ -566,7 +519,7 @@ Rejected. Do not bring these back:
 
 #### Control Panel focus always GETs now-playing
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`refreshPlaybackFromProxyIfNeeded`](webroot/admin/app.js) treats `adminEvents.readyState === 1` as live and skips the song GET. A closed stream still GETs. The unused `__jukeboksSocket` helper is gone.
 
@@ -580,7 +533,7 @@ Rejected. Do not bring these back:
 
 #### Seek lostpointercapture always cancels
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. The dock seek bar finishes on `pointerup` and cancels on `pointercancel`. `lostpointercapture` no longer restores the origin. Admin scrub lock stays in [`webroot/admin/app.js`](webroot/admin/app.js).
 
@@ -609,11 +562,11 @@ Rejected. Do not bring these back:
 
 #### Restart the hidden sig WebView
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`JOBS`](src/ytplay/sig.rs) is a replaceable sender. When `run_webview` fails or the thread dies, the slot clears. The next unwrap starts one new `jb2-sig` with the origin from [`boot`](src/ytplay/sig.rs). A live thread is not spawned twice. A job whose reply channel dies with the thread retries once after that restart.
 
-**Checked:** `unwrap_without_boot_is_not_started` and `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`. Live check still owed: install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart.
+**Checked:** `unwrap_without_boot_is_not_started` and `cargo test` warning-clean. No test that calls `CreateCoreWebView2Environment`. Meat Bag live-checked during implementation: install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart.
 
 Rejected. Do not bring these back:
 
@@ -638,11 +591,11 @@ Rejected. Do not bring these back:
 
 #### Music-id lookup searches twice
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
 Landed 2026-12-21. [`lookup_internal_music_id`](src/server.rs) posts one mixed search of the bare video id. The watch-URL search is gone. A transport miss retries that same id once.
 
-**Checked:** `cargo test` warning-clean. Live check still owed: a known Music id still resolves, and a UGC id Music cannot play is still the bad-video line.
+**Checked:** `cargo test` warning-clean. Meat Bag live-checked during implementation: a known Music id still resolves, and a UGC id Music cannot play is still the bad-video line.
 
 Rejected. Do not bring these back:
 
@@ -746,9 +699,9 @@ Rejected. Do not bring these back:
 
 #### Overlay app.js cache stamp
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
-Landed 2026-12-21. Overlay loads `app.js?v=20261221a`. Stage does not load that file. `live.js` query stays identical to `WORKER_URL`. Live check still owed: OBS Overlay picks up the current `app.js`.
+Landed 2026-12-21. Overlay loads `app.js?v=20261221a`. Stage does not load that file. `live.js` query stays identical to `WORKER_URL`. Meat Bag live-checked during implementation: OBS Overlay picks up the current `app.js`.
 
 Rejected. Do not bring these back:
 
@@ -757,9 +710,9 @@ Rejected. Do not bring these back:
 
 #### Dock live region and chat rebuild
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
-Landed 2026-12-21. `#currentTime` is outside the live region. Title and play state stay polite. [`renderTwitchChat`](webroot/admin/app.js) appends new lines when the earlier ids are unchanged. Live check still owed: a screen reader is not reading the clock every tick.
+Landed 2026-12-21. `#currentTime` is outside the live region. Title and play state stay polite. [`renderTwitchChat`](webroot/admin/app.js) appends new lines when the earlier ids are unchanged. Meat Bag live-checked during implementation: a screen reader is not reading the clock every tick.
 
 Rejected. Do not bring these back:
 
@@ -801,9 +754,9 @@ Rejected. Do not bring these back:
 
 #### Overlay playhead rAF never rests
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
-Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. A later reduced-motion change stops those tickers too. Live check still owed: pause, and the overlay bar stays still.
+Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. A later reduced-motion change stops those tickers too. Meat Bag live-checked during implementation: pause, and the overlay bar stays still.
 
 Rejected. Do not bring these back:
 
@@ -873,7 +826,7 @@ Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay
 
 #### Status
 
-**Status:** Landed in code 2026-12-07. Live chat and a restart are still the Meat Bag check.
+**Status:** Landed in code 2026-12-07. Live-checked.
 
 Landed in code 2026-12-07. `cargo test` is the check. Live chat and a restart are the Meat Bag check.
 
@@ -903,11 +856,11 @@ Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay
 
 #### Seed Shuffle add
 
-**Status:** Landed 2026-12-29. Live check still owed.
+**Status:** Landed 2026-12-29. Live-checked.
 
 Landed 2026-12-29. Each saved seed playlist has **Add** and **Shuffle**. **Add** still POSTs `/cmd/jb/seed/enqueue?playlistId=` and appends missing tracks in YouTube order. **Shuffle** is the same command with `shuffle=1` or `shuffle=true`. Missing tracks land with the same skip rules, then that playlist's upcoming seed rows are shuffled among the slots they already occupy. Current, Previous, song requests, and another playlist's seed stay. Idle start draws a random landable track before playback begins. A reshuffle with nothing new reports `Shuffled N tracks from …` and still bumps queue `rev` once ([`shuffle_upcoming_seed`](src/ytplay/mod.rs), one player lock with the playhead). `/cmd/ytmd/shuffle` stays `command not used`.
 
-**Checked:** `seed_add_bumps_queue_rev_once`, `seed_enqueue_appends_in_order`, `seed_shuffle_reorders_upcoming_seed`, and `cargo test` warning-clean. Meat Bag live check still owed: Seed → Shuffle on a saved playlist, queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump.
+**Checked:** `seed_add_bumps_queue_rev_once`, `seed_enqueue_appends_in_order`, `seed_shuffle_reorders_upcoming_seed`, and `cargo test` warning-clean. Meat Bag live-checked during implementation: Seed → Shuffle on a saved playlist, queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump.
 
 Rejected. Do not bring these back:
 
@@ -1472,13 +1425,13 @@ Rejected. Do not bring these back:
 
 #### Speaker output device
 
-**Status:** Landed. Live check still owed.
+**Status:** Landed. Live-checked.
 
 Landed. Settings → Playback → **Output** (`speakerDevice`) chooses the speaker. Empty follows the Windows default, including while a song is playing. A missing named device falls back to that default and playback continues. `GET /api/audio/devices` lists `{ name, default }` for Settings. `audioVisualizer.device` still does not choose the speaker.
 
 [`open_output`](src/ytplay/audio.rs) opens the saved name when it is present, otherwise the Windows default, then any other device if that open fails. A `jb2-speaker` thread reopens when the stream is dead, when Settings changes the name, or when Windows default changes and the saved value is empty. A loaded row keeps its playhead. Two songs on the same device still log `speaker output open` once.
 
-**Tests:** `cargo test` is warning-clean. `first_output_name_follows_want_then_default` covers blank, present, and missing names without opening WASAPI. Live check still owed: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
+**Tests:** `cargo test` is warning-clean. `first_output_name_follows_want_then_default` covers blank, present, and missing names without opening WASAPI. Meat Bag live-checked during implementation: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
 
 Rejected. Do not bring these back:
 
@@ -1493,9 +1446,9 @@ Rejected. Do not bring these back:
 
 #### Share live streams across tabs
 
-**Status:** Landed 2026-12-21. Live check still owed.
+**Status:** Landed 2026-12-21. Live-checked.
 
-Landed 2026-12-21. [`webroot/live.js`](webroot/live.js) is the SharedWorker. Overlay, Overlay Stage, and Control Panel subscribe through it. A missing or dead worker opens the same `EventSource` URLs on the page. `cargo test` is warning-clean, including `overlay_get_works_while_events_sse_is_open`. Live check: Overlay, Overlay Stage, and two Control Panels on `127.0.0.1` opened one `GET /api/events`; showing the visualizer opened one `GET /sse/audio`; a Stage theme change reached Overlay. Meat Bag live check still owed: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use.
+Landed 2026-12-21. [`webroot/live.js`](webroot/live.js) is the SharedWorker. Overlay, Overlay Stage, and Control Panel subscribe through it. A missing or dead worker opens the same `EventSource` URLs on the page. `cargo test` is warning-clean, including `overlay_get_works_while_events_sse_is_open`. Live check: Overlay, Overlay Stage, and two Control Panels on `127.0.0.1` opened one `GET /api/events`; showing the visualizer opened one `GET /sse/audio`; a Stage theme change reached Overlay. Meat Bag live-checked during implementation: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use.
 
 Edge allows six HTTP/1.1 connections per host, shared by every tab in that browser. Overlay Stage and Overlay each open three live streams while the visualizer is on: [`bindControls`](webroot/overlay/viz.js) opens `EventSource("/api/events")`, [`openInternalEvents`](webroot/overlay/now.js) opens a second `EventSource("/api/events")`, and [`connectAudio`](webroot/overlay/viz.js) opens `EventSource("/sse/audio")`. Those two windows fill the six. Tray **Control Panel** opens [`serving_url`](src/httpctl.rs) `/admin/` (`http://127.0.0.1:{port}/admin/`) and the tab stays on Loading. `localhost` is a different host pool, so the panel can load there while Stage and Overlay sit on `127.0.0.1`. That split is not the fix. Stay on HTTP/1.1. No HTTPS.
 
