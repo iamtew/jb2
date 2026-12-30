@@ -168,6 +168,7 @@ const playState = document.getElementById('playState');
 const currentTime = document.getElementById('currentTime');
 const totalTime = document.getElementById('totalTime');
 const progressBar = document.getElementById('progressBar');
+const playBusy = document.getElementById('playBusy');
 const currentHeadline = currentMeta?.parentElement || null;
 const playerButtons = {
   prev: document.getElementById('prevButton'),
@@ -3369,6 +3370,22 @@ function updatePlaybackButtons() {
 }
 
 function updateProgressBar() {
+  // loading is already on playbackState from song / now. No second flag.
+  const loading = Boolean(playbackState.loading);
+  if (progressPointerDown && loading) {
+    progressPointerDown = false;
+    scrubOrigin = null;
+  }
+  if (progressBar) {
+    progressBar.hidden = loading;
+    progressBar.disabled = loading;
+  }
+  if (playBusy) playBusy.hidden = !loading;
+  if (loading) {
+    currentTime.textContent = formatTime(playbackState.position);
+    totalTime.textContent = formatTime(playbackState.duration);
+    return;
+  }
   const maxDuration = Math.max(1, playbackState.duration || 100);
   // Writing .value mid-drag cancels the thumb on WebKit. Paint fill from the live range.
   const live = progressPointerDown
@@ -4175,6 +4192,7 @@ function activateSearchSelection(playNow) {
 }
 
 async function seekToPosition(seconds) {
+  if (playbackState.loading) return;
   const targetSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
   // pointerup + change both fire on a click; one POST is enough.
   if (lastSeekSeconds === targetSeconds && Date.now() - lastSeekAt < 400) return;
@@ -4677,6 +4695,7 @@ if (pageSearchList) {
 }
 
 progressBar.addEventListener('pointerdown', (event) => {
+  if (playbackState.loading) return;
   progressPointerDown = true;
   scrubOrigin = playbackState.position;
   try {
