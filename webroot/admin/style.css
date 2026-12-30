@@ -465,6 +465,20 @@ body {
   animation: marquee 8s ease-in-out infinite alternate;
 }
 
+/* Same seek row as the busy bar, so the queue does not jump while a song opens. */
+.play-status {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.play-status[hidden] {
+  display: none;
+}
+
 .now-playing__state {
   display: flex;
   align-items: center;
@@ -479,10 +493,14 @@ body {
   min-height: var(--hit);
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 /* Same hit row as the seek track, so the dock does not jump while a song opens. */
 .progress-row .seed-busy {
+  flex: 1;
+  min-width: 0;
+  width: auto;
   height: 6px;
 }
 

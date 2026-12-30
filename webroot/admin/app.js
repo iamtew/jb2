@@ -169,6 +169,7 @@ const currentTime = document.getElementById('currentTime');
 const totalTime = document.getElementById('totalTime');
 const progressBar = document.getElementById('progressBar');
 const playBusy = document.getElementById('playBusy');
+const playStatus = document.getElementById('playStatus');
 const currentHeadline = currentMeta?.parentElement || null;
 const playerButtons = {
   prev: document.getElementById('prevButton'),
@@ -3098,7 +3099,8 @@ async function handleQueueItemAction(event) {
     button.classList.remove('is-pending');
     button.classList.add('is-success');
     button.innerHTML = icon('check');
-    setQueueActionFeedback(action === 'delete' ? 'Deleted queue item' : 'Started queue item', 'success');
+    // Play-start copy lives in the dock while loading. A queue toast would jump the rows.
+    if (action === 'delete') setQueueActionFeedback('Deleted queue item', 'success');
   } catch (err) {
     button.classList.remove('is-pending');
     button.classList.add('is-error');
@@ -3390,6 +3392,8 @@ function updateProgressBar() {
     progressBar.disabled = loading;
   }
   if (playBusy) playBusy.hidden = !loading;
+  // Same loading flag as the busy bar. Stays until that row is audible.
+  if (playStatus) playStatus.hidden = !loading;
   if (loading) {
     currentTime.textContent = formatTime(playbackState.position);
     totalTime.textContent = formatTime(playbackState.duration);
@@ -4041,7 +4045,8 @@ async function submitSongRequest(inputOverride, playNow) {
     const payload = await readCommandEnvelope(response);
     songRequestInput.value = '';
     hideSongSearchPopup();
-    setQueueActionFeedback(payload.message || (playNow ? 'Playing now' : 'Added to queue'), 'success');
+    // Play now opens the row. Dock loading copy covers that wait. Add still toasts.
+    if (!playNow) setQueueActionFeedback(payload.message || 'Added to queue', 'success');
     // Queue and song events paint this. A GET is only the closed-stream fallback.
     if (!adminEvents || adminEvents.readyState !== EventSource.OPEN) {
       refreshQueueFromProxy();

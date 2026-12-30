@@ -10,8 +10,7 @@ Read this file from the top. Implement the open items one at a time, in the orde
 
 **Open, in implement order**
 
-1. [Dock loading status](#dock-loading-status) — decided, not built. The busy seek bar already landed as [Cold play loading bar](#cold-play-loading-bar). Remaining: play-start copy stays in the dock for the whole open, and the queue list does not jump with **Started queue item** / **Playing now**.
-2. [Overlay album art](#overlay-album-art) — Meat Bag wants art on the overlay. Presentation is not decided. Do not invent a layout.
+1. [Overlay album art](#overlay-album-art) — Meat Bag wants art on the overlay. Presentation is not decided. Do not invent a layout.
 
 **Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
 
@@ -22,35 +21,6 @@ Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Lo
 ## Open
 
 Implement these in this order, one item at a time.
-
-### Dock loading status
-
-**Status:** Open. Decided, not built. Next to implement. Busy bar already landed as Cold play loading bar.
-
-Decided. Not built.
-
-Meat Bag started a queue row and the Control Panel looked frozen. A success line **Started queue item** (Play now uses **Playing now**) is painted by [`setQueueActionFeedback`](webroot/admin/app.js) as `.queue-feedback` at the top of [`#queueList`](webroot/admin/index.html). That insert pushes the rows down, then the line vanishes after 1400ms. A cold open can sit silent for several seconds, so the line is gone while the player is still opening the song. The same helper also toasts delete, move, clear, and add. Those queue actions can keep a queue toast. Play-start copy belongs in the dock, with the player, so it is clear what the speaker is doing.
-
-Until that row is audible, the player is still loading. [`begin_play`](src/ytplay/mod.rs) sets `loading`, [`Hub::now`](src/ytplay/mod.rs) sends it, and [`install`](src/ytplay/mod.rs) clears it when the decoder is on the sink. [`applyNowPlaying`](webroot/admin/app.js) stores `playbackState.loading`. The repo dock already swaps `#progressBar` for [`#playBusy`](webroot/admin/index.html) while that flag is true. The installed tray copy under `%LOCALAPPDATA%\Programs\JB2` still serves admin `style.css?v=20261216e` / `app.js?v=20261217g` and has no `#playBusy`. On that copy [`updateProgressBar`](webroot/admin/app.js) leaves `#progressBar` as a grey seek track at the held playhead. Meat Bag saw that frozen grey bar. A later session first checks which JB2 is open. If it is the installed copy, the repo busy bar is not what that window is running.
-
-**Play-start status stays in the dock for the whole open. The seek track keeps moving until the song is audible. The queue list does not jump.**
-
-- Meat Bag clicks Play, Play now, Next, Previous, or a queue row. The dock shows that the player is opening that row, and a moving busy bar, until sound starts. The queue does not gain a one-second **Started queue item** / **Playing now** line.
-- Reuse `playbackState.loading` from `event: song` and `GET /api/internal/now`. Stay busy until that flag is false and the row is audible. Do not invent a second loading flag. Do not fake a percent. The bar does not need to match bytes.
-- Folded dock still has to show the busy motion. Overlay and Overlay Stage stay as they are.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`setQueueActionFeedback`, `handleQueueItemAction`, `submitSongRequest`, `updateProgressBar`, `applyNowPlaying`). [`webroot/admin/index.html`](webroot/admin/index.html) (dock / `.player-controls` / `.progress-row`, `#queueList`). [`webroot/admin/style.css`](webroot/admin/style.css) (dock status, `.queue-feedback`, `.seed-busy`). Bump the admin `?v=` tags. When this lands, the Player paragraph in [`docs/md/admin.md`](docs/md/admin.md). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `C:\Users\Mikael\.cargo\bin\cargo.exe test` warning-clean, including [`now_includes_loading`](src/ytplay/mod.rs). This tree has no JS test file. Live check: queue-row play and Play now, the dock says the player is opening, the seek track moves until sound, the queue rows do not jump, folded dock still shows the motion, High still reports itag 141.
-
-Rejected. Do not bring these back:
-
-- Play-start status as a toast on the queue list
-- A 1400ms flash as the loading indicator
-- A frozen grey seek bar while the song is still opening
-- Overlay or Overlay Stage loading chrome
-- A real percent, or new speaker progress events
-- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
 ### Overlay album art
 
@@ -1563,5 +1533,22 @@ Rejected. Do not bring these back:
 - Opening the speaker at boot so the first Play skips WASAPI
 - Dropping High to itag 140 so a cold Play starts sooner
 - Preloading every upcoming row
+- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+
+#### Dock loading status
+
+**Status:** Landed 2026-12-30. Live-checked on this session.
+
+Landed 2026-12-30. While `loading` is true, the Control Panel dock seek row shows **Opening this song…** and the moving busy bar until that row is audible, including on the folded dock. [`updateProgressBar`](webroot/admin/app.js) paints both from `playbackState.loading`. Queue-row play and Play now no longer toast **Started queue item** / **Playing now** on [`#queueList`](webroot/admin/index.html). Delete, move, clear, and Add still toast there. Overlay and Overlay Stage stay as they are.
+
+**Checked:** `now_includes_loading` and `cargo test` warning-clean. Live: queue-row play of Around the World, dock said Opening this song… and the busy bar moved until itag 141; Play now of Get Lucky did the same on the folded dock; neither put a queue toast on the list; after sound the seek track came back.
+
+Rejected. Do not bring these back:
+
+- Play-start status as a toast on the queue list
+- A 1400ms flash as the loading indicator
+- A frozen grey seek bar while the song is still opening
+- Overlay or Overlay Stage loading chrome
+- A real percent, or new speaker progress events
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
