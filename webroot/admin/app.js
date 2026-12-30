@@ -3373,8 +3373,13 @@ function updateProgressBar() {
   // loading is already on playbackState from song / now. No second flag.
   const loading = Boolean(playbackState.loading);
   if (progressPointerDown && loading) {
+    // Drop the drag. A later change must not seek the row that is still opening.
     progressPointerDown = false;
     scrubOrigin = null;
+    ignoreSeekChange = true;
+    requestAnimationFrame(() => {
+      ignoreSeekChange = false;
+    });
   }
   if (progressBar) {
     progressBar.hidden = loading;
