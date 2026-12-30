@@ -8,9 +8,7 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 Read this file from the top. Implement the open items one at a time, in the order below. Landed sections stay as history: keep their rejected lists, and do not redo those units.
 
-**Open, in implement order**
-
-1. [Overlay album art](#overlay-album-art) — Meat Bag wants art on the overlay. Presentation is not decided. Do not invent a layout.
+**Open:** none. Meat Bag will not implement overlay album art.
 
 **Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
 
@@ -20,19 +18,7 @@ Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Lo
 
 ## Open
 
-Implement these in this order, one item at a time.
-
-### Overlay album art
-
-**Status:** Open. Waiting on Meat Bag to pick how the art sits on the overlay. Do not invent a layout.
-
-Meat Bag wants music album art / thumbnail on the overlay in some capacity. Presentation is not decided yet. A later overlay agent owns the look. Do not invent a layout in this note.
-
-Queue `items` ([`Hub::queue_items`](src/ytplay/mod.rs)) and now-playing ([`Hub::now`](src/ytplay/mod.rs)) already expose `videoId`. Commands History fills a missing songrequest thumb from that id as `https://i.ytimg.com/vi/{id}/mqdefault.jpg` ([`sr_preview`](src/twitch.rs)). Overlay can start from the same YouTube still unless square Music covers are required then. Do not add `Track.thumbnail` until that overlay work needs a stored URL.
-
-**Files:** [`webroot/overlay/now.js`](webroot/overlay/now.js), [`webroot/overlay/index.html`](webroot/overlay/index.html), [`docs/md/overlay.md`](docs/md/overlay.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not Commands History.
-
-**Done when:** Meat Bag has picked how the art sits on the overlay, and `/overlay/` shows it for the current song.
+No open implement items. Meat Bag will not implement overlay album art.
 
 
 ## Owed live checks
