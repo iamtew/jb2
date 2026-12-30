@@ -25,11 +25,11 @@ The Control Panel opens on the queue. The top bar is the player: time, current t
 
 Overlay Stage is a picture of the stream canvas. The checkerboard is empty space, and on stream that space is clear. The glass box is the now-playing panel. In this picture nothing is playing, so it reads **Jukeboks Paused**. Drag the box. The left column is the look. **720p** and **1080p** at the top right set the canvas size. Pick the same size as the canvas in OBS.
 
-JB2 plays the audio on this PC. Age-gated tracks need Login on Control Panel → YouTube. JB2 remembers settings in a file named `jb2.sqlite`, next to the program. The pages (Home, Control Panel, Overlay Stage, Overlay) are served on this computer, not on the internet. Ports, startup flags, and the raw addresses are in [Running](running.md) and [HTTP](http.md).
+JB2 plays the audio on this PC. Age-gated tracks need Login on Control Panel → YouTube. JB2 remembers settings in a file named `jb2.sqlite`, next to the program. The pages (Home, Control Panel, Overlay Stage, Overlay) are served on this computer and on your LAN, not on the internet. Default bind is `0.0.0.0`. There is no password. Ports, startup flags, and the raw addresses are in [Running](running.md) and [HTTP](http.md).
 
 ## If a page will not open
 
-The tray menu is the normal way in. If a menu item does nothing, or another program on this PC needs the address, type it into a browser on this computer. `localhost` means this PC. The number is the port, `42420` unless you changed it:
+The tray menu is the normal way in. If a menu item does nothing, or another program needs the address, type it into a browser. `localhost` means this PC. Another computer on the LAN uses this PC's LAN IP in place of `localhost`. The number is the port, `42420` unless you changed it:
 
 - Home: `http://localhost:42420/`
 - Control Panel: `http://localhost:42420/admin/`

@@ -66,7 +66,7 @@ They run one at a time, in the order they arrived (a queue capped at 32; newer o
 
 ## Streamer.bot
 
-These addresses are for Streamer.bot or another tool on this PC. You can skip them if chat commands are enough.
+These addresses are for Streamer.bot or another tool on this PC or on your LAN. You can skip them if chat commands are enough.
 
 - `GET /cmd/jb/commands`
 - `GET /cmd/jb/commands/on`

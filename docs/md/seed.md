@@ -16,7 +16,7 @@ Each saved playlist has **Add** and **Shuffle**. **Add** appends tracks that are
 
 ## HTTP
 
-For Streamer.bot or another tool on this PC. Skip this list if you only use the Seed page.
+For Streamer.bot or another tool on this PC or on your LAN. Skip this list if you only use the Seed page.
 
 - `GET /api/seed/status`
 - `POST /api/seed/resolve` — resolve a playlist URL or id

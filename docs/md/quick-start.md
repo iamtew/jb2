@@ -79,7 +79,7 @@ Then copy the address OBS needs. Open the tray menu and click **Copy Overlay URL
   <p>Tray menu. The marked row is Copy Overlay URL.</p>
 </div>
 
-In OBS, add a **Browser** source. Paste the address you just copied. Set Width and Height to the canvas you picked: 1920×1080 for 1080p, or 1280×720 for 720p. When you move the panel in Overlay Stage, OBS follows. You do not have to refresh the source.
+In OBS, add a **Browser** source. Paste the address you just copied. OBS on this PC uses that address. OBS on another computer uses this PC's LAN IP in place of `127.0.0.1`. Set Width and Height to the canvas you picked: 1920×1080 for 1080p, or 1280×720 for 720p. When you move the panel in Overlay Stage, OBS follows. You do not have to refresh the source.
 
 More on look and placement: [Overlay](overlay.md) and [Overlay Stage](stage.md).
 
@@ -95,7 +95,7 @@ Open the tray menu and click **Home**.
 
 On the Home page, the Control Panel card has a **Copy URL** button. Click it.
 
-In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name the dock Control Panel, and apply. That dock is the same Control Panel the tray opens.
+In OBS, open **Docks**, then **Custom Browser Docks**. Paste the address, name the dock Control Panel, and apply. That dock is the same Control Panel the tray opens. OBS on another computer uses this PC's LAN IP in place of `127.0.0.1`.
 
 ## If it looks wrong
 

@@ -6,7 +6,7 @@ Chat `!sr` / `!songrequest`, Streamer.bot, and Control Panel **Add** / **Play no
 
 Requests show up on the Queue page.
 
-`GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC.
+`GET /cmd/jb/search?input=` returns search hits. `browse=` lists album tracks, artist top songs, or playlist tracks. `limit=` is 1–40, default 8 (Control Panel Search uses 32). Those addresses are for Streamer.bot or another tool on this PC or on your LAN.
 
 ## What gets queued
 

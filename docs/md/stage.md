@@ -12,7 +12,7 @@ This window is a picture of the stream canvas. The checkerboard is empty space. 
 
 Drag the box to where you want it. The handles resize it. The left column is the theme and how bright the panel is. **720p** and **1080p** at the top right set the canvas size. Match that to the canvas in OBS. If the sizes differ, the panel will not sit where Stage showed it.
 
-OBS uses the [Overlay](overlay.md) as a browser source. **Copy Overlay URL** in the tray, and the same button on this page, copies the address. The address itself is in [Overview](overview.md) if you need to type it. `localhost` in that address means this PC.
+OBS uses the [Overlay](overlay.md) as a browser source. **Copy Overlay URL** in the tray, and the same button on this page, copies the address. The address itself is in [Overview](overview.md) if you need to type it. `localhost` in that address means this PC. OBS on another computer uses this PC's LAN IP in place of `localhost`.
 
 Dragging, resizing, or changing look (theme including glass, seek, opacities — how see-through the panel is — pulse, glass on or off) updates `/overlay/` live over `GET /api/events` (`event: overlay`). Overlay, Overlay Stage, and the Control Panel in the same browser share that stream. Releasing the pointer saves position and size. Look settings save immediately. The saved layout is `overlayLayout` in the settings file, `jb2.sqlite`, next to the program. The panel shows the live track (artist, title, `requested by Name` on the third line when a viewer asked, seek), same as [`/overlay/`](overlay.md): playing, paused, or no signal. That third line is hidden when nobody asked.
 
@@ -59,7 +59,7 @@ Framing grids are Stage-only (not drawn in OBS). Toggle any mix of thirds, cente
 
 ## Saved layout
 
-The addresses and field names below are the saved layout. You do not need them to place the panel. They are for Streamer.bot, another tool on this PC, or for reading what JB2 stored.
+The addresses and field names below are the saved layout. You do not need them to place the panel. They are for Streamer.bot, another tool on this PC or on your LAN, or for reading what JB2 stored.
 
 | Path | Role |
 |---|---|

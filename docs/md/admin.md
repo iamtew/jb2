@@ -16,7 +16,7 @@ The address, if the tray will not open it, is in [Overview](overview.md). `local
 
 The current song comes from JB2 (`GET /api/events` `event: song`, plus `GET /api/internal/now` on connect). JB2 also pushes its own changes over that live update stream: `twitch`, `chat`, `seed`, `commands`, `cmdHistory`, `queue`, `overlay`. That stream stays open in a background tab and in an OBS dock. Overlay, Overlay Stage, and Control Panel in the same browser share it, so a second Control Panel still loads. `queue` is the current rows (`rev`, `items`, `status`). The panel paints a newer `rev` and ignores an older one, so a slow `GET /api/queue` cannot put the old list back. Focusing the Control Panel GETs now-playing only when the event stream is closed. Opening a page still does a one-shot GET for that page. Leftover poll GETs are omitted from the request log (`METHOD path status` plus a timestamp; see [Running](running.md)).
 
-The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add / Play now stay live. Those addresses are on this PC. See [HTTP](http.md).
+The dock pill **Chat cmds ON/OFF** turns chat commands on or off (`twitchCommandsEnabled`). Off still logs chat. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add / Play now stay live. Those addresses work on this PC and from another computer on your network. See [HTTP](http.md).
 
 ## Player
 
@@ -102,7 +102,7 @@ Import a JB1 `jukeboks.json` or a JB2 `jb2.json`. Present fields overwrite curre
 
 ![API](../img/admin-api.png)
 
-Control Panel → API runs a built-in command with optional query params (extra bits on the address, for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot, or for curl if you are trying an address by hand. These addresses are on this PC. The route list is in [HTTP](http.md).
+Control Panel → API runs a built-in command with optional query params (extra bits on the address, for example `seconds=10`) and shows the URL and the JSON body. Copy the URL for Streamer.bot, or for curl if you are trying an address by hand. These addresses work on this PC and from another computer on your network. The route list is in [HTTP](http.md).
 
 ## About
 
