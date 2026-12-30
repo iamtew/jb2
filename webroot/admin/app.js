@@ -3961,6 +3961,11 @@ function applySongPayload(data) {
   // Empty-queue seed starts the first row before the queue snapshot is out.
   if (queueRev > 0 && id && !queueListsVideo(id)) {
     songAheadOfQueue = data;
+    // Title waits for the queue row. The busy bar does not.
+    if (typeof data.loading === 'boolean') {
+      playbackState.loading = data.loading;
+      updateProgressBar();
+    }
     return;
   }
   songAheadOfQueue = null;
