@@ -14,8 +14,6 @@ Read this file from the top. Implement the open items one at a time, in the orde
 
 **Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
 
-Meat Bag will not implement overlay album art.
-
 Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the live checks. Landed history is last.
 
 ## Open
@@ -322,10 +320,6 @@ Fix order:
 37. [cargo test workflow](#cargo-test-workflow) (landed)
 38. [Dead leftovers](#dead-leftovers) (landed)
 39. [Owed live checks](#owed-live-checks)
-
-Meat Bag will not implement overlay album art.
-
-
 
 #### GET mutations skip Origin
 
