@@ -4,24 +4,57 @@ This file is the project todo. Meat Bag **todo** means add or update items here 
 
 Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.md](AGENTS.md). Audio: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc). Admin chrome: [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc). Clean compile: [`.cursor/rules/clean-build.mdc`](.cursor/rules/clean-build.mdc).
 
+## What's happening
+
+Read this file from the top. Implement the open items one at a time, in the order below. Landed sections stay as history: keep their rejected lists, and do not redo those units.
+
+**Open, in implement order**
+
+1. [Dock loading status](#dock-loading-status) — decided, not built. The busy seek bar already landed as [Cold play loading bar](#cold-play-loading-bar). Remaining: play-start copy stays in the dock for the whole open, and the queue list does not jump with **Started queue item** / **Playing now**.
+2. [Overlay album art](#overlay-album-art) — Meat Bag wants art on the overlay. Presentation is not decided. Do not invent a layout.
+
+**Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
+
+**Notes, not work, unless Meat Bag asks:** chat FIFO drop-newest past 32 (already `ponytail:`), `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`.
+
+Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the live checks. Landed history is last.
+
 ## Open
 
-### Seed Shuffle add
+Implement these in this order, one item at a time.
 
-Landed 2026-12-29. Each saved seed playlist has **Add** and **Shuffle**. **Add** still POSTs `/cmd/jb/seed/enqueue?playlistId=` and appends missing tracks in YouTube order. **Shuffle** is the same command with `shuffle=1` or `shuffle=true`. Missing tracks land with the same skip rules, then that playlist's upcoming seed rows are shuffled among the slots they already occupy. Current, Previous, song requests, and another playlist's seed stay. Idle start draws a random landable track before playback begins. A reshuffle with nothing new reports `Shuffled N tracks from …` and still bumps queue `rev` once ([`shuffle_upcoming_seed`](src/ytplay/mod.rs), one player lock with the playhead). `/cmd/ytmd/shuffle` stays `command not used`.
+### Dock loading status
 
-**Checked:** `seed_add_bumps_queue_rev_once`, `seed_enqueue_appends_in_order`, `seed_shuffle_reorders_upcoming_seed`, and `cargo test` warning-clean. Meat Bag live check still owed: Seed → Shuffle on a saved playlist, queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump.
+**Status:** Open. Decided, not built. Next to implement. Busy bar already landed as Cold play loading bar.
+
+Decided. Not built.
+
+Meat Bag started a queue row and the Control Panel looked frozen. A success line **Started queue item** (Play now uses **Playing now**) is painted by [`setQueueActionFeedback`](webroot/admin/app.js) as `.queue-feedback` at the top of [`#queueList`](webroot/admin/index.html). That insert pushes the rows down, then the line vanishes after 1400ms. A cold open can sit silent for several seconds, so the line is gone while the player is still opening the song. The same helper also toasts delete, move, clear, and add. Those queue actions can keep a queue toast. Play-start copy belongs in the dock, with the player, so it is clear what the speaker is doing.
+
+Until that row is audible, the player is still loading. [`begin_play`](src/ytplay/mod.rs) sets `loading`, [`Hub::now`](src/ytplay/mod.rs) sends it, and [`install`](src/ytplay/mod.rs) clears it when the decoder is on the sink. [`applyNowPlaying`](webroot/admin/app.js) stores `playbackState.loading`. The repo dock already swaps `#progressBar` for [`#playBusy`](webroot/admin/index.html) while that flag is true. The installed tray copy under `%LOCALAPPDATA%\Programs\JB2` still serves admin `style.css?v=20261216e` / `app.js?v=20261217g` and has no `#playBusy`. On that copy [`updateProgressBar`](webroot/admin/app.js) leaves `#progressBar` as a grey seek track at the held playhead. Meat Bag saw that frozen grey bar. A later session first checks which JB2 is open. If it is the installed copy, the repo busy bar is not what that window is running.
+
+**Play-start status stays in the dock for the whole open. The seek track keeps moving until the song is audible. The queue list does not jump.**
+
+- Meat Bag clicks Play, Play now, Next, Previous, or a queue row. The dock shows that the player is opening that row, and a moving busy bar, until sound starts. The queue does not gain a one-second **Started queue item** / **Playing now** line.
+- Reuse `playbackState.loading` from `event: song` and `GET /api/internal/now`. Stay busy until that flag is false and the row is audible. Do not invent a second loading flag. Do not fake a percent. The bar does not need to match bytes.
+- Folded dock still has to show the busy motion. Overlay and Overlay Stage stay as they are.
+
+**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`setQueueActionFeedback`, `handleQueueItemAction`, `submitSongRequest`, `updateProgressBar`, `applyNowPlaying`). [`webroot/admin/index.html`](webroot/admin/index.html) (dock / `.player-controls` / `.progress-row`, `#queueList`). [`webroot/admin/style.css`](webroot/admin/style.css) (dock status, `.queue-feedback`, `.seed-busy`). Bump the admin `?v=` tags. When this lands, the Player paragraph in [`docs/md/admin.md`](docs/md/admin.md). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
+
+**Tests:** `C:\Users\Mikael\.cargo\bin\cargo.exe test` warning-clean, including [`now_includes_loading`](src/ytplay/mod.rs). This tree has no JS test file. Live check: queue-row play and Play now, the dock says the player is opening, the seek track moves until sound, the queue rows do not jump, folded dock still shows the motion, High still reports itag 141.
 
 Rejected. Do not bring these back:
 
-- Dock shuffle, or making `/cmd/ytmd/shuffle` live
-- Shuffling song requests, or the whole upcoming queue
-- Replaying tracks that are already in Previous
-- Restoring YouTube order when Add is clicked after Shuffle
-- A stored shuffle seed, or a new `rand` dependency
-- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
+- Play-start status as a toast on the queue list
+- A 1400ms flash as the loading indicator
+- A frozen grey seek bar while the song is still opening
+- Overlay or Overlay Stage loading chrome
+- A real percent, or new speaker progress events
+- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
 ### Overlay album art
+
+**Status:** Open. Waiting on Meat Bag to pick how the art sits on the overlay. Do not invent a layout.
 
 Meat Bag wants music album art / thumbnail on the overlay in some capacity. Presentation is not decided yet. A later overlay agent owns the look. Do not invent a layout in this note.
 
@@ -31,7 +64,124 @@ Queue `items` ([`Hub::queue_items`](src/ytplay/mod.rs)) and now-playing ([`Hub::
 
 **Done when:** Meat Bag has picked how the art sits on the overlay, and `/overlay/` shows it for the current song.
 
-### Search like the Music page
+
+## Owed live checks
+
+These are Meat Bag checks. Do not treat them as picker bugs until they run.
+
+- Restart, both video switches off, `!sr Ed Sheeran Barcelona` queues `RCu_OEquSEk` from the row that shows a play count. The bare `Song • Ed Sheeran • 3:12` card means the POST is still the four-field client. See **Search like the Music page**.
+- Restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`. See **Mixed search, then mark catalog**.
+- Speaker output device: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
+- SharedWorker: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use. See **Share live streams across tabs**.
+- Chat stack: caps, `!wrongsong`, `!when`, mod `!skip`, announce, and a restart that keeps the queue paused. See **Locked behavior**.
+
+**Done when:** Meat Bag has run those checks, or a later item records the miss.
+
+### Also still owed
+
+These checks are still owed on the landed items. Run them with the list above.
+
+**Search**
+
+- A known Music id still resolves, and a UGC id Music cannot play is still the bad-video line. See **Music-id lookup searches twice**.
+
+**Queue and seed**
+
+- Seed → Shuffle on a saved playlist: queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump. See **Seed Shuffle add**.
+- A private or liked list, and a playlist longer than one browse page. See **Seed browse is unsigned and first page only**.
+
+**Play and session**
+
+- Play signed-in High, Remove login, Next. See **Remove login leaves prepared streams**.
+- Install the Runtime after a failed boot, or recover High unwrap after a cipher crash, without Restart. See **Restart the hidden sig WebView**.
+- Missing WebView2 runtime, on a PC without the Runtime. See **Missing WebView2 runtime**.
+
+**Overlay and live streams**
+
+- Overlay with the worker dead still paints song and layout, and that page opens one `/api/events`. See **SharedWorker fallback opens two event streams**.
+- Stage already open, Overlay opened after a layout PUT, panel in that place before the next drag. See **Worker does not replay overlay to a late tab**.
+- OBS hide/show of the browser source. See **pagehide sleeps every live sub**.
+- OBS Overlay picks up the current `app.js`. See **Overlay app.js cache stamp**.
+- Pause, and the overlay bar stays still. See **Overlay playhead rAF never rests**.
+
+**Control Panel**
+
+- Focus the Control Panel with the event stream open, and the request log does not grow a song GET. See **Control Panel focus always GETs now-playing**.
+- Click the seek bar, drag and release, cancel a drag. See **Seek lostpointercapture always cancels**.
+- A screen reader is not reading the clock every tick. See **Dock live region and chat rebuild**.
+
+## Standing
+
+Rules that stay true while the open items are built.
+
+### Now
+
+Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are player routes on 42420.
+
+Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (narrow: group menus; wide: all page tabs, outline around groups; hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
+
+`just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts JB2 on port `42420` with `dev/jb2.sqlite` and `-quiet`. It does not open a second port or a temp database. If `42420` is taken, the shoot does not start. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
+
+`cargo build` / `just build` / `cargo test` stay warning-clean.
+
+
+### Do not
+
+Live audio is the play check. Unit tests passing is not.
+
+2026-12-05: seek-bar “robustness” set `want` on decoder `SeekFrom::End`, restarted googlevideo Range at EOF, 403, no music. Restore [`src/ytplay/audio.rs`](src/ytplay/audio.rs) from the last commit that actually played. Do not stack seek-coalesce / fill-loop rewrites on a working stream. Full list: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
+
+
+### Speaker
+
+Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in a **hidden** 1×1 WebView2 → rodio (AAC in MP4 only). No YouTube UI. Viz copies the decoded playback samples.
+
+Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
+
+`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap. WEB googlevideo opens with the minted `pot`; the same URL with no `pot` is the fallback if that token is rejected. That 141 path played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 the n-helper constructor was `g.Xo`, not `g.op`, so the cipher page dropped 141 until `playerHooks` stopped pinning the name. See **Itag 141 (fixed 2026-12-14)** above.
+
+
+### Session
+
+Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need Login.
+
+1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks the **channel that should play music**. After SAPISID, the window loads YouTube Music, then they close it.
+2. Poll cookies until `SAPISID` / `__Secure-3PAPISID`. Write Netscape `youtube.cookies`. Never git. Never `public_json`.
+3. **Remove login** deletes the file, clears the in-memory header, and flags the next login window to `DeleteAllCookies`.
+
+
+### Known gaps (speaker)
+
+- Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play. The operator notice is **Missing WebView2 runtime**.
+- rodio/symphonia: AAC in MP4 only. Opus/WebM skipped on purpose.
+- Like, dislike, shuffle, repeat, and fullscreen are out of scope. See [AGENTS.md](AGENTS.md).
+
+
+### Files
+
+| Path | Role |
+|------|------|
+| [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
+| [`src/ytm/`](src/ytm/) | catalog: InnerTube browse/search/playlist walkers, `/cmd/ytmd` path map |
+| [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
+| [`src/config.rs`](src/config.rs) | `internalPlayer` (on), `internalMusicOnly`, `internalVolume` |
+| [`src/server.rs`](src/server.rs) | `/api/internal/*`; `/cmd/ytmd` mapped to the hub |
+| [`src/tray.rs`](src/tray.rs) | process Restart; `-quiet`; boots hidden sig WebView2 |
+| [`scripts/docs-shots.ps1`](scripts/docs-shots.ps1) | `just screenshots` → `docs/img` |
+| [`webroot/admin/index.html`](webroot/admin/index.html) | Control Panel pages |
+| [`webroot/admin/app.js`](webroot/admin/app.js) | SSE `song` + `/api/internal/now` |
+| [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
+
+
+## Landed
+
+History. Each unit already shipped. Keep the rejected lists. A live check still owed on one of these is also listed under [Owed live checks](#owed-live-checks).
+
+### Search
+
+#### Search like the Music page
+
+**Status:** Landed. Live check still owed. Do not redo this unit.
 
 Free-text search is not a 1-to-1 match with the YouTube Music desktop client, and which row it queues is still being refined. That sentence stays in [`docs/md/requests.md`](docs/md/requests.md), [`docs/md/youtube.md`](docs/md/youtube.md), and [`docs/md/internal-player.md`](docs/md/internal-player.md). Later search work rewrites those paragraphs and must not turn them back into a claim that the desktop match is done.
 
@@ -58,7 +208,10 @@ Rejected. Do not bring these back:
 - Running the 3870-song test to see if the post worked
 - Logging `visitorData`, `rolloutToken`, `deviceExperimentId`, `configInfo`, or the API key
 
-### Logged-in Music search
+
+#### Logged-in Music search
+
+**Status:** Landed. Live check still owed. Do not redo this unit.
 
 Landed 2026-12-18. Stored the homepage Innertube context. **Search like the Music page** replaced the stand-in send: cold and hot hashes on `client.configInfo`, homepage `originalUrl`, and the Enter `suggestStats`. No page yet: `hl=en` and no `gl`. The player client still sends `gl=US`. The live `!sr` check is still owed.
 
@@ -101,7 +254,10 @@ Rejected. Do not bring these back:
 - Changing [`search_decision`](src/ytm/parse.rs), the score weights, or the two video switches
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Mixed search, then mark catalog
+
+#### Mixed search, then mark catalog
+
+**Status:** Landed. Live check still owed. Do not redo this unit.
 
 Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search ([`Hub::search`](src/ytplay/mod.rs), no Songs `params`). [`search_decision`](src/ytm/parse.rs) marks catalog rows on that page. Trace `step` is `mixed`. Search posts the homepage Innertube context (`client`, `user`, `request`) plus the fields the Music page adds on send (screen, clock, `musicAppInfo`, `adSignalsInfo`, and on a query `suggestStats` and `inlineSettingStatus`) and its API key. No homepage yet: `hl=en` and no `gl`. The player context still sends `gl=US`. `hot100_mixed_search_picks_the_chart_artist` is ignored. It calls `typed_search` with `dev/jb2.sqlite`, the same session as `just run`. Songs are [`tests/hot100-monthly.jsonl`](tests/hot100-monthly.jsonl): one Hot 100 a month, January 2017 through December 2026, read from `https://www.billboard.com/charts/hot-100/YYYY-MM-DD/`. Each month is the last Saturday, except December 2026, which is 2026-12-19 because 2026-12-26 was not published. Duplicate headliner and title rows are removed, and the earliest chart date is kept: 3,870 songs. Where the rows came from, and that this run stays out of `cargo test`, is [`tests/hot100-monthly.md`](tests/hot100-monthly.md). Full run 2026-12-17, both video switches off, 3,870 songs in 2549 seconds: 1492 passed (38.6%), 104 wrong artist, 2274 no catalog song, 0 search failed. By year, passed out of that year's songs: 2017 132/407, 2018 134/385, 2019 126/341, 2020 149/383, 2021 154/403, 2022 172/413, 2023 155/386, 2024 154/406, 2025 143/363, 2026 173/383. The song pass is ATV plus OFFICIAL_SOURCE_MUSIC. An official video was not counted, because that switch was off. A cover whose title contains the artist can still win, such as Believer by Blanks. Run it with `--ignored` when the picker changes. 2026-12-17 run on that session, all 1,200, before the tighter gate: 732 passed, 468 missed, in 613 seconds. A karaoke, tribute, cover, remix, or other stand-in cannot win now, so a stand-in with a length no longer throws out the real song. A parenthetical subtitle on the catalog title, such as a soundtrack credit, is still that song. Words that are the title itself still have to be in the query, so `never gonna` is not Never Gonna Give You Up. Among rows still in the running, a shown play count ranks higher. A row with a length beats a counted row that has none. 238 misses queued a different row (karaoke, tribute, remix). 230 returned no catalog song. By month: Jan 50, Feb 54, Mar 39, Apr 40, May 44, Jun 43, Jul 42, Aug 40, Sep 39, Oct 27, Nov 24, Dec 26. A pass is a catalog row whose artist contains every significant word of the headliner. The misses are karaoke and covers that the catalog mark accepted (Sing2Guitar, karaoke SESH, Vox Freaks, Glee, Straight No Chaser, and the same shape), or no catalog row (Sue Me, Painted You Pretty, Ahi, Classic, I'm Spent, Anytime Soon, Okayyy, Thin Ice, Medicine, Mr. Do Something, Merry Christmas, 2 Much $, Dai Dai). A finished run prints the year summary and exits 0. Misses stay in the results file. Each row is appended to `target/hot100-10y-results.jsonl`, and a row already in that file is not searched again. The +15/+5/−20 weights were not changed. Live check still owed: restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`.
 
@@ -114,7 +270,8 @@ Landed 2026-12-17. [`App::typed_search`](src/server.rs) posts one mixed search (
 - Treating `gl=US` as the page the operator is looking at
 - Stripping the Music homepage's country off the search client
 
-### Two video toggles
+
+#### Two video toggles
 
 Landed 2026-12-17. Two Playback checkboxes replace `allowVideos`. Both default off. **Allow official music video** (`allowOfficialVideo`) may pick an `OMV` row only when no song matched. **Allow regular YouTube video** (`allowUserVideo`) may pick a `UGC` row only when no song and no official music video matched. Podcasts stay out of both. A saved `allowVideos: true` with neither new key turns both on and is written back without the old field.
 
@@ -126,7 +283,10 @@ The song pass is `MUSIC_VIDEO_TYPE_ATV` plus `MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_M
 
 **Checked:** `cargo test` is warning-clean. With both switches off, an OMV-only page and a UGC-only page miss. Official-video on, the OMV wins and the upload does not. Regular-video on and official-video off, the upload wins only when no song and no OMV matched. A UGC id that [`lookup_internal_music_id`](src/server.rs) cannot resolve is the bad-video line and is not queued. A pasted URL still follows `internalMusicOnly`. Karaoke and cover rows still cannot beat the song.
 
+
 ### Audit 2026-12-21
+
+**Status:** Items 1–38 landed. Item 39 is Owed live checks, still open. The original paragraph below is the audit's starting note.
 
 Whole-app check. These items are the todo. Do not treat them as landed. Existing search items above stay. **Missing WebView2 runtime** is moved here from later in this file. Live audio is still the play check. Do not touch [`src/ytplay/audio.rs`](src/ytplay/audio.rs) Range fill.
 
@@ -174,13 +334,20 @@ Fix order:
 
 Notes, not work, unless Meat Bag asks: chat FIFO drop-newest past 32 (already `ponytail:`), `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`.
 
-### GET mutations skip Origin
+
+
+#### GET mutations skip Origin
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`App::handle`](src/server.rs) treats a mutating GET as a write. When `Origin` is present it must match `Host`. A mutating GET with `Sec-Fetch-Site: cross-site` is 403 even with no `Origin`. Streamer.bot GET with no Origin still runs. Read-only GETs stay open. [`docs/md/http.md`](docs/md/http.md) names the GET rule.
 
 **Checked:** `mutating_get_blocks_cross_site` and `cargo test` warning-clean.
 
-### Missing WebView2 runtime
+
+#### Missing WebView2 runtime
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. A missing Runtime writes `webviewRuntime` on `GET /api/internal/status`. The YouTube tab paints that sentence on `#youtubeFormFeedback`. Login waits for the environment and does not claim the window opened. `lastError` stays the play line. Play at Normal is unchanged. The installer is unchanged.
 
@@ -194,7 +361,10 @@ Rejected. Do not bring these back:
 - Putting the sentence in `lastError` or on `#youtubePlayError`
 - Changing the AAC walk or [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Remove login leaves prepared streams
+
+#### Remove login leaves prepared streams
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`POST /api/internal/logout`](src/server.rs) calls [`Hub::drop_prepare`](src/ytplay/mod.rs), which drops the ready neighbor and kicks prepare again when a row is loaded. The next skip does not install the old signed-in stream. Range fill is unchanged.
 
@@ -206,7 +376,10 @@ Rejected. Do not bring these back:
 - Merging the hidden cipher WebView with the login window
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs) except if a public prepare drop has to live on `Hub`
 
-### Junk words reject real titles
+
+#### Junk words reject real titles
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`is_this_song`](src/ytm/parse.rs) ignores a junk phrase when every word of it is already in the query. `cover me` keeps *Cover Me*. A karaoke SESH row still loses. Score weights are unchanged.
 
@@ -219,7 +392,10 @@ Rejected. Do not bring these back:
 - A Songs `params` search
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Seed enqueue skips banned video ids
+
+#### Seed enqueue skips banned video ids
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`enqueue_seed_tracks`](src/server.rs) skips a seed row when [`policy::video_banned`](src/policy.rs) is true, and counts it with the other skipped rows. An unbanned seed track still lands.
 
@@ -230,7 +406,10 @@ Rejected. Do not bring these back:
 - Reusing the substring blacklist as the video-id ban
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### HTTP skip delete move skip queue_lock
+
+#### HTTP skip delete move skip queue_lock
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Dock Next, `/api/v1/next` and `previous`, queue delete, play-from-row, and drag hold [`queue_lock`](src/server.rs) the same way Clear and chat skip do. A concurrent `GET /api/queue` cannot republish the old list with a newer `rev`.
 
@@ -242,7 +421,10 @@ Rejected. Do not bring these back:
 - Dropping the sqlite queue save
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### maxDuration skipped when the row has no length
+
+#### maxDuration skipped when the row has no length
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`song_request`](src/server.rs) requires a length on typed and Spotify hits. Duration 0 is `request blocked because song duration could not be verified`. A pasted watch URL still queues when the length is missing. Max duration on that URL applies when a length is known.
 
@@ -253,7 +435,10 @@ Rejected. Do not bring these back:
 - Requiring duration on a pasted watch URL
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Continuation token is untyped
+
+#### Continuation token is untyped
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`continuation_token`](src/ytm/parse.rs) still prefers `nextContinuationData.continuation`. A `continuationCommand` token counts when `request` is `CONTINUATION_REQUEST_TYPE_SEARCH`, or when the command sits on `musicShelfRenderer` or `itemSectionRenderer` with no request type. A chip or library command is not page 2. `reloadContinuationData` stays ignored.
 
@@ -265,7 +450,10 @@ Rejected. Do not bring these back:
 - Always fetching a second page
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Seed browse is unsigned and first page only
+
+#### Seed browse is unsigned and first page only
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`extract_playlist_id`](src/videoid.rs) reads `list=` on `youtu.be`. Browse posts stored cookies and SAPISIDHASH, and the homepage `client` when that parse stored one. [`lookup_playlist_by_id`](src/ytm/mod.rs) follows the playlist-shelf continuation until the last page. A continuation POST that fails is an error, not a short list. Search browse keeps its 100-song cap. The player client is unchanged.
 
@@ -276,7 +464,10 @@ Rejected. Do not bring these back:
 - Putting `gl=US` search context onto browse without a capture
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Login poll rewrites cookies
+
+#### Login poll rewrites cookies
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`save_rows`](src/ytplay/session.rs) writes `youtube.cookies` and clears the session card only when the Cookie header changed. An unchanged header leaves identity in place, and refreshes the account only when that card is still empty. The login loop still polls until SAPISID exists, and a rotated cookie still saves.
 
@@ -288,7 +479,10 @@ Rejected. Do not bring these back:
 - Logging cookie values
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Cipher logs can print job payloads
+
+#### Cipher logs can print job payloads
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Cipher and pot logs name `op=` and lengths only. Job payloads, pot snapshots, and exec bodies stay out of the log.
 
@@ -299,7 +493,10 @@ Rejected. Do not bring these back:
 - Logging visitor tokens, cookies, or the API key
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Prepare wait is shorter than unwrap
+
+#### Prepare wait is shorter than unwrap
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`wait_prepared`](src/ytplay/mod.rs) waits while `inflight` matches this `video_id` and the play generation is still current. It does not give up at 25s and start a second walk.
 
@@ -310,7 +507,10 @@ Rejected. Do not bring these back:
 - Preloading every upcoming row
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### High preload can install a warm 140
+
+#### High preload can install a warm 140
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. For High, [`fetch_prepared`](src/ytplay/mod.rs) keeps `opened` only when `opened.itag == 141`. A warm 140 is dropped and 141 stays in `picks`, so play can retry 141. A High list with no 141 still drops.
 
@@ -321,7 +521,10 @@ Rejected. Do not bring these back:
 - Stopping signed-in High at the first plaintext 140
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### SharedWorker fallback opens two event streams
+
+#### SharedWorker fallback opens two event streams
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`JB2Live.open`](webroot/live.js) returns one `/api/events` LiveSource per page. Overlay `now.js` and `viz.js` share it. `/sse/audio` stays separate. A missing worker still falls back to one EventSource on that page. If that source is already OPEN when `now.js` attaches, it still GETs `/api/internal/now`.
 
@@ -334,7 +537,10 @@ Rejected. Do not bring these back:
 - HTTPS or HTTP/2
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Worker does not replay overlay to a late tab
+
+#### Worker does not replay overlay to a late tab
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. The SharedWorker keeps the last `overlay` payload and sends it on `sub`. GET `/api/overlay` stays the reconnect fallback.
 
@@ -345,7 +551,10 @@ Rejected. Do not bring these back:
 - Polling as the live Overlay path
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### pagehide sleeps every live sub
+
+#### pagehide sleeps every live sub
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. A synthetic `pagehide` on Overlay dropped the event source to CONNECTING and a following `pageshow` did not bring it back. [`live.js`](webroot/live.js) no longer sleeps or `bye`s on `pagehide` or `beforeunload`. A cancelled navigation must not drop the stream. A dead worker port drops on the next fan. OBS hide/show of the browser source is still an owed Meat Bag check.
 
@@ -356,7 +565,10 @@ Rejected. Do not bring these back:
 - Closing the stream when the tab is hidden as the six-connection fix
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Config import does not apply audio quality
+
+#### Config import does not apply audio quality
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Import uses the same High clamp as Save, then `set_audio_quality` and `set_speaker_device` when those keys are in the dump. Unsigned High still stores Normal.
 
@@ -366,7 +578,10 @@ Rejected. Do not bring these back:
 
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Control Panel focus always GETs now-playing
+
+#### Control Panel focus always GETs now-playing
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`refreshPlaybackFromProxyIfNeeded`](webroot/admin/app.js) treats `adminEvents.readyState === 1` as live and skips the song GET. A closed stream still GETs. The unused `__jukeboksSocket` helper is gone.
 
@@ -377,7 +592,10 @@ Rejected. Do not bring these back:
 - A delayed GET "just in case" while the stream is open
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Seek lostpointercapture always cancels
+
+#### Seek lostpointercapture always cancels
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. The dock seek bar finishes on `pointerup` and cancels on `pointercancel`. `lostpointercapture` no longer restores the origin. Admin scrub lock stays in [`webroot/admin/app.js`](webroot/admin/app.js).
 
@@ -388,7 +606,10 @@ Rejected. Do not bring these back:
 - Fixing 403 by rewriting Range fill
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### SSE mailboxes are unbounded
+
+#### SSE mailboxes are unbounded
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Each `/api/events` subscriber keeps the latest `overlay` and `song`. Other frames stay in a named queue of 32; the oldest of those drops when the queue is full. [`MAX_SUBSCRIBERS`](src/events.rs) stays 16.
 
@@ -400,7 +621,10 @@ Rejected. Do not bring these back:
 - Raising the 16 / 8 caps
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Restart the hidden sig WebView
+
+#### Restart the hidden sig WebView
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`JOBS`](src/ytplay/sig.rs) is a replaceable sender. When `run_webview` fails or the thread dies, the slot clears. The next unwrap starts one new `jb2-sig` with the origin from [`boot`](src/ytplay/sig.rs). A live thread is not spawned twice. A job whose reply channel dies with the thread retries once after that restart.
 
@@ -411,7 +635,10 @@ Rejected. Do not bring these back:
 - Merging the cipher view with the login window
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Prepare miss never retries that neighbor
+
+#### Prepare miss never retries that neighbor
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. A miss still stays on [`PrepSlot.missed`](src/ytplay/mod.rs) while that id is a neighbor, so prepare does not spin. When `sig.html` loads, [`sig`](src/ytplay/sig.rs) tells the hub, which clears `missed` and kicks prepare again. No retry timer. [`Hub::new`](src/ytplay/mod.rs) installs that hook in tests too, so `cargo test` with `-D warnings` does not treat [`set_ready_hook`](src/ytplay/sig.rs) as unused. A job that started while the page was down does not re-record that miss if the page is ready when the job ends.
 
@@ -423,7 +650,10 @@ Rejected. Do not bring these back:
 - Preloading every upcoming row
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Music-id lookup searches twice
+
+#### Music-id lookup searches twice
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`lookup_internal_music_id`](src/server.rs) posts one mixed search of the bare video id. The watch-URL search is gone. A transport miss retries that same id once.
 
@@ -434,7 +664,10 @@ Rejected. Do not bring these back:
 - A Songs `params` search
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Nested video id walk
+
+#### Nested video id walk
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`extract_video_id_deep`](src/ytm/parse.rs) skips `contents`, `menu`, and `buttons`, same as [`music_video_type`](src/ytm/parse.rs). A row still reads `playlistItemData.videoId`. Playlist parse walks `musicPlaylistShelfRenderer.contents` only, so a related shelf is not a seed track.
 
@@ -444,7 +677,10 @@ Rejected. Do not bring these back:
 
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Blacklist substring and empty refill
+
+#### Blacklist substring and empty refill
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`content_block`](src/policy.rs) matches whole words after [`normalize_match_text`](src/ytm/parse.rs). `ice` does not block Spice Girls. `Rick Astley` still blocks that artist. [`normalize`](src/config.rs) still refills an empty list with `Rick Astley`. [`docs/md/requests.md`](docs/md/requests.md) and [`docs/md/admin.md`](docs/md/admin.md) say whole-word, and that clearing the list puts the default back.
 
@@ -454,7 +690,10 @@ Rejected. Do not bring these back:
 
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Skip staff is badges only
+
+#### Skip staff is badges only
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`privmsg_is_mod`](src/twitch.rs) is true for `mod=1` or badges `broadcaster` / `moderator`. VIP stays not staff. The skip sentence in [`docs/md/twitch.md`](docs/md/twitch.md) already says mods and the broadcaster.
 
@@ -465,7 +704,10 @@ Rejected. Do not bring these back:
 - Letting VIP skip
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### LAN Overlay URL
+
+#### LAN Overlay URL
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Tray **Copy Overlay URL** still copies `http://127.0.0.1:{port}/overlay/`. [`docs/md/overview.md`](docs/md/overview.md), [`docs/md/overlay.md`](docs/md/overlay.md), and [`docs/md/running.md`](docs/md/running.md) say LAN OBS uses this PC’s LAN IP in place of `127.0.0.1`. The tray does not guess a LAN IP.
 
@@ -476,7 +718,10 @@ Rejected. Do not bring these back:
 - Pointing every tray link at `localhost`
 - Guessing a LAN IP in the tray
 
-### HTTP and Twitch doc gaps
+
+#### HTTP and Twitch doc gaps
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`docs/md/twitch.md`](docs/md/twitch.md) says `GET /api/twitch/chat` is the dump and only POST sends. [`docs/md/http.md`](docs/md/http.md) lists `/api/internal/login`, `/api/internal/logout`, and `/api/internal/player-script`. [`docs/md/youtube.md`](docs/md/youtube.md) Playback names the continuation page. `lastError` is last play failure; login env errors stay on `webviewRuntime`.
 
@@ -486,7 +731,10 @@ Rejected. Do not bring these back:
 
 - Adding login routes that do not exist
 
-### Bind error and listen log
+
+#### Bind error and listen log
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`listen`](src/httpctl.rs) reports `cannot bind {bind}:{port}` plus the OS error. The listen log names the requested bind. [`docs/md/running.md`](docs/md/running.md) says a bad `-bind` is not a taken port. Default bind stays `0.0.0.0`. Tray URLs stay `127.0.0.1`.
 
@@ -496,7 +744,10 @@ Rejected. Do not bring these back:
 
 - Changing the default bind in this unit
 
-### Handler thread cap
+
+#### Handler thread cap
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`httpctl::start`](src/httpctl.rs) holds at most 64 handler slots. SSE and audio keep a slot until the socket dies. A request past the cap gets 503. [`MAX_SUBSCRIBERS`](src/events.rs) stays 16.
 
@@ -507,7 +758,10 @@ Rejected. Do not bring these back:
 - Raising the SSE caps as the fix
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Overlay app.js cache stamp
+
+#### Overlay app.js cache stamp
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. Overlay loads `app.js?v=20261221a`. Stage does not load that file. `live.js` query stays identical to `WORKER_URL`. Live check still owed: OBS Overlay picks up the current `app.js`.
 
@@ -515,7 +769,10 @@ Rejected. Do not bring these back:
 
 - Dropping `Cache-Control: no-cache`
 
-### Dock live region and chat rebuild
+
+#### Dock live region and chat rebuild
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. `#currentTime` is outside the live region. Title and play state stay polite. [`renderTwitchChat`](webroot/admin/app.js) appends new lines when the earlier ids are unchanged. Live check still owed: a screen reader is not reading the clock every tick.
 
@@ -523,7 +780,10 @@ Rejected. Do not bring these back:
 
 - Rebuilding the queue list on a position tick
 
-### Overlay reduced motion
+
+#### Overlay reduced motion
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Under `prefers-reduced-motion: reduce`, overlay marquee and glow stop. OBS default motion stays when that query is off. Overlay and Stage load `style.css?v=20261221a`.
 
@@ -531,7 +791,10 @@ Rejected. Do not bring these back:
 
 - Turning motion off for every OBS source
 
-### Search thumb inline onerror
+
+#### Search thumb inline onerror
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Search hit thumbs drop a failed image with `addEventListener('error')`. No inline `onerror`.
 
@@ -539,7 +802,10 @@ Rejected. Do not bring these back:
 
 - Putting song titles into `innerHTML` without `escapeHtml`
 
-### Search combobox a11y
+
+#### Search combobox a11y
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. The dock field sets `aria-expanded` when suggestions open, and `aria-activedescendant` follows the highlighted option.
 
@@ -547,7 +813,10 @@ Rejected. Do not bring these back:
 
 - A second search popup
 
-### Overlay playhead rAF never rests
+
+#### Overlay playhead rAF never rests
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`startPlayhead`](webroot/overlay/now.js) stops when `playheadHeld()` and starts again on a song event. Hidden or disabled viz tickers stop. A later reduced-motion change stops those tickers too. Live check still owed: pause, and the overlay bar stays still.
 
@@ -555,7 +824,10 @@ Rejected. Do not bring these back:
 
 - Polling `/api/internal/now` faster to fake a smooth bar
 
-### cargo test workflow
+
+#### cargo test workflow
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. [`.github/workflows/test.yml`](.github/workflows/test.yml) runs `cargo test` on push and pull request with `RUSTFLAGS=-D warnings`. The ignored Hot 100 test stays off. [`.github/workflows/dist.yml`](.github/workflows/dist.yml) is still the tag job.
 
@@ -565,7 +837,10 @@ Rejected. Do not bring these back:
 
 - Running `hot100_mixed_search_picks_the_chart_artist` in CI
 
-### Dead leftovers
+
+#### Dead leftovers
+
+**Status:** Landed 2026-12-21.
 
 Landed 2026-12-21. Grep showed [`playback_idle`](src/ytm/parse.rs) and the test-only helpers it used (`song_clock_at_zero`, `parse_current_song`, `song_elapsed_seconds`, `queue_item_video_ids`) had no production caller. Those and their tests are gone. [`resolve_upstream_method`](src/ytm/mod.rs) no longer matches the literal `/queue/{index}`; live paths are `/cmd/ytmd/queue/{n}/patch` and `/delete`. [`build_song_request_response`](src/ytm/parse.rs) stays. `internalPlayer` stays on load, save, and `GET /api/ytmd`. Stage still reads `vizX`. No YTMD wait helpers were left to delete.
 
@@ -576,27 +851,12 @@ Rejected. Do not bring these back:
 - Stripping `internalPlayer` from the public JSON without a client grep
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-### Owed live checks
 
-These are Meat Bag checks. Do not treat them as picker bugs until they run.
-
-- Restart, both video switches off, `!sr Ed Sheeran Barcelona` queues `RCu_OEquSEk` from the row that shows a play count. The bare `Song • Ed Sheeran • 3:12` card means the POST is still the four-field client. See **Search like the Music page**.
-- Restart, then `!sr barbie girl` queues Aqua `za3gK5IqW1w`. See **Mixed search, then mark catalog**.
-- Speaker output device: default follows Windows, pick another output and hear it there, missing name keeps playing on Windows default, two songs still log `speaker output open` once when the device did not change.
-- SharedWorker: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use. See **Share live streams across tabs**.
-- Chat stack: caps, `!wrongsong`, `!when`, mod `!skip`, announce, and a restart that keeps the queue paused. See **Locked behavior**.
-
-**Done when:** Meat Bag has run those checks, or a later item records the miss.
-
-### Itag 141 (fixed 2026-12-14)
-
-High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched. A High preload with no itag 141 is dropped, so play unwraps again instead of installing that 140. Cipher jobs wait until `sig.html` has loaded.
-
-Verified on the logged-in Premium session: `svceFKmjtuA` and `gAdkX3_Id_E` both log `speaker itag 141 · AAC 260 kbps · high (Premium) web`. `/api/internal/now` `audioItag` is 141. Snappy early-stop was not the miss: the walk reached WEB_REMIX, then the cipher page rejected the script.
+### Song-request pass
 
 Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Live audio is still the play check.
 
-### Locked behavior
+#### Locked behavior
 
 1. **Shuffle button** is gone from the Control Panel dock. `/cmd/ytmd/shuffle` still returns `command not used`. Like, dislike, repeat, fullscreen, and `queue/next` stay that way. `updateHz`, catalog fonts, and `internalPlayer` stay.
 2. **Requester.** `Track.requester` (JSON `requester`). Empty for seed, Control Panel Add/Now, and Streamer.bot unless `by=` is set. Chat `!sr` stores the Twitch display name. `Track.panel` (JSON `panel`) is set only for Control Panel Add/Now. A seed row shows the plant glyph and no name. A row someone asked for shows a user glyph and their name before the song (that wins if `panel` is also set). Add / Play now show the dashboard glyph and no name. Streamer.bot without `by` shows the song only. Overlay third line (the old album slot, shared with Stage via `now.js`) is `requested by Name`, hidden when empty.
@@ -608,21 +868,27 @@ Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay
 8. **Queue snapshot.** sqlite kv key `queue`, not inside the config JSON. `{"index": <number or null>, "items": [{videoId, title, artist, duration, kind, requester, panel}]}`. `panel` is true for Control Panel Add/Now. A snapshot without it restores as false. Saved when the list or the current index changes. Restored on boot, paused, no audio. Playhead starts at 0 when they press play. `playWhenSilent` does not auto-start the restored row. Bad JSON: log and start empty. The save listener holds `App` until process exit.
 9. **`bannedVideoIds`.** Separate from the substring blacklist. Trim, drop empty, dedupe ASCII case-insensitive, keep the first spelling. Empty list stays empty (no default refill). After the id is known: `request blocked by banned video id`.
 
-### Commands and HTTP
+
+#### Commands and HTTP
 
 `TWITCH_COMMAND_IDS`: `sr`, `q`, `si`, `jb`, `when`, `wrongsong`, `skip`. Short aliases share the cooldown id: `!song` → `si`, `!w` → `when`, `!ws` → `wrongsong`, `!sk` → `skip`. `!jb` lists every pair. The Commands page rows come from `CHAT_COMMAND_ROWS` in [`webroot/admin/app.js`](webroot/admin/app.js).
 
 `GET /cmd/jb/songrequest` takes optional `by=` (display name). Omitted means no requester and no per-user cap.
 
-### Files
+
+#### Files
 
 [`src/config.rs`](src/config.rs) fields, normalize, `apply_patch`, kv `queue`. [`src/policy.rs`](src/policy.rs) `video_banned`. [`src/ytplay/mod.rs`](src/ytplay/mod.rs) track, counts, `take_latest_unplayed`, export/restore, listeners. [`src/server.rs`](src/server.rs) request gate, `when`, skip, remove, boot restore. [`src/twitch.rs`](src/twitch.rs) commands and badges. Admin settings and queue label. [`webroot/overlay/now.js`](webroot/overlay/now.js) plus the `?v=` on overlay and stage. Docs: requests, twitch, admin, http, overlay, stage.
 
-### Done when
+
+#### Done when
 
 `cargo test` is warning-clean. Chat `!sr` stores a name. `!wrongsong`, `!when`, mod `!skip`, caps, video-id ban, the announce switch, and a restart that keeps the queue paused all behave as above. The dock has no shuffle button.
 
-### Status
+
+#### Status
+
+**Status:** Landed in code 2026-12-07. Live chat and a restart are still the Meat Bag check.
 
 Landed in code 2026-12-07. `cargo test` is the check. Live chat and a restart are the Meat Bag check.
 
@@ -636,62 +902,43 @@ Landed in code 2026-12-07. `cargo test` is the check. Live chat and a restart ar
 - [x] 8 persist queue
 - [x] 9 video-id ban
 
-## Now
 
-Internal speaker live-checked **2026-12-05**: play, overlay, `!sr`, dock seek/volume. Catalog/search walkers in [`src/ytm/`](src/ytm/). `/cmd/ytmd/*` and `/cmd/jb/*` are player routes on 42420.
+### Recent landed
 
-Control Panel: page heads, Settings groups, in-app `<dialog>`, bottom bar is Music / Twitch / Jukeboks (narrow: group menus; wide: all page tabs, outline around groups; hashes unchanged). Lasting rules in [`.cursor/rules/admin-panel.mdc`](.cursor/rules/admin-panel.mdc).
+#### Itag 141 (fixed 2026-12-14)
 
-`just screenshots` ([`scripts/docs-shots.ps1`](scripts/docs-shots.ps1)) starts JB2 on port `42420` with `dev/jb2.sqlite` and `-quiet`. It does not open a second port or a temp database. If `42420` is taken, the shoot does not start. `-quiet` skips Open on start pages and the tray toast for that launch only ([`src/tray.rs`](src/tray.rs)).
+**Status:** Landed. High + Premium itag 141 verified 2026-12-14.
 
-`cargo build` / `just build` / `cargo test` stay warning-clean.
+High + Premium plays WEB_REMIX itag 141 again. The n-helper URL constructor rotated off `g.op` (this player uses `g.Xo`). `playerHooks` required `g.op`, threw `player sig site missing`, and High kept IOS plaintext 140. The n matcher accepts any `g.<name>`. The sig descramble regex already matched. A High preload with no itag 141 is dropped, so play unwraps again instead of installing that 140. Cipher jobs wait until `sig.html` has loaded.
 
-## Do not
+Verified on the logged-in Premium session: `svceFKmjtuA` and `gAdkX3_Id_E` both log `speaker itag 141 · AAC 260 kbps · high (Premium) web`. `/api/internal/now` `audioItag` is 141. Snappy early-stop was not the miss: the walk reached WEB_REMIX, then the cipher page rejected the script.
 
-Live audio is the play check. Unit tests passing is not.
+Song-request pass (2026-12-07). Nine items, one queue. Do not touch [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Live audio is still the play check.
 
-2026-12-05: seek-bar “robustness” set `want` on decoder `SeekFrom::End`, restarted googlevideo Range at EOF, 403, no music. Restore [`src/ytplay/audio.rs`](src/ytplay/audio.rs) from the last commit that actually played. Do not stack seek-coalesce / fill-loop rewrites on a working stream. Full list: [`.cursor/rules/internal-speaker.mdc`](.cursor/rules/internal-speaker.mdc).
 
-## Speaker
+#### Seed Shuffle add
 
-Extract + rodio: InnerTube `player` → audio URL → optional `s`/`n` unwrap in a **hidden** 1×1 WebView2 → rodio (AAC in MP4 only). No YouTube UI. Viz copies the decoded playback samples.
+**Status:** Landed 2026-12-29. Live check still owed.
 
-Cipher view is not the login window. Login is a **visible** WebView2. Cookies: `youtube.cookies` beside sqlite. WEB posts send SAPISIDHASH + Origin. Play prefers plaintext AAC (IOS_PRODUCER / ANDROID_VR / ANDROID / VISIONOS), WEB_REMIX last. No preflight GET. googlevideo always sends Range.
+Landed 2026-12-29. Each saved seed playlist has **Add** and **Shuffle**. **Add** still POSTs `/cmd/jb/seed/enqueue?playlistId=` and appends missing tracks in YouTube order. **Shuffle** is the same command with `shuffle=1` or `shuffle=true`. Missing tracks land with the same skip rules, then that playlist's upcoming seed rows are shuffled among the slots they already occupy. Current, Previous, song requests, and another playlist's seed stay. Idle start draws a random landable track before playback begins. A reshuffle with nothing new reports `Shuffled N tracks from …` and still bumps queue `rev` once ([`shuffle_upcoming_seed`](src/ytplay/mod.rs), one player lock with the playhead). `/cmd/ytmd/shuffle` stays `command not used`.
 
-`GET /api/internal/status` is session + Music-only + current AAC itag/bitrate. Overlay/admin take SSE `event: song` + `/api/internal/now`. Unsigned play is itag 140. Signed-in High is supposed to be WEB_REMIX itag 141 after `sig` / `n` unwrap. WEB googlevideo opens with the minted `pot`; the same URL with no `pot` is the fallback if that token is rejected. That 141 path played on 2026-12-06 (JPEGMAFIA — BALD! `QpZ-ldyJr-s`, and 1539 N. Calvert). On 2026-12-14 the n-helper constructor was `g.Xo`, not `g.op`, so the cipher page dropped 141 until `playerHooks` stopped pinning the name. See **Itag 141 (fixed 2026-12-14)** above.
+**Checked:** `seed_add_bumps_queue_rev_once`, `seed_enqueue_appends_in_order`, `seed_shuffle_reorders_upcoming_seed`, and `cargo test` warning-clean. Meat Bag live check still owed: Seed → Shuffle on a saved playlist, queue order is not the YouTube order, a second Shuffle changes it again, Add on another playlist is still YouTube order, and the current song does not jump.
 
-## Session
+Rejected. Do not bring these back:
 
-Unsigned InnerTube works with no cookie file. Age-gated / `LOGIN_REQUIRED` need Login.
+- Dock shuffle, or making `/cmd/ytmd/shuffle` live
+- Shuffling song requests, or the whole upcoming queue
+- Replaying tracks that are already in Previous
+- Restoring YouTube order when Add is clicked after Shuffle
+- A stored shuffle seed, or a new `rand` dependency
+- Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-1. **Login** (`POST /api/internal/login`) opens a visible WebView2 on `https://www.youtube.com/channel_switcher`. Operator picks the **channel that should play music**. After SAPISID, the window loads YouTube Music, then they close it.
-2. Poll cookies until `SAPISID` / `__Secure-3PAPISID`. Write Netscape `youtube.cookies`. Never git. Never `public_json`.
-3. **Remove login** deletes the file, clears the in-memory header, and flags the next login window to `DeleteAllCookies`.
 
-## Known gaps (speaker)
-
-- Hidden sig WebView2 needs the WebView2 Runtime. Ciphered 141-class AAC fails until that helper is up; plaintext AAC can still play. The operator notice is **Missing WebView2 runtime**.
-- rodio/symphonia: AAC in MP4 only. Opus/WebM skipped on purpose.
-- Like, dislike, shuffle, repeat, and fullscreen are out of scope. See [AGENTS.md](AGENTS.md).
-
-## Files
-
-| Path | Role |
-|------|------|
-| [`src/ytplay/`](src/ytplay/) | speaker: `mod.rs` hub, `innertube.rs`, `audio.rs`, `sig.rs`, `session.rs`, `login.rs` |
-| [`src/ytm/`](src/ytm/) | catalog: InnerTube browse/search/playlist walkers, `/cmd/ytmd` path map |
-| [`webroot/sig.html`](webroot/sig.html) | cipher helper page (`window.jb2Unwrap`) |
-| [`src/config.rs`](src/config.rs) | `internalPlayer` (on), `internalMusicOnly`, `internalVolume` |
-| [`src/server.rs`](src/server.rs) | `/api/internal/*`; `/cmd/ytmd` mapped to the hub |
-| [`src/tray.rs`](src/tray.rs) | process Restart; `-quiet`; boots hidden sig WebView2 |
-| [`scripts/docs-shots.ps1`](scripts/docs-shots.ps1) | `just screenshots` → `docs/img` |
-| [`webroot/admin/index.html`](webroot/admin/index.html) | Control Panel pages |
-| [`webroot/admin/app.js`](webroot/admin/app.js) | SSE `song` + `/api/internal/now` |
-| [`webroot/overlay/now.js`](webroot/overlay/now.js) | same SSE path |
+### Speaker and playback
 
 Ship the snappy-playback items below in this order. Do not use a later item to hide an earlier wait.
 
-## Cold player lookup
+#### Cold player lookup
 
 Landed.
 
@@ -712,7 +959,8 @@ Rejected. Do not bring these back:
 - Stopping a signed-in high ceiling at the first plaintext 140 (that drops Premium itag 141)
 - Rewriting the Range fill in `audio.rs`
 
-## Reuse the output device
+
+#### Reuse the output device
 
 Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder on a new rodio sink on that same stream (`append` after `stop` waits on the callback). `begin_play` keeps the device and the current decoder. A cpal error sets `failed`; the next `install` drops that stream and opens again. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
 
@@ -731,7 +979,8 @@ Rejected. Do not bring these back:
 
 - Seek-coalesce, fill-loop rewrite, interrupt-on-read, `share()` decoder, extra Range GET on decoder open
 
-## Manual switch
+
+#### Manual switch
 
 Landed. `begin_play` keeps the current decoder, so a cold open does not go silent. `install` replaces the sink. A failed open unloads, so the old song does not resume under the new row. While a song is playing, `kick_prepare` resolves the next row, then the previous row, one job at a time. A farther row and Play now stay cold: the current song keeps playing until that decoder is ready. The rest of the queue is not preloaded. Loading reports the claimed row's playhead, not the sink that is still audible.
 
@@ -745,7 +994,8 @@ Landed. `begin_play` keeps the current decoder, so a cold open does not go silen
 
 **Tests:** `cargo test` warning-clean. No new test that opens WASAPI. Live check: Next and Previous after `speaker preload`, then a farther row, and the device line once.
 
-## Wake the track change
+
+#### Wake the track change
 
 Landed 2026-12-14. The playhead thread waits on a one-shot signal armed in `NativeAudio::load` (an empty source queued after the decoder). That is not the Range buffer. `event: song` is not sent on a position tick. The dock reads `paused` from that event and from `GET /api/internal/now`. It does not treat a quiet playhead as pause.
 
@@ -765,7 +1015,8 @@ Rejected. Do not bring these back:
 - Polling faster and still treating that poll as the end detector
 - Announcing from the clock
 
-## Queue paint once
+
+#### Queue paint once
 
 Landed. `cargo test` covers the one rev bump. Live check: a playlist add does not flash the list.
 
@@ -785,7 +1036,8 @@ Rejected. Do not bring these back:
 - Dropping the sqlite save
 - Rebuilding the list on a position tick
 
-## Volume without a config save
+
+#### Volume without a config save
 
 Done.
 
@@ -796,7 +1048,8 @@ Rejected. Do not bring these back:
 - Skipping the save (the level must survive a restart)
 - Waiting on the config POST before `set_volume`
 
-## Local playhead
+
+#### Local playhead
 
 Landed.
 
@@ -815,7 +1068,8 @@ Rejected. Do not bring these back:
 
 - Polling `/api/internal/now` or `event: song` faster to fake a smooth bar
 
-## Add song from the event
+
+#### Add song from the event
 
 Landed. `submitSongRequest` paints from `queue` and `song` while `adminEvents` is open. A closed stream still calls `refreshQueueFromProxy` and `refreshNowPlayingFromProxy`, same as `sendPlayerCommand`.
 
@@ -834,7 +1088,8 @@ Rejected. Do not bring these back:
 
 - A delayed GET "just in case" while `adminEvents` is open
 
-## Prime player JS at boot
+
+#### Prime player JS at boot
 
 Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after cookies are loaded and before the account refresh. `js_gate` makes boot, play, and the cipher poll share an in-flight download. A body without the cipher export is not cached. The next caller tries once more, then waits 5 seconds. `cargo test` does not spawn the thread (`cfg(not(test))`). Log is `player js: prime`, then `player js: fetch` / `player js: ready` only when a download runs. Live check: startup shows one fetch, and the first Play does not log another.
 
@@ -854,7 +1109,8 @@ Rejected. Do not bring these back:
 
 - Calling `prime` inside `finish_play` on the thread that is trying to start audio
 
-## Seed add queue
+
+#### Seed add queue
 
 Landed. `enqueueSeedPlaylist` paints from the `queue` event. It does not wait on `loadSeedPanel` before that. A closed stream awaits `GET /api/queue` before the dock, then loads the seed panel. A `song` event whose video id is not in the painted list is held. `applyAdminQueue` releases it after that paint. `flushQueuePaint` releases it when a drag deferred the paint. Going idle drops the hold. One `queue` emit per playlist stays (`queue_batch`). The busy bar still covers the playlist lookup.
 
@@ -876,7 +1132,8 @@ Rejected. Do not bring these back:
 - A follow-up GET of the queue while the `queue` event already has the rows
 - Preloading audio for every new seed row
 
-## Official song first
+
+#### Official song first
 
 Landed. `allowVideos` (default off) is the Playback checkbox. The byline check (`song` / `single` / `ep`) is what shipped. That check is the wrong definition of official. See **Free-text search miss**.
 
@@ -905,7 +1162,8 @@ Rejected. Do not bring these back:
 - Falling back to a video or user upload whenever the official song misses
 - Reusing `internalMusicOnly` as this switch
 
-## Queue row marks
+
+#### Queue row marks
 
 Landed.
 
@@ -937,7 +1195,8 @@ Rejected. Do not bring these back:
 - The whole Tabler set, or an icon font
 - Changing the overlay line or the chat announce
 
-## Volume popup
+
+#### Volume popup
 
 Landed.
 
@@ -963,7 +1222,8 @@ Rejected. Do not bring these back:
 - Putting the mute button on the dock bar
 - The whole Tabler set
 
-## Dark theme blue
+
+#### Dark theme blue
 
 Landed.
 
@@ -987,7 +1247,8 @@ Rejected. Do not bring these back:
 - Turning Dark's metal highlight on
 - Painting overlay Violet Glass or another room with this blue
 
-## Stage controls
+
+#### Stage controls
 
 Landed. Six look sliders are one track (`--p` from min to max, number on the track, refresh beside it). Seek direction, visualizer style, and color direction are pressed buttons. Theme, seek style, visualizer color, and output stay dark closed selects. Glass, Mirror, and Snap share a row with their name.
 
@@ -1026,7 +1287,8 @@ Rejected. Do not bring these back:
 - A second icon set, a lock button, or a color picker
 - Changing what a control saves
 
-## Oxide theme
+
+#### Oxide theme
 
 Landed. Chip `oxide` sits after Dark. Charcoal, verdigris, rust. The metal sheet is a still vertical charcoal grain: brush almost off, orbs off, sweep off.
 
@@ -1053,7 +1315,8 @@ Rejected. Do not bring these back:
 - An overlay or Stage theme
 - A second theme list
 
-## Gold theme
+
+#### Gold theme
 
 Landed. Chip `gold` sits after Dark and before Oxide. Black page, muted gold on the main controls, gray on the second action. The Pixi sheet stays off, same quiet path as Dark. Panel tops take a still gold sheen. Meat Bag asked for this as BW, then a yellow accent, then the name Gold. Nothing shipped as `bw`.
 
@@ -1076,7 +1339,8 @@ Rejected. Do not bring these back:
 - An overlay or Stage theme
 - A second theme list
 
-## Panel queue mark
+
+#### Panel queue mark
 
 Landed.
 
@@ -1107,7 +1371,8 @@ Rejected. Do not bring these back:
 - The whole Tabler set, or an icon font
 - Changing the overlay line or the chat announce
 
-## Free-text search miss
+
+#### Free-text search miss
 
 Landed. Live WEB_REMIX search has no Songs shelf, and the artist line is not suffixed ` - Topic`. The song row carries `musicVideoType` `MUSIC_VIDEO_TYPE_ATV`. The top card is often the music video (`OMV`). Checked anonymous, client `1.20250409.01.00`: `beastie boys sabotage` → `B8CD2Rco8cQ`, `never gonna give you up` → `lYBUbBu4W08`, `daft punk get lucky` → `4D7u5KF7SP8`. Official is ATV. A row with no type still uses Song/Single/EP, or a channel ending in ` - Topic`. OMV and uploads wait for `allowVideos` unless that channel suffix is on the row.
 
@@ -1135,7 +1400,8 @@ Rejected. Do not bring these back:
 - The watch-URL branch, or `internalMusicOnly`, as this fix
 - Taking the first row in walk order
 
-## Ascii fold for song search
+
+#### Ascii fold for song search
 
 Landed. `normalize_match_text` folds with compatibility decomposition, drops combining marks, then `ß` `æ` `ø` `ł` `ð` `þ`. Uppercase from that decomposition is lowercased and decomposed again. A roman numeral stays its own word. A soft hyphen stays inside the word.
 
@@ -1158,7 +1424,8 @@ Rejected. Do not bring these back:
 - Folding a doubled `!sr` out of the query
 - Dropping the whole-word rule
 
-## Clear queue paint
+
+#### Clear queue paint
 
 Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamped empty snapshot. A publisher that copied the old rows sends the list again after that publish. `handleClearQueue` passes that body to `applyAdminQueue` before the `Queue cleared` toast. A body with no `rev` waits for `refreshQueueFromProxy` before the toast. A closed stream still refreshes now playing. `clear_queue_publishes_an_empty_list` covers the empty event.
 
@@ -1180,7 +1447,8 @@ Rejected. Do not bring these back:
 - Changing Clear so it only pauses. It stops and unloads
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-## Next search page
+
+#### Next search page
 
 Landed 2026-12-17. [`App::typed_search`](src/server.rs) fetches one continuation page when [`needs_another_page`](src/ytm/parse.rs) is true and the page has a next-page token. [`search_decision_pages`](src/ytm/parse.rs) scores each page under its own cap of 40. A video id already on an earlier page is dropped. Two rows with the same id on one page both stay. Trace `step` stays `mixed`.
 
@@ -1216,7 +1484,10 @@ Rejected. Do not bring these back:
 - Treating a labeled cover, karaoke, or remix as the song
 - Touching [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-## Speaker output device
+
+#### Speaker output device
+
+**Status:** Landed. Live check still owed.
 
 Landed. Settings → Playback → **Output** (`speakerDevice`) chooses the speaker. Empty follows the Windows default, including while a song is playing. A missing named device falls back to that default and playback continues. `GET /api/audio/devices` lists `{ name, default }` for Settings. `audioVisualizer.device` still does not choose the speaker.
 
@@ -1234,7 +1505,10 @@ Rejected. Do not bring these back:
 - Staying on the old Windows default after Windows changes it, while Settings is still Windows default
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-## Share live streams across tabs
+
+#### Share live streams across tabs
+
+**Status:** Landed 2026-12-21. Live check still owed.
 
 Landed 2026-12-21. [`webroot/live.js`](webroot/live.js) is the SharedWorker. Overlay, Overlay Stage, and Control Panel subscribe through it. A missing or dead worker opens the same `EventSource` URLs on the page. `cargo test` is warning-clean, including `overlay_get_works_while_events_sse_is_open`. Live check: Overlay, Overlay Stage, and two Control Panels on `127.0.0.1` opened one `GET /api/events`; showing the visualizer opened one `GET /sse/audio`; a Stage theme change reached Overlay. Meat Bag live check still owed: Edge with Overlay Stage and Overlay open, tray Control Panel loads on `127.0.0.1`; OBS browser source follows a Stage drag; OBS Control Panel dock still updates; Overlay from another PC on the LAN if that path is in use.
 
@@ -1268,7 +1542,10 @@ Rejected. Do not bring these back:
 - Mixing `/sse/audio` into `/api/events`
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-## Cold play loading bar
+
+#### Cold play loading bar
+
+**Status:** Landed 2026-12-30. Live-checked on this session.
 
 Landed 2026-12-30. While `loading` is true, the Control Panel dock seek track shows [`#playBusy`](webroot/admin/index.html) with the Seed busy motion. [`updateProgressBar`](webroot/admin/app.js) hides and disables `#progressBar` for that wait, then restores the seek fill. Folded dock still shows that row. Overlay and Overlay Stage still hold their bars.
 
@@ -1288,29 +1565,3 @@ Rejected. Do not bring these back:
 - Preloading every upcoming row
 - Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
-## Dock loading status
-
-Decided. Not built.
-
-Meat Bag started a queue row and the Control Panel looked frozen. A success line **Started queue item** (Play now uses **Playing now**) is painted by [`setQueueActionFeedback`](webroot/admin/app.js) as `.queue-feedback` at the top of [`#queueList`](webroot/admin/index.html). That insert pushes the rows down, then the line vanishes after 1400ms. A cold open can sit silent for several seconds, so the line is gone while the player is still opening the song. The same helper also toasts delete, move, clear, and add. Those queue actions can keep a queue toast. Play-start copy belongs in the dock, with the player, so it is clear what the speaker is doing.
-
-Until that row is audible, the player is still loading. [`begin_play`](src/ytplay/mod.rs) sets `loading`, [`Hub::now`](src/ytplay/mod.rs) sends it, and [`install`](src/ytplay/mod.rs) clears it when the decoder is on the sink. [`applyNowPlaying`](webroot/admin/app.js) stores `playbackState.loading`. The repo dock already swaps `#progressBar` for [`#playBusy`](webroot/admin/index.html) while that flag is true. The installed tray copy under `%LOCALAPPDATA%\Programs\JB2` still serves admin `style.css?v=20261216e` / `app.js?v=20261217g` and has no `#playBusy`. On that copy [`updateProgressBar`](webroot/admin/app.js) leaves `#progressBar` as a grey seek track at the held playhead. Meat Bag saw that frozen grey bar. A later session first checks which JB2 is open. If it is the installed copy, the repo busy bar is not what that window is running.
-
-**Play-start status stays in the dock for the whole open. The seek track keeps moving until the song is audible. The queue list does not jump.**
-
-- Meat Bag clicks Play, Play now, Next, Previous, or a queue row. The dock shows that the player is opening that row, and a moving busy bar, until sound starts. The queue does not gain a one-second **Started queue item** / **Playing now** line.
-- Reuse `playbackState.loading` from `event: song` and `GET /api/internal/now`. Stay busy until that flag is false and the row is audible. Do not invent a second loading flag. Do not fake a percent. The bar does not need to match bytes.
-- Folded dock still has to show the busy motion. Overlay and Overlay Stage stay as they are.
-
-**Files:** [`webroot/admin/app.js`](webroot/admin/app.js) (`setQueueActionFeedback`, `handleQueueItemAction`, `submitSongRequest`, `updateProgressBar`, `applyNowPlaying`). [`webroot/admin/index.html`](webroot/admin/index.html) (dock / `.player-controls` / `.progress-row`, `#queueList`). [`webroot/admin/style.css`](webroot/admin/style.css) (dock status, `.queue-feedback`, `.seed-busy`). Bump the admin `?v=` tags. When this lands, the Player paragraph in [`docs/md/admin.md`](docs/md/admin.md). Not [`webroot/overlay/now.js`](webroot/overlay/now.js). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs).
-
-**Tests:** `C:\Users\Mikael\.cargo\bin\cargo.exe test` warning-clean, including [`now_includes_loading`](src/ytplay/mod.rs). This tree has no JS test file. Live check: queue-row play and Play now, the dock says the player is opening, the seek track moves until sound, the queue rows do not jump, folded dock still shows the motion, High still reports itag 141.
-
-Rejected. Do not bring these back:
-
-- Play-start status as a toast on the queue list
-- A 1400ms flash as the loading indicator
-- A frozen grey seek bar while the song is still opening
-- Overlay or Overlay Stage loading chrome
-- A real percent, or new speaker progress events
-- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
