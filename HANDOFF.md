@@ -8,17 +8,52 @@ Spec: [docs/md/internal-player.md](docs/md/internal-player.md). Agents: [AGENTS.
 
 Read this file from the top. Implement the open items one at a time, in the order below. Landed sections stay as history: keep their rejected lists, and do not redo those units.
 
-**Open:** none. Meat Bag will not implement overlay album art.
+**Open, in implement order**
+
+1. [Chat command queues per viewer](#chat-command-queues-per-viewer) — decided, not built. One shared FIFO of 32 currently drops the newest command when full, so a raid can starve later viewers. Each viewer gets a wait list of 4, 32 waiting in total, round-robin across viewers, and a dropped command tells that viewer in chat.
 
 **Then Meat Bag live checks.** [Owed live checks](#owed-live-checks) lists every check still owed. Do not treat a landed search note as a picker bug until those search checks run.
 
-**Notes, not work, unless Meat Bag asks:** chat FIFO drop-newest past 32 (already `ponytail:`), `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`.
+**Notes, not work, unless Meat Bag asks:** `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`. Meat Bag will not implement overlay album art.
 
 Standing rules ([Do not](#do-not), [Speaker](#speaker), [Session](#session), [Locked behavior](#locked-behavior)) sit after the live checks. Landed history is last.
 
 ## Open
 
-No open implement items. Meat Bag will not implement overlay album art.
+Implement these in this order, one item at a time.
+
+### Chat command queues per viewer
+
+**Status:** Open. Decided, not built. Next to implement.
+
+Decided. Not built.
+
+Twitch chat commands (`!sr`, `!q`, `!si`, `!jb`, `!when`, `!wrongsong`, `!skip`, and their aliases) run one at a time on the `twitch-cmd` thread. [`cmd_worker`](src/twitch.rs) calls [`wait_job`](src/twitch.rs), which today `pop_front`s one shared [`jobs`](src/twitch.rs) `VecDeque`. [`try_enqueue_cmd`](src/twitch.rs) refuses a new job when `jobs.len() >= MAX_CMD_JOBS` (32). The IRC reader in [`handle_privmsg`](src/twitch.rs) ignores that `false`, so the viewer hears nothing. [`docs/md/twitch.md`](docs/md/twitch.md) says the same: a queue capped at 32; newer ones past that are dropped, so a busy chat cannot stall the connection. The `ponytail:` on `MAX_CMD_JOBS` names the ceiling: one FIFO, drop newest past this; per-user queues if a raid starves others. Meat Bag asked for that upgrade.
+
+A command on cooldown, a duplicate of the same nick/command/args within 1500ms, or chat commands off, still gets no reply. GCD and UCD still count from accept. Caps are checked before the duplicate window and before cooldown stamp, same as the 32 check today, so a dropped command does not start GCD or UCD. Disconnect still clears unstarted jobs ([`disconnect_drops_unstarted_jobs`](src/twitch.rs)). Outbound IRC lines stay on their own 32 cap in [`enqueue_send`](src/twitch.rs). Streamer.bot `GET /cmd/jb/songrequest` and Control Panel Add/Now do not use this wait list.
+
+**Each viewer has a wait list of 4. 32 commands may wait in total. The worker takes the next viewer round-robin. A dropped command tells that viewer.**
+
+- Meat Bag, or a viewer, sends a chat command. It waits on that viewer's list. The worker still runs one command at a time. After a viewer's command runs, the next waiting viewer goes, then the next, and a viewer who still has commands waiting goes to the back of that ready list. One viewer's commands stay in the order that viewer sent them. Alice, Alice, Bob runs Alice, Bob, Alice.
+- Viewer key is the display nick, ASCII case-insensitive, same fold as `last_cmd` in [`try_enqueue_cmd`](src/twitch.rs).
+- A fifth waiting command from the same viewer is dropped. A 33rd waiting command in total is dropped even if that viewer has fewer than 4. Chat then hears [`fill_chat`](src/config.rs) `cmdBusy`, default `{mention}chat is busy. Try that command again.` Send it with [`enqueue_send`](src/twitch.rs). If outbound is already full, that send may fail; do not raise the outbound 32. `{mention}` is [`chat_mention`](src/config.rs).
+- Add `cmdBusy` to [`CHAT_MESSAGE_DEFAULTS`](src/config.rs) and a Chat replies field on Commands in [`webroot/admin/app.js`](webroot/admin/app.js) (`CHAT_REPLY_GROUPS`). Bump the admin `app.js?v=` tag. Missing or blank still fills from the default, same as the other `chatMessages` keys.
+- Mod and broadcaster `!skip` waits its round-robin turn like every other command.
+- When this lands, rewrite the twitch.md sentence that says one queue capped at 32 in arrival order. Keep one-at-a-time, and name the per-viewer 4, the total 32, round-robin, and the busy line.
+
+**Files:** [`src/twitch.rs`](src/twitch.rs) (`MAX_CMD_JOBS`, `jobs`, `try_enqueue_cmd`, `wait_job`, `handle_privmsg`, `cmd_worker`, the FIFO tests). [`src/config.rs`](src/config.rs) (`CHAT_MESSAGE_DEFAULTS`, `chat_messages_fill_defaults_blank_and_unknown`). [`webroot/admin/app.js`](webroot/admin/app.js) (`CHAT_REPLY_GROUPS`). [`webroot/admin/index.html`](webroot/admin/index.html) (`app.js?v=`). When this lands, [`docs/md/twitch.md`](docs/md/twitch.md). Not [`src/ytplay/audio.rs`](src/ytplay/audio.rs). Not outbound `enqueue_send` except sending `cmdBusy`. Not GCD/UCD defaults. Not Streamer.bot songrequest.
+
+**Tests:** `cargo test` warning-clean. Call `C:\Users\Mikael\.cargo\bin\cargo.exe`. Keep [`cmd_jobs_are_fifo`](src/twitch.rs) for one viewer. Replace [`cmd_queue_drops_newest_at_cap`](src/twitch.rs): one viewer stops at 4 waiting; a second viewer still enqueues while the first has 4; 32 waiting in total still refuses the next. Add a round-robin assertion beside those tests: Alice, Alice, Bob pops Alice, Bob, Alice. `chat_messages_fill_defaults_blank_and_unknown` still matches `CHAT_MESSAGE_DEFAULTS.len()`, and `cmdBusy` fills when missing. This tree has no JS test file. Live check: one viewer sends more than 4 commands while they are still waiting, chat hears the busy line, and another viewer's `!sr` still runs.
+
+Rejected. Do not bring these back:
+
+- One shared FIFO that drops the newest command past 32, with no chat reply
+- Dropping the oldest waiting command
+- Raising 32 and keeping one shared list
+- A per-viewer list with no total cap
+- Letting `!skip` jump the wait list
+- Changing the outbound IRC 32
+- Touching the Range fill in [`src/ytplay/audio.rs`](src/ytplay/audio.rs)
 
 
 ## Owed live checks
@@ -288,7 +323,7 @@ Fix order:
 38. [Dead leftovers](#dead-leftovers) (landed)
 39. [Owed live checks](#owed-live-checks)
 
-Notes, not work, unless Meat Bag asks: chat FIFO drop-newest past 32 (already `ponytail:`), `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`.
+Notes, not work, unless Meat Bag asks: `GET /api/internal/status` email on the LAN, `GET /api/internal/player-script` on the LAN, default bind `0.0.0.0`. Meat Bag will not implement overlay album art.
 
 
 
