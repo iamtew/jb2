@@ -4745,8 +4745,13 @@ progressBar.addEventListener('input', () => {
   currentTime.textContent = formatTime(playbackState.position);
 });
 
+function currentSeekVideoId() {
+  // A song event can land before the queue paint. Seek identity follows that event.
+  return String(songAheadOfQueue?.videoId || playbackState.videoId || '');
+}
+
 function scrubStillOnSameVideo() {
-  return !scrubVideoId || scrubVideoId === playbackState.videoId;
+  return !scrubVideoId || scrubVideoId === currentSeekVideoId();
 }
 
 function cancelScrub() {
