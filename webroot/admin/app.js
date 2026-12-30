@@ -4636,8 +4636,10 @@ function syncPageSearchKindButtons() {
 
 async function queuePageSearchHit(item, playNow) {
   if (!isSongHit(item)) return;
+  // Play now no longer writes a queue toast. Do not copy a leftover Add line.
+  const before = queueActionFeedback;
   await submitSongRequest(item.videoId, playNow);
-  if (queueActionFeedback) {
+  if (queueActionFeedback && queueActionFeedback !== before) {
     setPageSearchStatus(queueActionFeedback.message, queueActionFeedback.kind);
   }
 }
