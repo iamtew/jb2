@@ -2885,6 +2885,8 @@ function startAdminEvents() {
     applyAdminQueue(data);
   });
   onAdminEvent('song', (data) => {
+    // A late GET /now or song/get must not paint over this event.
+    nowPlayingRefreshToken += 1;
     // `paused` on this event is the play state. A quiet playhead is not a pause.
     applySongPayload(data);
     const paused = Boolean(data.paused);
@@ -3971,14 +3973,18 @@ function applySongPayload(data) {
 }
 
 function connectNowPlaying() {
+  // Capture, do not bump. A failed GET must not discard an in-flight song/get.
+  const requestId = nowPlayingRefreshToken;
   fetch('/api/internal/now')
     .then((res) => res.json())
     .then((nowEnv) => {
+      if (requestId !== nowPlayingRefreshToken) return;
       if (nowEnv && nowEnv.data) applySongPayload(nowEnv.data);
       else setCurrentMetaText('JB2 player');
       currentMeta.classList.remove('is-marquee');
     })
     .catch(() => {
+      if (requestId !== nowPlayingRefreshToken) return;
       setCurrentMetaText('Player unavailable');
       currentMeta.classList.remove('is-marquee');
     });
