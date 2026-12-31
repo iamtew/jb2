@@ -39,9 +39,9 @@ Open the tray menu and click **Control Panel**.
 
 The Control Panel opens. **Music**, **Twitch**, and **Jukeboks** along the bottom are groups. Click **Twitch**, then **Twitch** in that list for login. **Chat** in the same list is the live messages. Login is on the Twitch page, not in Chat.
 
-![Twitch page before login](../img/admin-twitch.png)
+![Twitch page after login](../img/admin-twitch.png)
 
-This is the Twitch page before anyone has logged in. The line at the top says **IRC: disconnected** (that means Twitch chat is not connected). The **Session** card says **Not signed in**. The pill in the corner says **Needs Twitch** until chat is connected. **Join channel** is the chat JB2 should sit in: your Twitch name, with no `#` in front. After login the card shows the bot name and picture. **Login** starts that login.
+This picture is the Twitch page after login. The line at the top says chat is connected. The **Session** card shows the bot name and picture. **Join channel** is the chat JB2 should sit in: your Twitch name, with no `#` in front. Before login, that card says **Not signed in**, the status line says **IRC: disconnected**, and the pill in the corner says **Needs Twitch**. **Login** starts that login.
 
 Most people use a second Twitch account as the bot, so chat shows the bot's name instead of the streamer talking to themselves. Logging in as yourself also works.
 

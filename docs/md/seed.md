@@ -10,9 +10,9 @@ Song requests go after the current track, then after earlier requests, whether o
 
 **Clear queue on new request** (`clearQueueOnRequest`, default off) drops upcoming seed tracks when a request lands, so the request is not stuck behind the filler. Turn this on when viewers should not wait through a stretch of playlist. The checkbox is a draft until Save on the unsaved-changes bar. Adding or removing a playlist still writes at once.
 
-The status line reports whether seed mode is active. Adding a playlist, enqueue, and purge show a busy bar while YouTube looks up the playlist. Removing a playlist from the list deletes it from settings.
+The status line reports whether seed mode is active. Adding a playlist, enqueue, and purge show a busy bar while YouTube looks up the playlist.
 
-Each saved playlist has **Add** and **Shuffle**. **Add** appends tracks that are not already in the queue, in YouTube order. **Shuffle** lands those same missing tracks, then draws a new random order for that playlist's upcoming seed rows. Current, Previous, song requests, and another playlist's seed stay where they are. A later **Add** on the same playlist leaves that shuffled order and only fills tracks that are still missing.
+Each saved playlist has **Add**, **Shuffle**, **Purge**, and a remove button. **Add** appends tracks that are not already in the queue, in YouTube order. **Shuffle** lands those same missing tracks, then draws a new random order for that playlist's upcoming seed rows. Current, Previous, song requests, and another playlist's seed stay where they are. A later **Add** on the same playlist leaves that shuffled order and only fills tracks that are still missing. **Purge** takes that playlist's tracks out of the queue and leaves the playlist on the Seed page. The remove button deletes the playlist from settings.
 
 ## HTTP
 

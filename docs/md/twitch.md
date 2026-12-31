@@ -8,9 +8,9 @@ A Twitch login wears out after a few hours (the access token). JB2 stores a refr
 
 Leave channel and token empty to skip chat. If channel and token are already in the settings file (`jb2.sqlite`, next to the program) when JB2 starts, chat connects on its own. Disconnect lasts until Connect or the next time JB2 starts. **Remove login** disconnects, revokes the access token, and clears the bot nick and tokens. Join channel stays. Clear that field and Save on the unsaved-changes bar to let the next login fill it.
 
-![Twitch page before login](../img/admin-twitch.png)
+![Twitch page after login](../img/admin-twitch.png)
 
-This is the Twitch page before anyone has logged in.
+This is the Twitch page after login. Before login, the status line says **IRC: disconnected** and the Session card says **Not signed in**.
 
 ## Bot login
 
@@ -50,7 +50,7 @@ Control Panel → Commands → **Chat replies** holds every canned line the bot 
 
 `!si` / `!song` / `!songinfo` asks what is playing. With a track loaded, chat gets `Song: Title — Artist. Playback state: playing.` (or `paused`). With nothing loaded, `Song unavailable. No current track information was returned by the player.`
 
-`!w` / `!when` says when that viewer's next waiting song plays: `@nick #N in queue ~m:ss until play. Artist - Title`. If that song is the one playing, `@nick your song is playing now: Artist - Title.` Otherwise `@nick you have no song waiting.`
+`!w` / `!when` says when that viewer's next waiting song plays: `@nick #N in queue ~m:ss until play. Artist - Title`. If that song is waiting but JB2 cannot name a place, `@nick Artist - Title is still in the queue.` If that song is the one playing, `@nick your song is playing now: Artist - Title.` Otherwise `@nick you have no song waiting.`
 
 `!ws` / `!wrongsong` removes that viewer's latest request that has not started. It does not remove the song that is playing. `@nick removed Artist - Title from the queue.` or `@nick you have no song waiting.` That empty line is the same Chat replies field as `!when`. The name match ignores case.
 
@@ -62,7 +62,7 @@ Announce now playing is a setting, not a command. It stays off until Settings tu
 
 This is Control Panel → Commands: cooldowns, chat replies, and the log of commands accepted since JB2 started.
 
-They run one at a time, so a busy chat cannot stall the connection. Each viewer may have 4 commands waiting. 32 commands may wait in total. The next waiting viewer goes round-robin. A dropped command hears `@nick chat is busy. Try that command again.` Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Those fields and the Commands checkbox stay a draft until Save on the unsaved-changes bar. The dock pill still turns chat commands on or off at once. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. **Chat replies** on the same page edits the canned lines, with the placeholder list on that fold. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process sit under the reply fields until restart. When a song is added, the History card shows that song's thumbnail. YouTube and Spotify links keep their link cards. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. That fold stays title, artist, and id.
+They run one at a time, so a busy chat cannot stall the connection. Each viewer may have 4 commands waiting. 32 commands may wait in total. The next waiting viewer goes round-robin. A dropped command hears `@nick chat is busy. Try that command again.` That line is the **Chat busy** field in Chat replies, under Busy. Control Panel → Commands sets per-command GCD and UCD seconds (default 0, counted from accept) and a global on/off (`twitchCommandsEnabled`, default on). GCD is the cooldown for everyone. UCD is the cooldown for one viewer. Those fields and the Commands checkbox stay a draft until Save on the unsaved-changes bar. The dock pill still turns chat commands on or off at once. Off still logs chat. The dock pill shows **Needs Twitch** until chat is connected; the saved on/off is unchanged. **Chat replies** on the same page edits the canned lines, with the placeholder list on that fold. Song requests from Streamer.bot (`/cmd/jb/songrequest`) and Control Panel Add/Now stay live. Accepted commands this process sit under the reply fields until restart. When a song is added, the History card shows that song's thumbnail. YouTube and Spotify links keep their link cards. A free-text or Spotify `!sr` folds open and says which catalog row on the mixed page won, and why. That fold stays title, artist, and id.
 
 ## Streamer.bot
 
