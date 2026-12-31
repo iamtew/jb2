@@ -1,0 +1,41 @@
+---
+description: HANDOFF.md is the todo. Close each unit. Pause on an unconfirmed live check.
+alwaysApply: true
+---
+
+# Handoff
+
+No `HANDOFF.md` at the repo root: ignore this file.
+
+Read `HANDOFF.md` at the start of a session. Append session notes there. "Add to the handoff" means edit that file.
+
+Shipped behavior goes in the spec that file already names (`spec/`, `docs/SPEC.md`, or a page it points at). Do not open a second handoff, a `TODO.md`, or a spec section for work that is not product yet.
+
+A later Clanker has no chat. A note names the files and the trap.
+
+## Close
+
+A unit is not done until `HANDOFF.md` matches the tree.
+
+When the code, tests, docs, and commit for an item are in:
+
+1. Take the item off **Open**.
+2. Rewrite the top index so it matches **Open**. Do this when that file already has an index.
+3. Mark the item **Landed**. Keep landed history and rejected lists when that file already keeps them.
+4. If the item names a live check, leave a short live-check line on that landed unit. Do not open a separate owed list.
+
+Mark **Live-checked** only after Meat Bag says the check passed. Clanker writes that line. Meat Bag does not have to edit the file.
+
+A repo whose items name no live check skips the live-check steps. **Landed** is then the close.
+
+## Housekeeping
+
+When Meat Bag asks for the open list, first name every landed unit whose live check is still unconfirmed.
+
+Before starting the next item, do that check again. If any live check is still unconfirmed, pause. Do not start the next item until Meat Bag answers.
+
+Say which unit is waiting, and ask for one of:
+
+- **Passed.** Mark that unit **Live-checked**, then continue.
+- **Failed.** Record the miss on that unit, put the item back on **Open**, and do not mark it **Live-checked**. The next work is that miss, unless Meat Bag picks something else.
+- **Skip for now.** Leave the live-check line as it is, then start the next item. The next open list, and the next start of an item, ask again.

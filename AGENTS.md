@@ -8,6 +8,8 @@ Single-developer project. Do not create feature branches or pull requests unless
 
 [HANDOFF.md](HANDOFF.md) is the todo. Meat Bag **todo** / “add to the todo” means write it there with enough context for the next Clanker (what, where, why, done-when). Do not add a separate TODO.md or a second list.
 
+Read `HANDOFF.md` at the start of a session. Close each unit in that file: off **Open**, top index matches, **Landed**, and a live-check line when the item named one. Mark **Live-checked** only after Meat Bag says the check passed. When Meat Bag asks for the open list, and again before the next item, pause on any unconfirmed live check. Rule: [`.cursor/rules/handoff.mdc`](.cursor/rules/handoff.mdc).
+
 ## Build
 
 `cargo build`, `cargo test`, and `just build` stay warning-clean. A compiler warning is a defect in the same slice. Fix it before the unit is done. Rule: [`.cursor/rules/clean-build.mdc`](.cursor/rules/clean-build.mdc).
