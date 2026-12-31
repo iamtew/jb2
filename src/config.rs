@@ -148,6 +148,10 @@ pub const CHAT_MESSAGE_DEFAULTS: &[(&str, &str)] = &[
     ("skipMods", "{mention}mods only."),
     ("skipNothing", "{mention}nothing is playing."),
     ("skipError", "{mention}{error}"),
+    (
+        "cmdBusy",
+        "{mention}chat is busy. Try that command again.",
+    ),
 ];
 
 fn default_chat_messages() -> BTreeMap<String, String> {
@@ -2271,6 +2275,10 @@ mod tests {
         assert_eq!(
             bare.chat_msg("siOk"),
             "Song: {title} — {artist}. Playback state: {state}."
+        );
+        assert_eq!(
+            bare.chat_msg("cmdBusy"),
+            "{mention}chat is busy. Try that command again."
         );
 
         let mut cfg = Config::default();

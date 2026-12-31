@@ -19,8 +19,10 @@ const HISTORY_CAP: usize = 50;
 /// ponytail: ring of Twitch `id` tags so a duplicate PRIVMSG cannot run a command twice.
 const SEEN_PRIVMSG_CAP: usize = 64;
 const MAX_PRIVMSG: usize = 500;
-/// ponytail: one FIFO, drop newest past this; per-user queues if a raid starves others.
+/// 32 waiting in total. Outbound IRC uses the same 32.
 const MAX_CMD_JOBS: usize = 32;
+/// One viewer may have 4 commands waiting. A fifth is dropped.
+const MAX_CMD_PER_VIEWER: usize = 4;
 const OAUTH_SCOPES: &str = "chat:read chat:edit";
 /// Public Twitch app Client ID (not a secret). Console must list localhost callback URLs.
 const TWITCH_CLIENT_ID: &str = "lax4082xr34poez274g2dzmabbwlg8";
@@ -63,7 +65,10 @@ struct Inner {
     chat: VecDeque<ChatLine>,
     history: VecDeque<CmdHistory>,
     outbound: VecDeque<String>,
-    jobs: VecDeque<CmdJob>,
+    /// Waiting commands, keyed by ASCII-lowercased display nick.
+    jobs: HashMap<String, VecDeque<CmdJob>>,
+    /// Viewers with a waiting command, in round-robin order.
+    ready: VecDeque<String>,
     last_gcd: HashMap<String, Instant>,
     last_ucd: HashMap<(String, String), Instant>,
     seen_privmsg: VecDeque<String>,
@@ -80,6 +85,33 @@ struct CmdJob {
     args: String,
     nick: String,
     staff: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CmdEnqueue {
+    Accepted,
+    /// Per-viewer 4 or total 32. Chat hears `cmdBusy`.
+    Busy,
+    /// Commands off, duplicate, or cooldown. No chat reply.
+    Ignored,
+}
+
+fn waiting_jobs(s: &Inner) -> usize {
+    s.jobs.values().map(|q| q.len()).sum()
+}
+
+fn pop_next_job(s: &mut Inner) -> Option<CmdJob> {
+    let key = s.ready.pop_front()?;
+    let job = {
+        let q = s.jobs.get_mut(&key)?;
+        q.pop_front()?
+    };
+    if s.jobs.get(&key).map(|q| q.is_empty()).unwrap_or(true) {
+        s.jobs.remove(&key);
+    } else {
+        s.ready.push_back(key);
+    }
+    Some(job)
 }
 
 struct CmdHistory {
@@ -110,6 +142,7 @@ fn stop_irc(s: &mut Inner) {
     s.connected = false;
     s.outbound.clear();
     s.jobs.clear();
+    s.ready.clear();
     s.generation = s.generation.wrapping_add(1);
 }
 
@@ -134,7 +167,8 @@ impl Hub {
                 chat: VecDeque::new(),
                 history: VecDeque::new(),
                 outbound: VecDeque::new(),
-                jobs: VecDeque::new(),
+                jobs: HashMap::new(),
+                ready: VecDeque::new(),
                 last_gcd: HashMap::new(),
                 last_ucd: HashMap::new(),
                 seen_privmsg: VecDeque::new(),
@@ -399,14 +433,18 @@ impl Hub {
         id: &str,
         args: &str,
         staff: bool,
-    ) -> bool {
+    ) -> CmdEnqueue {
         if !cfg.twitch_commands_enabled {
-            return false;
+            return CmdEnqueue::Ignored;
         }
         let nick_key = nick.to_ascii_lowercase();
         let mut s = self.inner.lock().expect("twitch");
-        if s.jobs.len() >= MAX_CMD_JOBS {
-            return false;
+        // Caps first, so a dropped command does not start GCD or UCD.
+        if waiting_jobs(&s) >= MAX_CMD_JOBS {
+            return CmdEnqueue::Busy;
+        }
+        if s.jobs.get(&nick_key).map(|q| q.len()).unwrap_or(0) >= MAX_CMD_PER_VIEWER {
+            return CmdEnqueue::Busy;
         }
         if let Some((n, cmd, args_prev, at)) = &s.last_cmd {
             if n == &nick_key
@@ -414,11 +452,11 @@ impl Hub {
                 && args_prev == args
                 && at.elapsed() < Duration::from_millis(1500)
             {
-                return false;
+                return CmdEnqueue::Ignored;
             }
         }
         if cooldown_blocked(&s, cfg, id, &nick_key) {
-            return false;
+            return CmdEnqueue::Ignored;
         }
         stamp_use(&mut s, id, &nick_key);
         s.last_cmd = Some((
@@ -427,24 +465,34 @@ impl Hub {
             args.to_string(),
             Instant::now(),
         ));
-        s.jobs.push_back(CmdJob {
+        let first = s
+            .jobs
+            .get(&nick_key)
+            .map(|q| q.is_empty())
+            .unwrap_or(true);
+        s.jobs.entry(nick_key.clone()).or_default().push_back(CmdJob {
             id: id.to_string(),
             args: args.to_string(),
             nick: nick.to_string(),
             staff,
         });
+        if first {
+            s.ready.push_back(nick_key);
+        }
         self.jobs_cv.notify_one();
-        true
+        CmdEnqueue::Accepted
     }
 
     pub fn clear_jobs(&self) {
-        self.inner.lock().expect("twitch").jobs.clear();
+        let mut s = self.inner.lock().expect("twitch");
+        s.jobs.clear();
+        s.ready.clear();
     }
 
     fn wait_job(&self) -> CmdJob {
         let mut s = self.inner.lock().expect("twitch");
         loop {
-            if let Some(job) = s.jobs.pop_front() {
+            if let Some(job) = pop_next_job(&mut s) {
                 return job;
             }
             s = self.jobs_cv.wait(s).expect("twitch");
@@ -453,12 +501,12 @@ impl Hub {
 
     #[cfg(test)]
     fn pending_jobs(&self) -> usize {
-        self.inner.lock().expect("twitch").jobs.len()
+        waiting_jobs(&self.inner.lock().expect("twitch"))
     }
 
     #[cfg(test)]
     fn pop_job(&self) -> Option<CmdJob> {
-        self.inner.lock().expect("twitch").jobs.pop_front()
+        pop_next_job(&mut self.inner.lock().expect("twitch"))
     }
 
     pub fn begin_oauth(&self, redirect_uri: &str) -> Result<String, String> {
@@ -1256,9 +1304,16 @@ fn handle_line(
     let Ok(cfg) = app.store.get() else {
         return Ok(());
     };
-    let _ = app
+    if app
         .twitch
-        .try_enqueue_cmd(&cfg, &msg.display, id, &rest, privmsg_is_mod(line));
+        .try_enqueue_cmd(&cfg, &msg.display, id, &rest, privmsg_is_mod(line))
+        == CmdEnqueue::Busy
+    {
+        // Outbound may already be full. Do not raise that 32.
+        let _ = app
+            .twitch
+            .enqueue_send(&cfg.fill_chat("cmdBusy", &app.chat_reply_vars(&msg.display)));
+    }
     Ok(())
 }
 
@@ -2097,7 +2152,10 @@ mod tests {
     fn disconnect_drops_unstarted_jobs() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false),
+            CmdEnqueue::Accepted
+        );
         hub.disconnect();
         assert_eq!(hub.pending_jobs(), 0);
         assert!(!hub.wanted());
@@ -2108,7 +2166,10 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands_enabled = false;
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "song", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "song", false),
+            CmdEnqueue::Ignored
+        );
         assert_eq!(hub.pending_jobs(), 0);
     }
 
@@ -2117,22 +2178,43 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 30;
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false),
+            CmdEnqueue::Ignored
+        );
         hub.clear_jobs();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 0;
         cfg.twitch_commands.get_mut("sr").unwrap().ucd = 30;
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "sr", "c", false));
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "sr", "d", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "c", false),
+            CmdEnqueue::Ignored
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "sr", "d", false),
+            CmdEnqueue::Accepted
+        );
     }
 
     #[test]
     fn cmd_jobs_are_fifo() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", "", false));
-        assert!(hub.try_enqueue_cmd(&cfg, "carol", "si", "", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "q", "", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "si", "", false),
+            CmdEnqueue::Accepted
+        );
         let first = hub.pop_job().unwrap();
         assert_eq!(first.id, "sr");
         assert_eq!(first.nick, "alice");
@@ -2142,17 +2224,73 @@ mod tests {
     }
 
     #[test]
-    fn cmd_queue_drops_newest_at_cap() {
+    fn cmd_queue_caps_per_viewer_and_total() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        for i in 0..MAX_CMD_JOBS {
-            assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", &i.to_string(), false));
+        for i in 0..MAX_CMD_PER_VIEWER {
+            assert_eq!(
+                hub.try_enqueue_cmd(&cfg, "alice", "sr", &i.to_string(), false),
+                CmdEnqueue::Accepted
+            );
+        }
+        assert_eq!(hub.pending_jobs(), MAX_CMD_PER_VIEWER);
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "Alice", "sr", "fifth", false),
+            CmdEnqueue::Busy
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "sr", "still-ok", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(hub.pending_jobs(), MAX_CMD_PER_VIEWER + 1);
+        hub.clear_jobs();
+        for viewer in 0..(MAX_CMD_JOBS / MAX_CMD_PER_VIEWER) {
+            let nick = format!("v{viewer}");
+            for i in 0..MAX_CMD_PER_VIEWER {
+                assert_eq!(
+                    hub.try_enqueue_cmd(&cfg, &nick, "sr", &i.to_string(), false),
+                    CmdEnqueue::Accepted
+                );
+            }
         }
         assert_eq!(hub.pending_jobs(), MAX_CMD_JOBS);
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "too-many", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "late", "sr", "too-many", false),
+            CmdEnqueue::Busy
+        );
         assert_eq!(hub.pending_jobs(), MAX_CMD_JOBS);
-        assert_eq!(hub.pop_job().unwrap().args, "0");
-        assert_eq!(hub.pop_job().unwrap().args, "1");
+        let first = hub.pop_job().unwrap();
+        assert_eq!(first.nick, "v0");
+        assert_eq!(first.args, "0");
+        assert_eq!(hub.pop_job().unwrap().nick, "v1");
+    }
+
+    #[test]
+    fn cmd_jobs_round_robin_across_viewers() {
+        let hub = Hub::with_events(EventBus::new());
+        let cfg = Config::default();
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "q", "", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "si", "", false),
+            CmdEnqueue::Accepted
+        );
+        let first = hub.pop_job().unwrap();
+        assert_eq!(first.nick, "alice");
+        assert_eq!(first.id, "sr");
+        let second = hub.pop_job().unwrap();
+        assert_eq!(second.nick, "bob");
+        assert_eq!(second.id, "si");
+        let third = hub.pop_job().unwrap();
+        assert_eq!(third.nick, "alice");
+        assert_eq!(third.id, "q");
+        assert!(hub.pop_job().is_none());
     }
 
     #[test]
@@ -2160,8 +2298,14 @@ mod tests {
         let hub = Hub::with_events(EventBus::new());
         let mut cfg = Config::default();
         cfg.twitch_commands.get_mut("sr").unwrap().gcd = 30;
-        assert!(hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false));
-        assert!(!hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "sr", "a", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "sr", "b", false),
+            CmdEnqueue::Ignored
+        );
         assert_eq!(hub.pending_jobs(), 1);
     }
 
@@ -2169,10 +2313,19 @@ mod tests {
     fn duplicate_command_from_same_user_is_dropped() {
         let hub = Hub::with_events(EventBus::new());
         let cfg = Config::default();
-        assert!(hub.try_enqueue_cmd(&cfg, "Alice", "q", "", false));
-        assert!(!hub.try_enqueue_cmd(&cfg, "alice", "q", "", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "Alice", "q", "", false),
+            CmdEnqueue::Accepted
+        );
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "alice", "q", "", false),
+            CmdEnqueue::Ignored
+        );
         assert_eq!(hub.pending_jobs(), 1);
-        assert!(hub.try_enqueue_cmd(&cfg, "bob", "q", "", false));
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "q", "", false),
+            CmdEnqueue::Accepted
+        );
         assert_eq!(hub.pending_jobs(), 2);
     }
 

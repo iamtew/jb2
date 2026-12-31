@@ -124,6 +124,13 @@ const CHAT_REPLY_GROUPS = [
       { key: 'skipError', label: 'Skip error', fallback: '{mention}{error}' },
     ],
   },
+  {
+    title: 'Busy',
+    uses: '{user} {mention}',
+    rows: [
+      { key: 'cmdBusy', label: 'Chat busy', fallback: '{mention}chat is busy. Try that command again.' },
+    ],
+  },
 ];
 
 const select = document.getElementById('commandSelect');
