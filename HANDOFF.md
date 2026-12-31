@@ -91,13 +91,13 @@ History. Each unit already shipped. Keep the rejected lists. Meat Bag live-check
 
 ### Chat command queues per viewer
 
-**Status:** Landed 2026-12-31. Live check still owed.
+**Status:** Landed 2026-12-31. Live-checked.
 
 Landed 2026-12-31. Each viewer has a wait list of 4. 32 commands may wait in total. [`wait_job`](src/twitch.rs) takes the next viewer round-robin. One viewer's commands stay in the order that viewer sent them. Alice, Alice, Bob runs Alice, Bob, Alice. Viewer key is the display nick, ASCII case-insensitive. A fifth waiting command from the same viewer is dropped. A 33rd waiting command in total is dropped even if that viewer has fewer than 4. Chat then hears [`fill_chat`](src/config.rs) `cmdBusy`, default `{mention}chat is busy. Try that command again.` Caps are checked before the duplicate window and before the cooldown stamp, so a dropped command does not start GCD or UCD. A command on cooldown, a duplicate within 1500ms, or chat commands off, still gets no reply. Mod and broadcaster `!skip` waits its round-robin turn. Outbound IRC stays at 32. Streamer.bot songrequest and Control Panel Add/Now stay off this wait list. [`docs/md/twitch.md`](docs/md/twitch.md) names the per-viewer 4, the total 32, round-robin, and the busy line. Commands → Chat replies has a Busy field. Admin `app.js?v=20261231a`.
 
 **Files:** [`src/twitch.rs`](src/twitch.rs) (`MAX_CMD_JOBS`, `MAX_CMD_PER_VIEWER`, `jobs`, `ready`, `try_enqueue_cmd`, `wait_job`, `pop_next_job`, `handle_line`). [`src/config.rs`](src/config.rs) (`CHAT_MESSAGE_DEFAULTS`). [`webroot/admin/app.js`](webroot/admin/app.js) (`CHAT_REPLY_GROUPS`). [`webroot/admin/index.html`](webroot/admin/index.html) (`app.js?v=`). [`docs/md/twitch.md`](docs/md/twitch.md).
 
-**Checked:** `cmd_jobs_are_fifo`, `cmd_queue_caps_per_viewer_and_total`, `cmd_jobs_round_robin_across_viewers`, `stale_ready_key_does_not_hide_the_next_job`, `chat_messages_fill_defaults_blank_and_unknown`, and `cargo test` warning-clean. Live check: one viewer sends more than 4 commands while they are still waiting, chat hears the busy line, and another viewer's `!sr` still runs.
+**Checked:** `cmd_jobs_are_fifo`, `cmd_queue_caps_per_viewer_and_total`, `cmd_jobs_round_robin_across_viewers`, `stale_ready_key_does_not_hide_the_next_job`, `chat_messages_fill_defaults_blank_and_unknown`, and `cargo test` warning-clean. Live-checked: Meat Bag marked the check passed. One viewer sends more than 4 commands while they are still waiting, chat hears the busy line, and another viewer's `!sr` still runs.
 
 Rejected. Do not bring these back:
 
