@@ -101,17 +101,24 @@ fn waiting_jobs(s: &Inner) -> usize {
 }
 
 fn pop_next_job(s: &mut Inner) -> Option<CmdJob> {
-    let key = s.ready.pop_front()?;
-    let job = {
-        let q = s.jobs.get_mut(&key)?;
-        q.pop_front()?
-    };
-    if s.jobs.get(&key).map(|q| q.is_empty()).unwrap_or(true) {
-        s.jobs.remove(&key);
-    } else {
-        s.ready.push_back(key);
+    // None means no waiting job. A missing or empty viewer list is skipped so
+    // one stale ready key cannot hide the viewers behind it.
+    while let Some(key) = s.ready.pop_front() {
+        let Some(queue) = s.jobs.get_mut(&key) else {
+            continue;
+        };
+        let Some(job) = queue.pop_front() else {
+            s.jobs.remove(&key);
+            continue;
+        };
+        if queue.is_empty() {
+            s.jobs.remove(&key);
+        } else {
+            s.ready.push_back(key);
+        }
+        return Some(job);
     }
-    Some(job)
+    None
 }
 
 struct CmdHistory {
@@ -2290,6 +2297,24 @@ mod tests {
         let third = hub.pop_job().unwrap();
         assert_eq!(third.nick, "alice");
         assert_eq!(third.id, "q");
+        assert!(hub.pop_job().is_none());
+    }
+
+    #[test]
+    fn stale_ready_key_does_not_hide_the_next_job() {
+        let hub = Hub::with_events(EventBus::new());
+        let cfg = Config::default();
+        assert_eq!(
+            hub.try_enqueue_cmd(&cfg, "bob", "q", "", false),
+            CmdEnqueue::Accepted
+        );
+        {
+            let mut s = hub.inner.lock().unwrap();
+            s.ready.push_front("ghost".into());
+        }
+        let job = hub.pop_job().expect("bob still waiting");
+        assert_eq!(job.nick, "bob");
+        assert_eq!(job.id, "q");
         assert!(hub.pop_job().is_none());
     }
 

@@ -97,7 +97,7 @@ Landed 2026-12-31. Each viewer has a wait list of 4. 32 commands may wait in tot
 
 **Files:** [`src/twitch.rs`](src/twitch.rs) (`MAX_CMD_JOBS`, `MAX_CMD_PER_VIEWER`, `jobs`, `ready`, `try_enqueue_cmd`, `wait_job`, `handle_privmsg`). [`src/config.rs`](src/config.rs) (`CHAT_MESSAGE_DEFAULTS`). [`webroot/admin/app.js`](webroot/admin/app.js) (`CHAT_REPLY_GROUPS`). [`webroot/admin/index.html`](webroot/admin/index.html) (`app.js?v=`). [`docs/md/twitch.md`](docs/md/twitch.md).
 
-**Checked:** `cmd_jobs_are_fifo`, `cmd_queue_caps_per_viewer_and_total`, `cmd_jobs_round_robin_across_viewers`, `chat_messages_fill_defaults_blank_and_unknown`, and `cargo test` warning-clean. Live check: one viewer sends more than 4 commands while they are still waiting, chat hears the busy line, and another viewer's `!sr` still runs.
+**Checked:** `cmd_jobs_are_fifo`, `cmd_queue_caps_per_viewer_and_total`, `cmd_jobs_round_robin_across_viewers`, `stale_ready_key_does_not_hide_the_next_job`, `chat_messages_fill_defaults_blank_and_unknown`, and `cargo test` warning-clean. Live check: one viewer sends more than 4 commands while they are still waiting, chat hears the busy line, and another viewer's `!sr` still runs.
 
 Rejected. Do not bring these back:
 
