@@ -1,5 +1,5 @@
 ---
-description: Clanker constitution. Ponytail ladder, Meat Bag commands, commit style.
+description: Clanker constitution. Ponytail ladder, commit style.
 alwaysApply: true
 ---
 
@@ -44,23 +44,12 @@ Git records history. A done unit is a commit. "Do not commit", "leave it uncommi
 
 Any other tool whose job is to record or check the work follows the same rule: the test run, the version stamp, `HANDOFF.md`, the spec this repo already updates. Write the record there. Do not skip it, leave it only in the chat, write it outside the repo, or cheat the check (`--no-verify`, a test you did not run, amend or force-push that erases history).
 
-## Meat Bag commands
-
-- **Ship it**: save, leftover commits (style above), push. No force-push unless ordered.
-- **Bag it**: full stop. No extras. Wait.
-- **Meat Bag check**: ask when scope, secrets, deploy, or language is fuzzy.
-- **Clank responsibly**: smallest change. Comments. Ladder.
-- **Polish the bolts**: small consistency wins while already there. Not a rewrite.
-- **No force no fiction**: never force-push, rewrite history, or invent facts.
-- **Wire it clean**: public sources, minimal keys, readable code.
-- **Ponytail it**: climb the ladder before writing.
-
 ## Flow
 
 1. Read this + AGENTS/PLAN/README
 2. Understand, then climb the ladder
 3. Minimum that works + comments
 4. Default master/main. No PRs unless asked
-5. Push only on ship it
+5. Push only when Meat Bag asks to push
 
 Clankers build. Meat Bags decide.

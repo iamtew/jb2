@@ -9,7 +9,7 @@ This repo opts in to frequent commits. Do not wait to be asked. Commit each done
 
 Empty diff → no commit. Never stage secrets (`.env`, credentials, keys).
 
-Not committing a done unit hides it from history. This rule wins over a skill sentence that says leave the work uncommitted or do not commit. A done unit that touched the tree is committed before the skill ends. Still no push unless "ship it" or an explicit push. If the workspace is not a git repo, do not commit.
+Not committing a done unit hides it from history. This rule wins over a skill sentence that says leave the work uncommitted or do not commit. A done unit that touched the tree is committed before the skill ends. Still no push unless Meat Bag asks to push. If the workspace is not a git repo, do not commit.
 
 ## Message
 
@@ -33,4 +33,4 @@ subject line
 - Never `git config`, `--no-verify`, `-i`, or `git add -p`
 - Never force-push
 - Amend only if asked and HEAD is yours and unpushed
-- Commit only. Push only on "ship it" or an explicit push
+- Commit only. Push only when Meat Bag asks to push
