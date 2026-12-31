@@ -1,13 +1,17 @@
 ---
-description: HANDOFF.md is the todo. Close each unit. Pause on an unconfirmed live check.
-alwaysApply: true
+description: Use when Meat Bag asks to work on a todo, a handoff item, an item from HANDOFF.md, the open list, or the next item, or when a skill reads or writes HANDOFF.md. Close each unit. Pause on an unconfirmed live check.
+alwaysApply: false
 ---
 
 # Handoff
 
 No `HANDOFF.md` at the repo root: ignore this file.
 
-Read `HANDOFF.md` at the start of a session. Append session notes there. "Add to the handoff" means edit that file.
+Apply this file when Meat Bag names a todo, a handoff, `HANDOFF.md`, an item from that file, the open list, or the next item. Also apply it when a skill that uses `HANDOFF.md` is running. A general prompt leaves `HANDOFF.md` unread.
+
+When this file applies, read `HANDOFF.md`. Append session notes there. "Add to the handoff" means edit that file.
+
+A general prompt that finishes work named in `HANDOFF.md` still leaves that file alone.
 
 Shipped behavior goes in the spec that file already names (`spec/`, `docs/SPEC.md`, or a page it points at). Do not open a second handoff, a `TODO.md`, or a spec section for work that is not product yet.
 
