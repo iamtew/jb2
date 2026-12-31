@@ -91,13 +91,13 @@ History. Each unit already shipped. Keep the rejected lists. Meat Bag live-check
 
 ### Refresh the operator manual
 
-**Status:** Landed 2026-12-31. Live-checked.
+**Status:** Landed 2026-12-31.
 
 Landed 2026-12-31. The markdown in [`docs/md/`](docs/md/) already named Seed Shuffle, Gold, Neon, the dock **Opening this song…** bar, LAN listen, and the per-viewer chat wait. The screenshots in [`docs/img/`](docs/img/) were from 2026-12-18 and still showed Seed without Shuffle, Settings without Gold, Cyber Neon, and Commands without Chat replies. `just screenshots` rewrote those pictures from the current Control Panel and Overlay Stage. Twitch captions now match the logged-in shot. Seed names **Purge**. `!when` names the still-in-queue line. Chat replies names the Busy field.
 
 **Files:** [`docs/img/`](docs/img/), [`docs/md/admin.md`](docs/md/admin.md), [`docs/md/quick-start.md`](docs/md/quick-start.md), [`docs/md/twitch.md`](docs/md/twitch.md), [`docs/md/seed.md`](docs/md/seed.md), [`docs/md/internal-player.md`](docs/md/internal-player.md).
 
-**Checked:** screenshots show Seed Add / Shuffle / Purge, Settings Gold and Neon, Commands Chat replies, and Overlay Stage. Live-checked: Meat Bag marked the check passed. Open `docs/docs.html` and confirm those pictures match the Control Panel.
+**Checked:** screenshots show Seed Add / Shuffle / Purge, Settings Gold and Neon, Commands Chat replies, and Overlay Stage. Live check: open `docs/docs.html` and confirm those pictures match the Control Panel.
 
 ### Chat command queues per viewer
 
