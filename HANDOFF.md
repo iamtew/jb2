@@ -904,6 +904,8 @@ Rejected. Do not bring these back:
 
 #### Reuse the output device
 
+**Status:** Landed. Live-checked.
+
 Landed. `NativeAudio::new` opens the device once. `load` puts the next decoder on a new rodio sink on that same stream (`append` after `stop` waits on the callback). `begin_play` keeps the device and the current decoder. A cpal error sets `failed`; the next `install` drops that stream and opens again. `cargo test` is the check. Live check: two songs, prepared handoff, the log says `speaker output open` once.
 
 `begin_play` keeps the decoder until `install` replaces the sink. A failed open unloads. `install` calls `NativeAudio::new` only when nothing is open, or the open stream has failed.
@@ -923,6 +925,8 @@ Rejected. Do not bring these back:
 
 
 #### Manual switch
+
+**Status:** Landed. Live-checked.
 
 Landed. `begin_play` keeps the current decoder, so a cold open does not go silent. `install` replaces the sink. A failed open unloads, so the old song does not resume under the new row. While a song is playing, `kick_prepare` resolves the next row, then the previous row, one job at a time. A farther row and Play now stay cold: the current song keeps playing until that decoder is ready. The rest of the queue is not preloaded. Loading reports the claimed row's playhead, not the sink that is still audible.
 
@@ -960,6 +964,8 @@ Rejected. Do not bring these back:
 
 #### Queue paint once
 
+**Status:** Landed. Live-checked.
+
 Landed. `cargo test` covers the one rev bump. Live check: a playlist add does not flash the list.
 
 `enqueue` calls `changed`. The queue listener in `App::new` runs `save_queue_snapshot` and `emit_queue` on every `changed`. `enqueue_seed_tracks` calls `enqueue` once per track, then `emit_queue` again. `renderQueue` sets `queueList.innerHTML` for the whole list on every `applyAdminQueue`. A single add still has to save (sqlite kv `queue`, when the list or the index changes).
@@ -993,6 +999,8 @@ Rejected. Do not bring these back:
 
 #### Local playhead
 
+**Status:** Landed. Live-checked.
+
 Landed.
 
 The dock clock is `applyNowPlaying` / `applyPositionFromWS`. The overlay clock is `applyInternalSong`. A position tick is not a `song` event. Both pages advance the bar on their own clock between corrections.
@@ -1012,6 +1020,8 @@ Rejected. Do not bring these back:
 
 
 #### Add song from the event
+
+**Status:** Landed. Live-checked.
 
 Landed. `submitSongRequest` paints from `queue` and `song` while `adminEvents` is open. A closed stream still calls `refreshQueueFromProxy` and `refreshNowPlayingFromProxy`, same as `sendPlayerCommand`.
 
@@ -1033,6 +1043,8 @@ Rejected. Do not bring these back:
 
 #### Prime player JS at boot
 
+**Status:** Landed. Live-checked.
+
 Landed. `App::new` spawns `Innertube::prime` on `jb2-prime` after cookies are loaded and before the account refresh. `js_gate` makes boot, play, and the cipher poll share an in-flight download. A body without the cipher export is not cached. The next caller tries once more, then waits 5 seconds. `cargo test` does not spawn the thread (`cfg(not(test))`). Log is `player js: prime`, then `player js: fetch` / `player js: ready` only when a download runs. Live check: startup shows one fetch, and the first Play does not log another.
 
 `audio_urls` calls `ensure_player_js` (Music page, then the player script) when `player_js` is empty. `Innertube::prime` is the public wrapper. `Hub::player_script` still calls it for the cipher page. Boot calls it once, off the play thread.
@@ -1053,6 +1065,8 @@ Rejected. Do not bring these back:
 
 
 #### Seed add queue
+
+**Status:** Landed. Live-checked.
 
 Landed. `enqueueSeedPlaylist` paints from the `queue` event. It does not wait on `loadSeedPanel` before that. A closed stream awaits `GET /api/queue` before the dock, then loads the seed panel. A `song` event whose video id is not in the painted list is held. `applyAdminQueue` releases it after that paint. `flushQueuePaint` releases it when a drag deferred the paint. Going idle drops the hold. One `queue` emit per playlist stays (`queue_batch`). The busy bar still covers the playlist lookup.
 
@@ -1107,6 +1121,8 @@ Rejected. Do not bring these back:
 
 #### Queue row marks
 
+**Status:** Landed. Live-checked.
+
 Landed.
 
 Control Panel queue rows are `renderQueue` in [`webroot/admin/app.js`](webroot/admin/app.js). `buildItem` paints drag handle (`grip-vertical`), play (`player-play`), then the mark, then `.queue-meta` as `Artist - Title`. A seed row (`role == seed`) shows the plant glyph. A row with `requester` shows the user glyph and an italic `.queue-who` before the title. Add / Play now show the dashboard glyph. The reuse branch (same `data-row-key`) updates the glyph, the username, and `.queue-meta`, and does not keep ` · Name`. Duration and the delete button stay after the title. Empty lines (`.queue-no-current`, `.queue-no-next`, `.queue-append`) also use `.queue-meta` and are not songs.
@@ -1140,6 +1156,8 @@ Rejected. Do not bring these back:
 
 #### Volume popup
 
+**Status:** Landed. Live-checked.
+
 Landed.
 
 The dock pill is `#volumePill`. The number is `.cmd-pill__label`, set in `setVolumeUi` from the same percent as `#volumeSlider` (`min="0"` `max="100"`). Opened, `#volumePopup` (`.volume-popup`) is a horizontal native range. The popup is `display: flex` with `min-width: 180px`. The input is only `width: 100%`. On this Windows range, the thumb is placed on the control's intrinsic width while the box is stretched, so a value of 100 sits short of the right end. The pill still reads 100. `.volume-popup` uses `border-radius: var(--radius)`, and `--radius` is 0, so the box is square. The seek bar (`.progress-bar`) already paints its own track and thumb (`appearance: none`, `--seek` fill). Mute is `POST /cmd/ytmd/toggle-mute` → `Hub::toggle_mute`. It writes sqlite `internalVolume` and, on a failed write, puts the speaker back. The reply is `volume`, `state`, and `muted`. There is no Control Panel button. The sprite already has Tabler outline `volume`. Dragging still posts `/cmd/ytmd/volume?volume=N&save=0`. Releasing posts without `save=0`. A click outside `.volume-pill-wrap` closes the popup.
@@ -1167,6 +1185,8 @@ Rejected. Do not bring these back:
 
 #### Dark theme blue
 
+**Status:** Landed. Live-checked.
+
 Landed.
 
 Control Panel Look stores `jb2-admin-theme` in this browser. Default is `:root` (no `data-theme`). Its blue is `--cyan: #5ad4ff`. Its border is `--border: rgba(186, 214, 236, 0.22)`. Dark is `[data-theme="dark"]` in [`webroot/admin/style.css`](webroot/admin/style.css). The main-control purple is `--cyan: #9a78d0`. The border purple is `--border: rgba(120, 90, 160, 0.2)`. The comment says purple on the main controls, pink on the second action. Pink is `--orange: #c86b98`. Theme chips paint the first dot from `--cyan` and the second from `--orange`. The Dark chip sets `data-theme="dark"` on itself, so those dots are the dark tokens. [`docs/md/admin.md`](docs/md/admin.md) says Dark is the black room: purple on the main controls, pink on the second action, a barely-there gray gradient, and no metal highlight. [`webroot/admin/metal.js`](webroot/admin/metal.js) keeps Dark's sheet black and the orbs at alpha 0 (`quiet`).
@@ -1191,6 +1211,8 @@ Rejected. Do not bring these back:
 
 
 #### Stage controls
+
+**Status:** Landed. Live-checked.
 
 Landed. Six look sliders are one track (`--p` from min to max, number on the track, refresh beside it). Seek direction, visualizer style, and color direction are pressed buttons. Theme, seek style, visualizer color, and output stay dark closed selects. Glass, Mirror, and Snap share a row with their name.
 
@@ -1232,6 +1254,8 @@ Rejected. Do not bring these back:
 
 #### Oxide theme
 
+**Status:** Landed. Live-checked.
+
 Landed. Chip `oxide` sits after Dark. Charcoal, verdigris, rust. The metal sheet is a still vertical charcoal grain: brush almost off, orbs off, sweep off.
 
 Control Panel Look is a chip list. The id is stored in this browser (`localStorage` key `jb2-admin-theme`). Default is `:root`. Named rooms are `[data-theme]` blocks in [`webroot/admin/style.css`](webroot/admin/style.css). The boot list is `known` in [`webroot/admin/index.html`](webroot/admin/index.html). `THEME_IDS` in [`webroot/admin/app.js`](webroot/admin/app.js) drops any other id back to Default. Chip order is Default, Dark, Gold, Oxide, Grove, Siren, Hearth, Harbor, Ember, Wine, Cyber, Neon. Each chip sets `data-theme` so its two dots are that room's `--cyan` and `--orange`.
@@ -1260,6 +1284,8 @@ Rejected. Do not bring these back:
 
 #### Gold theme
 
+**Status:** Landed. Live-checked.
+
 Landed. Chip `gold` sits after Dark and before Oxide. Black page, muted gold on the main controls, gray on the second action. The Pixi sheet stays off, same quiet path as Dark. Panel tops take a still gold sheen. Meat Bag asked for this as BW, then a yellow accent, then the name Gold. Nothing shipped as `bw`.
 
 **Gold is a new room, directly after Dark. Black, muted gold, gray. The page stays black.**
@@ -1283,6 +1309,8 @@ Rejected. Do not bring these back:
 
 
 #### Panel queue mark
+
+**Status:** Landed. Live-checked.
 
 Landed.
 
@@ -1368,6 +1396,8 @@ Rejected. Do not bring these back:
 
 
 #### Clear queue paint
+
+**Status:** Landed. Live-checked.
 
 Landed. `DELETE /api/v1/queue` holds `queue_lock`, clears, and returns the stamped empty snapshot. A publisher that copied the old rows sends the list again after that publish. `handleClearQueue` passes that body to `applyAdminQueue` before the `Queue cleared` toast. A body with no `rev` waits for `refreshQueueFromProxy` before the toast. A closed stream still refreshes now playing. `clear_queue_publishes_an_empty_list` covers the empty event.
 
